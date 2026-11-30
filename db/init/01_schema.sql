@@ -334,6 +334,8 @@ CREATE TABLE perfiles_financieros (
   aviso_liquidez_fecha DATE NULL,
   aviso_liquidez_dias SMALLINT NULL,
   aviso_liquidez_monto NUMERIC(12,2) NULL,
+  -- Sube con cada escritura del perfil; los clientes la mandan como expectedVersion (parche 039).
+  version INTEGER NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -663,4 +665,15 @@ CREATE TABLE IF NOT EXISTS tasas_cambio (
   tasa NUMERIC(20,10) NOT NULL CHECK (tasa > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (fecha, base, moneda)
+);
+
+-- Llaves de idempotencia (cabecera Idempotency-Key) de POST /money-profile/welcome (parche 038).
+-- huella = sha256 (hex) del cuerpo validado; se borran a los 30 días.
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  scope VARCHAR(64) NOT NULL,
+  clave VARCHAR(128) NOT NULL,
+  huella CHAR(64) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (usuario_id, scope, clave)
 );
