@@ -3036,6 +3036,54 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /push/devices:
+    post:
+      tags: [Push]
+      summary: Registra el token de Firebase Cloud Messaging del celular (app móvil)
+      description: >
+        Desde aquí, los mismos avisos que salen por Web Push (recordatorios de pagos y tarjetas,
+        presupuestos, por confirmar, negocios…) llegan también al celular por FCM, con
+        `notification { title, body }`, `data { url }` cuando el aviso trae enlace y, en Android, el
+        canal `avisos` con prioridad alta. Si el token ya existía, aunque fuera de otra cuenta (el
+        celular cambió de cuenta), queda de la cuenta actual y se actualiza su fecha. Los tokens que FCM
+        marca como inválidos o no registrados se borran solos al enviar. La app lo llama al iniciar
+        sesión y cada vez que FCM le entregue un token nuevo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 1024, pattern: '^[A-Za-z0-9_:.-]+$', description: "Token FCM del celular" }
+                platform: { type: string, enum: [android, ios] }
+      responses:
+        "204": { description: Token registrado (o pasado a esta cuenta) }
+        "400": { description: "VALIDATION_ERROR — el cuerpo no es JSON válido" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Push]
+      summary: Borra el token FCM del celular (cerró sesión o apagó los avisos)
+      description: >
+        Solo borra el token si es de la cuenta actual. Si no existe o es de otra cuenta, igual responde
+        204 y no cambia nada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 1024, pattern: '^[A-Za-z0-9_:.-]+$' }
+      responses:
+        "204": { description: Token borrado (o no había nada que borrar) }
+        "400": { description: "VALIDATION_ERROR — el cuerpo no es JSON válido" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   # ---------------------------------------------------------------- Reports
   /reports/export:
     get:

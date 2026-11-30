@@ -5,5 +5,7 @@
   "Debe tener de 8 a 128 letras, números o . _ : -": "Must have 8 to 128 letters, numbers or . _ : -",
   "Tiene que ser mayor que lo que ya se abonó ({paid})": "It has to be more than what was already paid ({paid})",
   "Debe ser un entero desde 0": "It must be a whole number from 0",
-  "Tu plata cambió en otro dispositivo. Revisa y vuelve a guardar.": "Your money changed on another device. Check it and save again."
+  "Tu plata cambió en otro dispositivo. Revisa y vuelve a guardar.": "Your money changed on another device. Check it and save again.",
+  "Debe ser texto de 1 a 4096 caracteres, sin espacios": "Must be text of 1 to 4096 characters, with no spaces",
+  "Debe ser \"android\" o \"ios\"": "Must be \"android\" or \"ios\""
 }

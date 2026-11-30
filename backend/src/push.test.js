@@ -2,11 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AppError } from './errors/app-error.js';
 import {
+  parseDeviceBody,
+  parseDeviceTokenBody,
   parseReminderSettings,
   parseSubscribeBody,
   parseUnsubscribeBody,
 } from './validators/push.validator.js';
 import { createPushSender } from './services/push-sender.service.js';
+import { createFcmSender } from './services/fcm-sender.service.js';
 import { createPushService } from './services/push.service.js';
 import {
   checkReminderDue,
@@ -121,6 +124,57 @@ test('parseReminderSettings: tipos incorrectos → 400; horas, cantidad o zona i
   );
 });
 
+test('parseDeviceBody acepta un token FCM con android o ios y descarta lo demás', () => {
+  assert.deepEqual(parseDeviceBody({ token: 'fcm:APA91b-x_y', platform: 'android', otro: 1 }), {
+    token: 'fcm:APA91b-x_y',
+    platform: 'android',
+  });
+  assert.deepEqual(parseDeviceBody({ token: 'x'.repeat(1024), platform: 'ios' }), {
+    token: 'x'.repeat(1024),
+    platform: 'ios',
+  });
+});
+
+test('parseDeviceBody: token muy largo o con caracteres raros → 422, no un 500 de la base', () => {
+  for (const token of ['x'.repeat(1025), 'abc\u0000def', 'ñandú', 'a b']) {
+    assertAppError(() => parseDeviceBody({ token, platform: 'android' }), 422, 'token');
+  }
+});
+
+test('parseDeviceBody: cuerpo que no sirve → 422 con details por campo', () => {
+  /**
+   * @param {unknown} body
+   * @returns {string[]} Campos marcados en `details`.
+   */
+  const fields = (body) => {
+    try {
+      parseDeviceBody(body);
+    } catch (err) {
+      assert.ok(err instanceof AppError);
+      assert.equal(err.statusCode, 422);
+      assert.equal(err.code, 'VALIDATION_ERROR');
+      return err.details.map((d) => d.field);
+    }
+    return assert.fail('debía rechazarlo');
+  };
+  assert.deepEqual(fields(undefined), ['token', 'platform']);
+  assert.deepEqual(fields({}), ['token', 'platform']);
+  assert.deepEqual(fields({ token: '', platform: 'android' }), ['token']);
+  assert.deepEqual(fields({ token: 'con espacio', platform: 'android' }), ['token']);
+  assert.deepEqual(fields({ token: 'salto\nde-linea', platform: 'android' }), ['token']);
+  assert.deepEqual(fields({ token: 5, platform: 'android' }), ['token']);
+  assert.deepEqual(fields({ token: 'x'.repeat(4097), platform: 'android' }), ['token']);
+  assert.deepEqual(fields({ token: 'abc', platform: 'web' }), ['platform']);
+  assert.deepEqual(fields({ token: 'abc', platform: 'Android' }), ['platform']);
+});
+
+test('parseDeviceTokenBody exige el token con las mismas reglas (422)', () => {
+  assert.equal(parseDeviceTokenBody({ token: 'fcm-token' }), 'fcm-token');
+  assertAppError(() => parseDeviceTokenBody(undefined), 422, 'token');
+  assertAppError(() => parseDeviceTokenBody({ token: 'a b' }), 422, 'token');
+  assertAppError(() => parseDeviceTokenBody({ token: '' }), 422, 'token');
+});
+
 // ---------------------------------------------------------------- emisor
 
 test('el emisor firma con VAPID y reporta ok', async () => {
@@ -174,6 +228,111 @@ test('sin llaves VAPID el emisor queda desconfigurado', () => {
   );
 });
 
+/**
+ * @param {(message: object) => Promise<object>} sendEachForMulticast
+ * @returns {{ sender: ReturnType<typeof createFcmSender>, messages: object[] }}
+ */
+function fakeFcm(sendEachForMulticast) {
+  const messages = [];
+  const sender = createFcmSender({
+    client: {
+      sendEachForMulticast: async (message) => {
+        messages.push(message);
+        return sendEachForMulticast(message);
+      },
+    },
+  });
+  return { sender, messages };
+}
+
+test('el emisor FCM arma el mensaje: notification, data.url en texto y canal "avisos" de Android', async () => {
+  const { sender, messages } = fakeFcm(async ({ tokens }) => ({
+    responses: tokens.map(() => ({ success: true })),
+  }));
+  assert.equal(sender.isConfigured, true);
+  const result = await sender.send(['t1', 't2'], {
+    title: 'Pago del mes',
+    body: 'Mañana vence el arriendo',
+    url: '/app/calendario',
+  });
+  assert.deepEqual(result, { sent: 2, invalid: [] });
+  assert.deepEqual(messages[0], {
+    tokens: ['t1', 't2'],
+    notification: { title: 'Pago del mes', body: 'Mañana vence el arriendo' },
+    data: { url: '/app/calendario' },
+    android: { priority: 'high', notification: { channelId: 'avisos' } },
+  });
+
+  // Sin url no hay data; y lo que vaya en data siempre es texto.
+  await sender.send(['t1'], { title: 'Hola', body: 'x' });
+  assert.equal('data' in messages[1], false);
+  await sender.send(['t1'], { title: 'Hola', body: 'x', url: 42 });
+  assert.deepEqual(messages[2].data, { url: '42' });
+});
+
+test('el emisor FCM reconoce los tokens inválidos o no registrados y no lanza con otros errores', async () => {
+  // invalid-argument no borra: también sale con un mensaje mal armado, y borraría todos los celulares.
+  const codes = [
+    null,
+    'messaging/registration-token-not-registered',
+    'messaging/invalid-registration-token',
+    'messaging/invalid-argument',
+    'messaging/internal-error',
+  ];
+  const { sender } = fakeFcm(async () => ({
+    responses: codes.map((code) =>
+      code ? { success: false, error: { code } } : { success: true },
+    ),
+  }));
+  const errors = [];
+  const original = console.error;
+  console.error = (text) => errors.push(text);
+  try {
+    assert.deepEqual(await sender.send(['ok', 'viejo', 'roto', 'malo', 'lento'], { title: 'x' }), {
+      sent: 1,
+      invalid: ['viejo', 'roto'],
+    });
+    // Si FCM falla del todo (red, credenciales) tampoco lanza.
+    const down = fakeFcm(async () => Promise.reject(new Error('sin red'))).sender;
+    assert.deepEqual(await down.send(['t1'], { title: 'x' }), { sent: 0, invalid: [] });
+  } finally {
+    console.error = original;
+  }
+  assert.equal(errors.length, 3);
+  assert.match(errors.join(' '), /invalid-argument/);
+  assert.match(errors.join(' '), /internal-error/);
+  assert.doesNotMatch(errors.join(' '), /lento/, 'no registra los tokens');
+});
+
+test('el emisor FCM no llama a Firebase si el usuario no tiene celulares', async () => {
+  const { sender, messages } = fakeFcm(async () => assert.fail('no debía enviar'));
+  assert.deepEqual(await sender.send([], { title: 'x' }), { sent: 0, invalid: [] });
+  assert.equal(messages.length, 0);
+});
+
+test('sin cuenta de servicio, o si no es JSON válido, FCM queda apagado sin imprimir el secreto', async () => {
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    assert.equal(createFcmSender({ serviceAccount: undefined }).isConfigured, false);
+    assert.equal(warnings.length, 0, 'si falta no se queja aquí (lo dice server.js al arrancar)');
+    for (const serviceAccount of [
+      '{"private_key":"SECRETO-123", roto',
+      '{"project_id":"rinde","private_key_id":"SECRETO-123"}',
+    ]) {
+      const sender = createFcmSender({ serviceAccount });
+      assert.equal(sender.isConfigured, false);
+      assert.deepEqual(await sender.send(['t1'], { title: 'x' }), { sent: 0, invalid: [] });
+    }
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /FIREBASE_SERVICE_ACCOUNT/);
+  assert.doesNotMatch(warnings.join(' '), /SECRETO/);
+});
+
 // ---------------------------------------------------------------- servicio
 
 /**
@@ -181,7 +340,15 @@ test('sin llaves VAPID el emisor queda desconfigurado', () => {
  * @returns {{ service: ReturnType<typeof createPushService>, store: object }}
  */
 function buildService(overrides = {}) {
-  const store = { saved: [], deleted: [], devices: [SUBSCRIPTION], removedOnSend: [], inbox: [] };
+  const store = {
+    saved: [],
+    deleted: [],
+    devices: [SUBSCRIPTION],
+    removedOnSend: [],
+    inbox: [],
+    phones: [],
+    removedPhones: [],
+  };
   const service = createPushService({
     vapidPublicKey: 'clave-vapid',
     sender: overrides.sender ?? {
@@ -196,6 +363,13 @@ function buildService(overrides = {}) {
       },
       deleteSubscriptionByEndpoint: async (endpoint) => store.removedOnSend.push(endpoint),
       listSubscriptionsByUser: async () => store.devices,
+    },
+    fcm: overrides.fcm ?? { isConfigured: false, send: async () => assert.fail('FCM apagado') },
+    devices: {
+      upsertDevice: async (data) => store.phones.push(['upsert', data]),
+      deleteDevice: async (data) => store.phones.push(['delete', data]),
+      deleteDevicesByToken: async (tokens) => store.removedPhones.push(tokens),
+      listDeviceTokensByUser: overrides.listDeviceTokensByUser ?? (async () => ['tok-1', 'tok-2']),
     },
     reminders: {
       findReminderSettings: async () =>
@@ -278,6 +452,63 @@ test('sendToUser: con inbox false no guarda, y si la bandeja falla el push igual
     console.error = original;
   }
   assert.match(errors[0], /bandeja/);
+});
+
+test('registerDevice y unregisterDevice pasan el token del usuario al repositorio', async () => {
+  const { service, store } = buildService();
+  await service.registerDevice('u1', { token: 'tok-1', platform: 'android' });
+  await service.unregisterDevice('u1', 'tok-1');
+  assert.deepEqual(store.phones, [
+    ['upsert', { userId: 'u1', token: 'tok-1', platform: 'android' }],
+    ['delete', { userId: 'u1', token: 'tok-1' }],
+  ]);
+});
+
+test('sendToUser suma Web Push y FCM, y borra los tokens que FCM marca como inválidos', async () => {
+  const calls = [];
+  const { service, store } = buildService({
+    fcm: {
+      isConfigured: true,
+      send: async (tokens, payload) => {
+        calls.push([tokens, payload]);
+        return { sent: 1, invalid: ['tok-2'] };
+      },
+    },
+  });
+  assert.deepEqual(await service.sendToUser('u1', { title: 'x', url: '/app' }), {
+    sent: 2,
+    removed: 1,
+  });
+  assert.deepEqual(calls, [[['tok-1', 'tok-2'], { title: 'x', url: '/app' }]]);
+  assert.deepEqual(store.removedPhones, [['tok-2']]);
+
+  // Solo FCM (sin llaves VAPID): igual llega al celular.
+  const mobileOnly = buildService({
+    sender: { isConfigured: false, send: async () => assert.fail() },
+    fcm: { isConfigured: true, send: async (tokens) => ({ sent: tokens.length, invalid: [] }) },
+  });
+  assert.deepEqual(await mobileOnly.service.sendToUser('u1', { title: 'x' }), {
+    sent: 2,
+    removed: 0,
+  });
+  assert.deepEqual(mobileOnly.store.removedPhones, []);
+});
+
+test('sendToUser: si FCM falla, el Web Push y la bandeja siguen igual', async () => {
+  const errors = [];
+  const original = console.error;
+  console.error = (text) => errors.push(text);
+  try {
+    const { service, store } = buildService({
+      fcm: { isConfigured: true, send: async () => assert.fail('no debía llegar') },
+      listDeviceTokensByUser: async () => Promise.reject(new Error('sin base')),
+    });
+    assert.deepEqual(await service.sendToUser('u1', { title: 'Vaca' }), { sent: 1, removed: 0 });
+    assert.deepEqual(store.inbox, [['u1', { title: 'Vaca' }]]);
+  } finally {
+    console.error = original;
+  }
+  assert.match(errors[0], /app móvil/);
 });
 
 test('reminder-settings: lee y actualiza; con cuenta inexistente responde 401', async () => {
