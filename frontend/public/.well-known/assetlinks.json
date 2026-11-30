@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "online.rindecol.app",
+      "sha256_cert_fingerprints": [
+        "55:00:62:0F:9C:1E:3B:ED:DD:43:D1:01:88:74:01:6A:5F:8D:39:C4:24:8D:2F:89:85:C9:56:A1:20:21:B3:69"
+      ]
+    }
+  }
+]
