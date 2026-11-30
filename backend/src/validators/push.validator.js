@@ -62,8 +62,11 @@ export function parseUnsubscribeBody(body) {
   return body.endpoint;
 }
 
-/** Token FCM de un celular: texto de 1 a 4096 caracteres, sin espacios. */
-const DEVICE_TOKEN_RE = /^\S{1,4096}$/;
+/**
+ * Token FCM de un celular: de 1 a 1024 caracteres del alfabeto de FCM (base64url y ':'). El tope deja el
+ * token por debajo del límite del índice único de Postgres (un token real tiene unos 160).
+ */
+const DEVICE_TOKEN_RE = /^[\w:.-]{1,1024}$/;
 
 /** Plataformas de la app móvil. */
 const PLATFORMS = ['android', 'ios'];

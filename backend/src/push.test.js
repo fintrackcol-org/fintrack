@@ -129,10 +129,16 @@ test('parseDeviceBody acepta un token FCM con android o ios y descarta lo demás
     token: 'fcm:APA91b-x_y',
     platform: 'android',
   });
-  assert.deepEqual(parseDeviceBody({ token: 'x'.repeat(4096), platform: 'ios' }), {
-    token: 'x'.repeat(4096),
+  assert.deepEqual(parseDeviceBody({ token: 'x'.repeat(1024), platform: 'ios' }), {
+    token: 'x'.repeat(1024),
     platform: 'ios',
   });
+});
+
+test('parseDeviceBody: token muy largo o con caracteres raros → 422, no un 500 de la base', () => {
+  for (const token of ['x'.repeat(1025), 'abc\u0000def', 'ñandú', 'a b']) {
+    assertAppError(() => parseDeviceBody({ token, platform: 'android' }), 422, 'token');
+  }
 });
 
 test('parseDeviceBody: cuerpo que no sirve → 422 con details por campo', () => {

@@ -3056,7 +3056,7 @@ paths:
               type: object
               required: [token, platform]
               properties:
-                token: { type: string, minLength: 1, maxLength: 4096, pattern: '^\S+$', description: "Token FCM del celular, sin espacios" }
+                token: { type: string, minLength: 1, maxLength: 1024, pattern: '^[A-Za-z0-9_:.-]+$', description: "Token FCM del celular" }
                 platform: { type: string, enum: [android, ios] }
       responses:
         "204": { description: Token registrado (o pasado a esta cuenta) }
@@ -3077,7 +3077,7 @@ paths:
               type: object
               required: [token]
               properties:
-                token: { type: string, minLength: 1, maxLength: 4096, pattern: '^\S+$' }
+                token: { type: string, minLength: 1, maxLength: 1024, pattern: '^[A-Za-z0-9_:.-]+$' }
       responses:
         "204": { description: Token borrado (o no había nada que borrar) }
         "400": { description: "VALIDATION_ERROR — el cuerpo no es JSON válido" }

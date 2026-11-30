@@ -115,6 +115,10 @@ export async function claimUnverifiedAccount({ id, passwordHash }) {
        UPDATE refresh_tokens
        SET revoked_at = now()
        WHERE usuario_id = (SELECT id FROM usuario) AND revoked_at IS NULL
+     ),
+     -- Un celular robado o ajeno deja de recibir los avisos (con montos); la app lo vuelve a registrar al entrar.
+     celulares AS (
+       DELETE FROM push_devices WHERE usuario_id = (SELECT id FROM usuario)
      )
      SELECT * FROM usuario`,
     [id, passwordHash],

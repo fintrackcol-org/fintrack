@@ -6,6 +6,10 @@ import { createVerifiedSession } from './verified-session.helper.js';
 import { pool } from './config/db.js';
 import { createPushService } from './services/push.service.js';
 import { listReminderCandidates } from './repositories/reminders.repository.js';
+import {
+  createPasswordResetToken,
+  resetPasswordWithToken,
+} from './repositories/password-reset-tokens.repository.js';
 
 // Tokens FCM de la app móvil (parche 040). Sin base o sin la tabla se omite con un aviso.
 const { rows } = await pool
@@ -208,3 +212,29 @@ test('el recordatorio diario cuenta a quien solo tiene la app móvil', options, 
   });
   assert.equal((await find()).hasSubscription, true);
 });
+
+test(
+  'al restablecer la contraseña se borran los celulares de esa cuenta, no los de otras',
+  options,
+  async () => {
+    const ana = await newUser();
+    const beto = await newUser();
+    const service = createPushService();
+    const anaPhone = `fcm-ana-${randomUUID()}`;
+    const betoPhone = `fcm-beto-${randomUUID()}`;
+    await service.registerDevice(ana.userId, { token: anaPhone, platform: 'android' });
+    await service.registerDevice(beto.userId, { token: betoPhone, platform: 'android' });
+    const tokenHash = `hash-${randomUUID()}`;
+    await createPasswordResetToken({
+      userId: ana.userId,
+      tokenHash,
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    assert.equal(await resetPasswordWithToken({ tokenHash, passwordHash: 'x' }), ana.userId);
+
+    // Un celular robado deja de mostrar los avisos (con montos); la app lo registra de nuevo al entrar.
+    assert.equal(await stored(anaPhone), undefined);
+    assert.ok(await stored(betoPhone));
+  },
+);
