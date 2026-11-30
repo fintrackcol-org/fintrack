@@ -102,6 +102,7 @@ if (nodeEnv === 'production' && !process.env.JWT_SECRET) {
  * @property {string|undefined} vapidPublicKey Llave pública VAPID de las notificaciones push (`VAPID_PUBLIC_KEY`).
  * @property {string|undefined} vapidPrivateKey Llave privada VAPID (`VAPID_PRIVATE_KEY`). Sin las dos llaves el push queda desactivado.
  * @property {string} vapidSubject Contacto del servidor push (`VAPID_SUBJECT`, un `mailto:` o URL https).
+ * @property {string|undefined} firebaseServiceAccount JSON completo de la cuenta de servicio de Firebase, en una sola línea (`FIREBASE_SERVICE_ACCOUNT`). Secreto: nunca se imprime. Sin él no salen avisos a la app móvil.
  * @property {string|undefined} googleClientId ID de cliente OAuth de Google (`GOOGLE_CLIENT_ID`). Sin él, `POST /auth/google` responde 503.
  * @property {boolean} remindersEnabled Si corre el programador del recordatorio diario (`REMINDERS_ENABLED`, por defecto sí; "false" lo apaga).
  * @property {number} reminderCheckIntervalMs Cada cuánto revisa los recordatorios, en ms (`REMINDER_CHECK_INTERVAL_MS`, por defecto 60000).
@@ -154,6 +155,7 @@ export const env = {
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || undefined,
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || undefined,
   vapidSubject: process.env.VAPID_SUBJECT || 'mailto:fintrack@example.com',
+  firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT?.trim() || undefined,
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || undefined,
   remindersEnabled: process.env.REMINDERS_ENABLED !== 'false',
   reminderCheckIntervalMs: Number(process.env.REMINDER_CHECK_INTERVAL_MS) || 60_000,

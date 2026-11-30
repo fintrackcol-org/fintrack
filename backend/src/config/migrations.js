@@ -730,6 +730,20 @@ export const MIGRATIONS = [
     id: '039_perfil_version',
     statements: ['ALTER TABLE perfiles_financieros ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1'],
   },
+  {
+    id: '040_push_devices',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS push_devices (
+         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+         usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+         token TEXT UNIQUE NOT NULL,
+         plataforma VARCHAR(10) NOT NULL CHECK (plataforma IN ('android', 'ios')),
+         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+       )`,
+      'CREATE INDEX IF NOT EXISTS idx_push_devices_usuario ON push_devices(usuario_id)',
+    ],
+  },
 ];
 
 /**
