@@ -52,6 +52,7 @@ function setup(options = {}) {
         return 'linked';
       },
       countRecentMessages: async () => recent,
+      findContact: async () => ({ phone: PHONE }),
       findAccess: async () => options.access ?? 'aprobado',
       countStrangerSends: async () => options.strangerSends ?? 0,
       countMonthSends: async () => (options.monthSends ?? 0) + sent.length,
@@ -627,4 +628,25 @@ test('a quien usa la app en inglés con dólares le responde en inglés y no inv
   assert.equal(sent[0], 'I saved an expense of $4.50 in Food.');
   await service.handleMessage({ ...message('how much have I spent?'), id: 'm-en-2' });
   assert.equal(sent[1], 'You have no expenses in November yet.');
+});
+
+test('un aviso solo sale por WhatsApp dentro de la ventana de 24 h; si no, va por push', async () => {
+  const keys = [
+    'whatsappAccessToken',
+    'whatsappPhoneNumberId',
+    'whatsappAppSecret',
+    'whatsappVerifyToken',
+  ];
+  const before = keys.map((key) => env[key]);
+  for (const key of keys) env[key] = 'x';
+  try {
+    const quiet = setup({ recent: 0 });
+    assert.equal(await quiet.service.notify('usuario-1', 'Pago fijo: arriendo'), false);
+    assert.deepEqual(quiet.sent, []);
+    const talking = setup({ recent: 1 });
+    assert.equal(await talking.service.notify('usuario-1', 'Pago fijo: arriendo'), true);
+    assert.deepEqual(talking.sent, ['Pago fijo: arriendo']);
+  } finally {
+    keys.forEach((key, i) => (env[key] = before[i]));
+  }
 });

@@ -513,14 +513,16 @@ export function createWhatsappService(deps = {}) {
   }
 
   /**
-   * Envía un aviso por WhatsApp a quien tiene el bot vinculado y habilitado. Meta puede rechazar
-   * mensajes fuera de la ventana de 24 horas: el error se deja al llamador.
+   * Envía un aviso por WhatsApp a quien tiene el bot vinculado y habilitado.
    * @param {string} userId
    * @param {string} text
-   * @returns {Promise<boolean>} `false` si el usuario no tiene el bot o ya se llegó al tope del mes.
+   * @returns {Promise<boolean>} `false` si el usuario no tiene el bot, no le escribió en las
+   *   últimas 24 horas o ya se llegó al tope del mes: el llamador lo manda por push.
    */
   async function notify(userId, text) {
     if (!(await canUse(userId))) return false;
+    // Fuera de la ventana de 24 h Meta acepta el texto libre (200) y lo rechaza después por webhook.
+    if ((await store.countRecentMessages(userId)) === 0) return false;
     const contact = await store.findContact(userId);
     const address = contact?.phone ?? contact?.bsuid;
     if (!address) return false;
