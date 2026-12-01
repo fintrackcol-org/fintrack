@@ -4,4 +4,4 @@
  * (frontend/src/pages/legal/legalContent.js). Al cambiar el texto de fondo se sube aquí y allá, y
  * quien aceptó la anterior la vuelve a aceptar al entrar.
  */
-export const LEGAL_VERSION = '2026-11-05';
+export const LEGAL_VERSION = '2026-12-01';
