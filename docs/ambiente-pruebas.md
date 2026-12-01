@@ -3,9 +3,9 @@
 Una copia de la API para probar cambios antes de llevarlos a producción. Tiene su propia base de
 datos, así que lo que se haga aquí no toca a los usuarios reales. Es gratis.
 
-> Antes estaba en AWS (FT-0064, FT-0072). El 1-dic-2026 el equipo lo retiró porque costaba plata.
-> Ya no hay nada de AWS en el repositorio, pero **los recursos de la cuenta de AWS hay que borrarlos
-> a mano**: mientras existan, siguen cobrando. Ver [Pendientes de AWS](#pendientes-de-aws).
+> Antes estaba en AWS (FT-0064, FT-0072). El 1-dic-2026 el equipo lo retiró porque costaba plata:
+> se borró el stack `rinde-pruebas` y la variable de GitHub, y ya no hay nada de AWS en el repositorio.
+> Quedan dos limpiezas pequeñas: ver [Pendientes de AWS](#pendientes-de-aws).
 
 ## Dónde vive
 
@@ -95,13 +95,13 @@ copia a `backend/src/config/migrations.js`: un parche que no esté en ese archiv
 
 ## Pendientes de AWS
 
-Borrar el código no apaga nada en AWS. Hasta confirmar que esto se hizo, AWS sigue cobrando:
-
-- [ ] Vaciar el bucket S3 del stack `rinde-pruebas` y borrar el stack en CloudFormation
-      (región `us-east-1`). Eso quita la instancia EC2, la IP elástica, el bucket, el presupuesto y
-      los roles.
-- [ ] Borrar los parámetros de Parameter Store bajo `/rinde-pruebas/` (no se borran con el stack).
-- [ ] GitHub → *Settings* → *Secrets and variables* → *Actions* → *Variables*: borrar
-      `AWS_DEPLOY_ROLE_ARN`.
-- [ ] Si se creó el registro DNS `api-qa.rindecol.online`, borrarlo o apuntarlo a Render: si queda
-      apuntando a la IP vieja, otro cliente de AWS podría recibir ese tráfico.
+- [x] Borrar el stack `rinde-pruebas` en CloudFormation (región `us-east-1`): instancia EC2, IP
+      elástica, bucket (ya estaba vacío), presupuesto y roles. Hecho el 1-dic-2026 (`DELETE_COMPLETE`).
+- [x] GitHub → *Settings* → *Secrets and variables* → *Actions* → *Variables*: borrar
+      `AWS_DEPLOY_ROLE_ARN`. Hecho el 1-dic-2026.
+- [ ] **DNS:** `api-qa.rindecol.online` sigue apuntando a la IP vieja de AWS (`44.193.22.247`), que ya
+      se liberó. Borrar ese registro en el panel DNS del dominio (Hostinger): si queda, otro cliente de
+      AWS que reciba esa IP podría responder en nombre de Rinde. Si más adelante se quiere un nombre
+      bonito para QA, se apunta con un CNAME a `rinde-api-qa.onrender.com` y se agrega en Render.
+- [ ] Revisar en AWS → Systems Manager → Parameter Store si quedaron parámetros bajo
+      `/rinde-pruebas/` y borrarlos (no se borran con el stack; no cobran, pero guardan secretos viejos).
