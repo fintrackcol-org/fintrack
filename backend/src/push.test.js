@@ -14,7 +14,8 @@ import { createPushService } from './services/push.service.js';
 import {
   checkReminderDue,
   createReminderScheduler,
-  REMINDER_PAYLOAD,
+  dailyReminderPayload,
+  reminderSince,
 } from './services/reminder-scheduler.service.js';
 
 /** Sin avisos de negocios (FT-0058): estas pruebas no los miran. */
@@ -578,6 +579,8 @@ test('el programador envía una vez al día y omite a quien no tiene notificacio
     businessReminders: NO_BUSINESS_ALERTS,
     listLiquidityUsers: async () => [],
     listCommitments: async () => [],
+    hasMovementSince: async () => false,
+    listCardUsers: async () => [],
     listCandidates: async () => [
       { id: 'con-push', times: ['20:00'], timezone: 'America/Bogota', hasSubscription: true },
       { id: 'sin-push', times: ['20:00'], timezone: 'America/Bogota', hasSubscription: false },
@@ -589,7 +592,8 @@ test('el programador envía una vez al día y omite a quien no tiene notificacio
   });
 
   assert.deepEqual(await scheduler.tick(), { sent: 1, skipped: 1 });
-  assert.deepEqual(sent, [['con-push', REMINDER_PAYLOAD]]);
+  // 01:00 UTC del 14 son las 20:00 del 13 en Bogotá.
+  assert.deepEqual(sent, [['con-push', dailyReminderPayload('20:00', '2026-10-13')]]);
   assert.match(logs[0], /sin-push/);
 
   // Un minuto después, dentro de la ventana: no se repite.
@@ -609,6 +613,8 @@ test('un fallo con un usuario no impide avisar a los demás', async () => {
     businessReminders: NO_BUSINESS_ALERTS,
     listLiquidityUsers: async () => [],
     listCommitments: async () => [],
+    hasMovementSince: async () => false,
+    listCardUsers: async () => [],
     listCandidates: async () => [
       { id: 'falla', times: ['20:00'], timezone: 'UTC', hasSubscription: true },
       { id: 'bien', times: ['20:00'], timezone: 'UTC', hasSubscription: true },
@@ -633,6 +639,8 @@ test('el programador envía cada hora del usuario por separado, una vez al día 
     businessReminders: NO_BUSINESS_ALERTS,
     listLiquidityUsers: async () => [],
     listCommitments: async () => [],
+    hasMovementSince: async () => false,
+    listCardUsers: async () => [],
     listCandidates: async () => [
       { id: 'u1', times: ['08:00', '20:00'], timezone: 'America/Bogota', hasSubscription: true },
     ],
@@ -647,4 +655,140 @@ test('el programador envía cada hora del usuario por separado, una vez al día 
   clock = new Date('2026-10-15T01:00:00Z'); // 20:00 en Bogotá
   assert.deepEqual(await scheduler.tick(), { sent: 1, skipped: 0 }); // la de las 20
   assert.deepEqual(sent, ['u1', 'u1']);
+});
+
+test('el recordatorio abre Anotar gasto; tarde y noche tienen sus mensajes y cambian cada día', () => {
+  const morning = dailyReminderPayload('08:00', '2026-11-30');
+  assert.deepEqual(morning, {
+    title: 'Rinde',
+    body: '¿Ya registraste tus gastos de hoy?',
+    url: '/app/anotar?tipo=gasto',
+  });
+  const afternoon = dailyReminderPayload('14:45', '2026-11-30');
+  const night = dailyReminderPayload('20:45', '2026-11-30');
+  assert.equal(afternoon.url, '/app/anotar?tipo=gasto');
+  assert.equal(night.url, '/app/anotar?tipo=gasto');
+  assert.notEqual(afternoon.title, night.title);
+  assert.deepEqual(
+    dailyReminderPayload('14:45', '2026-11-30'),
+    afternoon,
+    'el mismo día, el mismo mensaje',
+  );
+
+  const week = ['2026-12-01', '2026-12-02', '2026-12-03'].map(
+    (day) => dailyReminderPayload('20:45', day).title,
+  );
+  assert.equal(new Set(week).size, 3, 'tres días seguidos, tres mensajes distintos');
+  // 16:59 aún es tarde; 17:00 ya es noche.
+  assert.equal(
+    dailyReminderPayload('16:59', '2026-11-30').title,
+    dailyReminderPayload('12:00', '2026-11-30').title,
+  );
+  assert.equal(dailyReminderPayload('17:00', '2026-11-30').title, night.title);
+});
+
+test('reminderSince: desde el recordatorio anterior del día, o desde la medianoche local', () => {
+  const times = ['14:45', '20:45'];
+  // 20:45:30 en Bogotá (UTC-5).
+  const now = new Date('2026-12-01T01:45:30Z');
+  assert.equal(
+    reminderSince({ time: '20:45', times, timezone: 'America/Bogota', now }).toISOString(),
+    '2026-11-30T19:45:00.000Z',
+  );
+  // El primero del día mira desde la medianoche local (05:00 UTC).
+  assert.equal(
+    reminderSince({
+      time: '14:45',
+      times,
+      timezone: 'America/Bogota',
+      now: new Date('2026-11-30T19:47:10Z'),
+    }).toISOString(),
+    '2026-11-30T05:00:00.000Z',
+  );
+});
+
+test('reminderSince: el día del cambio de horario mira desde la medianoche local real', () => {
+  const times = ['14:45', '20:45'];
+  // Nueva York: el 8-mar-2026 se adelanta el reloj (medianoche = 05:00 UTC) y el 1-nov se atrasa (04:00 UTC).
+  assert.equal(
+    reminderSince({
+      time: '14:45',
+      times,
+      timezone: 'America/New_York',
+      now: new Date('2026-03-08T18:45:20Z'),
+    }).toISOString(),
+    '2026-03-08T05:00:00.000Z',
+  );
+  assert.equal(
+    reminderSince({
+      time: '14:45',
+      times,
+      timezone: 'America/New_York',
+      now: new Date('2026-11-01T19:45:20Z'),
+    }).toISOString(),
+    '2026-11-01T04:00:00.000Z',
+  );
+});
+
+test('si no se puede ver si ya anotó, el recordatorio sale igual', async () => {
+  const sent = [];
+  const errors = [];
+  const scheduler = createReminderScheduler({
+    listDueDebts: async () => [],
+    businessReminders: NO_BUSINESS_ALERTS,
+    listLiquidityUsers: async () => [],
+    listCommitments: async () => [],
+    listCardUsers: async () => [],
+    findUser: async () => null,
+    hasMovementSince: async () => {
+      throw new Error('base caída');
+    },
+    listCandidates: async () => [
+      { id: 'u1', times: ['20:45'], timezone: 'America/Bogota', hasSubscription: true },
+    ],
+    sendToUser: async (id) => sent.push(id),
+    now: () => new Date('2026-12-01T01:45:00Z'),
+    log: { info: () => {}, error: (m) => errors.push(m) },
+  });
+  assert.deepEqual(await scheduler.tick(), { sent: 1, skipped: 0 });
+  assert.deepEqual(sent, ['u1']);
+  assert.match(errors[0], /ya anotó/);
+});
+
+test('quien ya anotó desde el recordatorio anterior no recibe el siguiente', async () => {
+  const sent = [];
+  const logs = [];
+  const asked = [];
+  let anoto = true;
+  let clock = new Date('2026-11-30T19:45:00Z'); // 14:45 en Bogotá
+  const scheduler = createReminderScheduler({
+    listDueDebts: async () => [],
+    businessReminders: NO_BUSINESS_ALERTS,
+    listLiquidityUsers: async () => [],
+    listCommitments: async () => [],
+    listCardUsers: async () => [],
+    findUser: async () => null,
+    hasMovementSince: async (id, since) => {
+      asked.push([id, since.toISOString()]);
+      return anoto;
+    },
+    listCandidates: async () => [
+      { id: 'u1', times: ['14:45', '20:45'], timezone: 'America/Bogota', hasSubscription: true },
+    ],
+    sendToUser: async (id, payload) => sent.push([id, payload.url]),
+    now: () => clock,
+    log: { info: (m) => logs.push(m), error: (m) => assert.fail(m) },
+  });
+
+  // Anotó en la mañana: el de la tarde sobra.
+  assert.deepEqual(await scheduler.tick(), { sent: 0, skipped: 1 });
+  assert.match(logs[0], /ya anotó/);
+  assert.deepEqual(asked, [['u1', '2026-11-30T05:00:00.000Z']]);
+
+  // En la noche no ha anotado desde las 14:45: sí sale, y abre Anotar gasto.
+  anoto = false;
+  clock = new Date('2026-12-01T01:45:00Z');
+  assert.deepEqual(await scheduler.tick(), { sent: 1, skipped: 0 });
+  assert.deepEqual(asked[1], ['u1', '2026-11-30T19:45:00.000Z']);
+  assert.deepEqual(sent, [['u1', '/app/anotar?tipo=gasto']]);
 });
