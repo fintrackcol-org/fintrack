@@ -411,3 +411,28 @@ test('confirmar con tarjeta: el gasto va a la tarjeta y no resta de Mi plata', o
     assert.equal(card.body.used, 30000);
   });
 });
+
+test('confirmar un pago avisa del presupuesto que llegó al 80 %, una sola vez', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    await api('/budgets', { method: 'POST', token: me.token, body: { category: 'alimentacion', month: '2026-11', amount: 50000 } });
+    const { body } = await api('/pending-payments/token', { method: 'POST', token: me.token });
+    for (const merchant of ['Éxito', 'D1']) {
+      const sent = await api('/shortcuts/payments', {
+        method: 'POST',
+        token: body.token,
+        body: { merchant, amount: 21000, date: '2026-11-03' },
+      });
+      await api(`/pending-payments/${sent.body.payment.id}/confirm`, {
+        method: 'POST',
+        token: me.token,
+        body: { category: 'alimentacion' },
+      });
+    }
+    // 42.000 de 50.000 es el 84 %: un aviso aunque se confirmaron dos pagos.
+    const inbox = (await api('/notifications', { token: me.token })).body.items;
+    const budget = inbox.filter((n) => n.url === '/app/presupuestos');
+    assert.equal(budget.length, 1);
+    assert.match(budget[0].body, /Ya llevas el 84 %/);
+  });
+});

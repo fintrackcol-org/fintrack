@@ -13,6 +13,7 @@ import { listCommitmentsWithReminder } from '../repositories/money-profile.repos
 import { markReminderSent } from '../repositories/reminder-configs.repository.js';
 import * as businessReminders from '../repositories/negocio-reminders.repository.js';
 import { accountAlertPayload, taxDatePayload } from './negocio-accounts.logic.js';
+import { notifications } from './notifications.service.js';
 import { pushService } from './push.service.js';
 import * as cardsService from './cards.service.js';
 import { addDays, liquidityAlertDue, liquidityAlertPayload } from './liquidity.logic.js';
@@ -81,7 +82,7 @@ export function dailyReminderPayload(time, day) {
 const BUSINESS_TIMEZONE = 'America/Bogota';
 const BUSINESS_HOUR = 8;
 
-/** Días antes del pago en que se avisa. */
+/** Desde cuántos días antes del pago se avisa (una vez por fecha de pago). */
 const CARD_REMINDER_DAYS = 3;
 
 /**
@@ -126,7 +127,7 @@ export function debtReminderPayload(debt) {
     body:
       kind === 'receivable'
         ? t('{when} {person} te debe pagar {amount}.', { when, person, amount: money(amount) })
-        : `${when} vence lo que le debes a ${person}: ${money(amount)}.`,
+        : t('{when} vence lo que le debes a {person}: {amount}.', { when, person, amount: money(amount) }),
     url: '/app/cuentas',
   };
 }
@@ -137,10 +138,10 @@ export function debtReminderPayload(debt) {
  * @returns {{ title: string, body: string, url: string }}
  */
 export function commitmentReminderPayload({ name, amount, kind, daysBefore = 1 }) {
-  const when = whenText(daysBefore);
+  const vars = { when: whenText(daysBefore), name, amount: money(amount) };
   return kind === 'subscription'
-    ? { title: t('Suscripción'), body: `${when} se cobra ${name}: ${money(amount)}.`, url: '/app/calendario' }
-    : { title: t('Pago del mes'), body: `${when} vence ${name}: ${money(amount)}.`, url: '/app/calendario' };
+    ? { title: t('Suscripción'), body: t('{when} se cobra {name}: {amount}.', vars), url: '/app/mi-plata/pagos' }
+    : { title: t('Pago del mes'), body: t('{when} vence {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
 }
 
 /**
@@ -263,6 +264,7 @@ export function reminderSince({ time, times, timezone, now }) {
  * @param {Pick<typeof businessReminders, 'listAccountAlerts'|'listTaxDateAlerts'|'listRecorders'|'markAccountAlert'|'markTaxDateAlert'>} [deps.businessReminders]
  *   Avisos de los negocios (FT-0058).
  * @param {typeof findUserById} [deps.findUser] Para el idioma y la moneda de cada aviso.
+ * @param {{ record: (userId: string, payload: object) => Promise<void> }} [deps.inbox] Bandeja (FT-0045).
  * @param {number} [deps.intervalMs] Cada cuánto revisa (por defecto 1 minuto).
  * @param {number} [deps.windowMinutes] Minutos de tolerancia tras la hora configurada.
  * @returns {{ tick: () => Promise<{ sent: number, skipped: number }>, start: () => void, stop: () => void }}
@@ -299,6 +301,7 @@ export function createReminderScheduler(deps = {}) {
   const intervalMs = deps.intervalMs ?? MINUTE_MS;
   const windowMinutes = deps.windowMinutes ?? 5;
   const findUser = deps.findUser ?? findUserById;
+  const inbox = deps.inbox ?? notifications;
 
   /**
    * Corre `fn` en el idioma y la moneda guardados del usuario: los avisos no pasan por la app.
@@ -336,7 +339,8 @@ export function createReminderScheduler(deps = {}) {
         sent += 1;
       }
       if (
-        card.daysToPayment !== CARD_REMINDER_DAYS ||
+        // Entre 1 y 3 días: si el servidor no estuvo a la hora del día 3, sale al siguiente.
+        !(card.daysToPayment > 0 && card.daysToPayment <= CARD_REMINDER_DAYS) ||
         card.paidThisCycle ||
         !(card.statementTotal ?? card.used) ||
         card.reminderSentFor === card.nextPaymentDate
@@ -351,7 +355,7 @@ export function createReminderScheduler(deps = {}) {
   }
 
   /**
-   * Avisa del pago de las tarjetas que vencen en 3 días, una vez por fecha de pago.
+   * Avisa del pago de las tarjetas que vencen en 3 días o menos, una vez por fecha de pago.
    * @param {Date} moment
    * @returns {Promise<number>} Avisos enviados.
    */
@@ -377,7 +381,8 @@ export function createReminderScheduler(deps = {}) {
 
   /**
    * Entrega un aviso por donde lo pidió el usuario. Si eligió solo WhatsApp y no se pudo (no tiene
-   * el bot conectado, o falló), llega por notificación: un recordatorio de pago no se pierde.
+   * el bot conectado, o falló), llega por notificación: un recordatorio de pago no se pierde. Siempre
+   * queda en la bandeja: sendToUser ya lo guarda; si salió solo por WhatsApp, se guarda aquí.
    * @param {string} userId
    * @param {'push'|'whatsapp'|'both'} channel
    * @param {{ title: string, body: string, url: string }} payload
@@ -391,7 +396,13 @@ export function createReminderScheduler(deps = {}) {
         return false;
       });
     }
-    if (channel !== 'whatsapp' || !byWhatsapp) await sendToUser(userId, payload);
+    if (channel !== 'whatsapp' || !byWhatsapp) {
+      await sendToUser(userId, payload);
+    } else {
+      await inbox.record(userId, payload).catch((err) => {
+        log.error(`No se guardó en la bandeja el aviso del usuario ${userId}: ${err.message}`);
+      });
+    }
   }
 
   /**

@@ -458,3 +458,16 @@ test('pago con Idempotency-Key: repetirlo no paga otra vez; sin llave, como siem
     assert.equal(found[0].n, 4);
   });
 });
+
+test('los cargos del banco avisan si el presupuesto se pasó', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    await api('/budgets', { method: 'POST', token: me.token, body: { category: 'otros', month: TODAY.slice(0, 7), amount: 80000 } });
+    const { body: c } = await card(api, me.token);
+    await api(`/cards/${c.id}/sync-with-bank`, { method: 'POST', token: me.token, body: { available: 500000 } });
+    const inbox = (await api('/notifications', { token: me.token })).body.items;
+    const budget = inbox.filter((n) => n.url === '/app/presupuestos');
+    assert.equal(budget.length, 1);
+    assert.match(budget[0].body, /Te pasaste/);
+  });
+});

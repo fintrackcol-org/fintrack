@@ -6,6 +6,7 @@ import { buildClaim, claimKey, keyReused } from '../repositories/idempotency.rep
 import { insertTransaction } from '../repositories/transactions.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { checkTier } from '../validators/cards.validator.js';
+import { getTransactionAlert } from './budgets.service.js';
 import { bankAdjustment, cardState } from './cards.logic.js';
 import { todayIso } from './insights.service.js';
 import { t } from '../i18n/index.js';
@@ -321,6 +322,12 @@ export async function syncWithBank(userId, id, input) {
     throw err;
   } finally {
     client.release();
+  }
+  // Los cargos del banco son un gasto más: avisa si el presupuesto llegó al 80 % o se pasó.
+  if (charge) {
+    await getTransactionAlert(userId, charge).catch((err) => {
+      console.error(`No se pudo revisar el presupuesto al sincronizar la tarjeta (${err.message})`);
+    });
   }
   return { card: await present(rebased, today), chargeTransaction: charge };
 }

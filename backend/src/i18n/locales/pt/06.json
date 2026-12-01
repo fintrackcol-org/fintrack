@@ -19,5 +19,12 @@
   "Cierra el día con las cuentas claras": "Feche o dia com as contas em dia",
   "Un minuto ahora te ahorra el «¿en qué me lo gasté?» de fin de mes.": "Um minuto agora poupa o \"onde foi parar meu dinheiro?\" do fim do mês.",
   "Hoy también cuenta 💜": "Hoje também conta 💜",
-  "Anota lo de hoy y llega más tranquilo al próximo ingreso.": "Anote o de hoje e chegue mais tranquilo à próxima renda."
+  "Anota lo de hoy y llega más tranquilo al próximo ingreso.": "Anote o de hoje e chegue mais tranquilo à próxima renda.",
+  "{when} vence lo que le debes a {person}: {amount}.": "{when} vence o que você deve a {person}: {amount}.",
+  "{when} se cobra {name}: {amount}.": "{when} cai a cobrança de {name}: {amount}.",
+  "{when} vence {name}: {amount}.": "{when} vence {name}: {amount}.",
+  " por: {causes}": " por causa de: {causes}",
+  " y ": " e ",
+  " e ": " e ",
+  "hoy": "hoje"
 }

@@ -43,6 +43,7 @@ function setup(options = {}) {
   const mails = [];
   const links = [];
   const recipients = [];
+  const alerts = [];
   const service = createWhatsappService({
     repository: {
       findUserIdBySender: async () => (linked ? 'usuario-1' : null),
@@ -67,6 +68,13 @@ function setup(options = {}) {
         saved.push(input);
         return { ...input, category: 'alimentacion' };
       }),
+    // Aviso del presupuesto: aquí solo se anota con qué movimiento se pidió.
+    getTransactionAlert:
+      options.budgetAlert ??
+      (async (userId, transaction) => {
+        alerts.push([userId, transaction]);
+        return null;
+      }),
     listCategories: async () => [{ key: 'alimentacion', name: 'Alimentación' }],
     summarize:
       summary ??
@@ -90,7 +98,7 @@ function setup(options = {}) {
     now: () => new Date('2026-11-02T15:00:00Z'),
     dailyMax: 3,
   });
-  return { service, sent, saved, queries, mails, links, recipients };
+  return { service, sent, saved, queries, mails, links, recipients, alerts };
 }
 
 test('la copia del analizador es igual a la del frontend', async () => {
@@ -213,6 +221,26 @@ test('registra el movimiento y confirma', async () => {
   assert.equal(saved[0].date, '2026-11-02');
   assert.ok(saved[0].localId.length <= 64);
   assert.match(sent[0], /^Guardé un gasto de \$\s15\.000 en Alimentación\.$/);
+});
+
+test('un gasto anotado por WhatsApp revisa el presupuesto, y si eso falla igual responde', async () => {
+  const { service, saved, alerts } = setup();
+  await service.handleMessage(message('almuerzo 15 mil'));
+  assert.deepEqual(alerts, [['usuario-1', { ...saved[0], category: 'alimentacion' }]]);
+
+  const failing = setup({
+    budgetAlert: async () => {
+      throw new Error('sin base');
+    },
+  });
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    await failing.service.handleMessage(message('almuerzo 15 mil'));
+  } finally {
+    console.error = logged;
+  }
+  assert.match(failing.sent[0], /^Guardé un gasto de/);
 });
 
 test('un mensaje reenviado por Meta no se registra dos veces', async () => {

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { withRegion } from './i18n/index.js';
 import {
   liquidityAlertDue,
   liquidityAlertPayload,
@@ -57,6 +58,17 @@ test('el texto dice cuándo, cuánto, por qué y cuánto gastar al día', () => 
     pace: null,
   });
   assert.equal(plain.body, 'El 20 de noviembre te faltarían $\u00a0300.000 por: Arriendo ($\u00a0900.000).');
+});
+
+test('el aviso de liquidez dice el porqué en el idioma del usuario', () => {
+  const liquidity = {
+    firstShortfall: { ...shortfall, causes: [{ name: 'Rent', amount: 250_000 }, { name: 'Internet', amount: 50_000 }] },
+    safeDailySpend: 0,
+    pace: null,
+  };
+  withRegion({ language: 'en' }, () => {
+    assert.match(liquidityAlertPayload(liquidity).body, / short because of: Rent \(.+\) and Internet \(.+\)\.$/);
+  });
 });
 
 test('la línea del bot en los tres estados', () => {
