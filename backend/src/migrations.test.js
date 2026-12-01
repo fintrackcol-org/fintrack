@@ -35,6 +35,8 @@ test(
     assert.ok(await columnExists('transacciones', 'local_id'));
     assert.ok(await columnExists('usuarios', 'nombre'));
     assert.ok(await columnExists('usuarios', 'reminder_times'));
+    assert.ok(await columnExists('push_devices', 'token'), 'parche 040');
+    assert.ok(await columnExists('push_devices', 'updated_at'), 'parche 040');
   },
 );
 

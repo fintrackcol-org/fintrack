@@ -1,4 +1,4 @@
-# Imagen del backend de FinTrack (docker compose local y ambiente de pruebas en AWS).
+# Imagen del backend de FinTrack (docker compose local).
 FROM node:20-alpine
 
 WORKDIR /app
@@ -8,7 +8,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY src ./src
-# Scripts de apoyo (p. ej. la cuenta demo del ambiente de pruebas: infra/aws/aws.sh seed).
+# Scripts de apoyo (p. ej. la cuenta demo).
 COPY scripts ./scripts
 
 ENV NODE_ENV=production

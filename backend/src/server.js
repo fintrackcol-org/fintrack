@@ -21,9 +21,15 @@ createApp().listen(env.port, () => {
 
 if (!env.remindersEnabled) {
   console.log('Recordatorios push desactivados (REMINDERS_ENABLED=false)');
-} else if (!env.vapidPublicKey || !env.vapidPrivateKey) {
-  console.log('Recordatorios push desactivados: faltan VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY');
+} else if (!(env.vapidPublicKey && env.vapidPrivateKey) && !env.firebaseServiceAccount) {
+  console.log(
+    'Recordatorios push desactivados: faltan VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY, y FIREBASE_SERVICE_ACCOUNT',
+  );
 } else {
   createReminderScheduler({ intervalMs: env.reminderCheckIntervalMs }).start();
   console.log('Programador de recordatorios push iniciado');
+}
+
+if (!env.firebaseServiceAccount) {
+  console.log('Avisos a la app móvil desactivados: falta FIREBASE_SERVICE_ACCOUNT');
 }

@@ -102,6 +102,7 @@ if (nodeEnv === 'production' && !process.env.JWT_SECRET) {
  * @property {string|undefined} vapidPublicKey Llave pública VAPID de las notificaciones push (`VAPID_PUBLIC_KEY`).
  * @property {string|undefined} vapidPrivateKey Llave privada VAPID (`VAPID_PRIVATE_KEY`). Sin las dos llaves el push queda desactivado.
  * @property {string} vapidSubject Contacto del servidor push (`VAPID_SUBJECT`, un `mailto:` o URL https).
+ * @property {string|undefined} firebaseServiceAccount JSON completo de la cuenta de servicio de Firebase, en una sola línea (`FIREBASE_SERVICE_ACCOUNT`). Secreto: nunca se imprime. Sin él no salen avisos a la app móvil.
  * @property {string|undefined} googleClientId ID de cliente OAuth de Google (`GOOGLE_CLIENT_ID`). Sin él, `POST /auth/google` responde 503.
  * @property {boolean} remindersEnabled Si corre el programador del recordatorio diario (`REMINDERS_ENABLED`, por defecto sí; "false" lo apaga).
  * @property {number} reminderCheckIntervalMs Cada cuánto revisa los recordatorios, en ms (`REMINDER_CHECK_INTERVAL_MS`, por defecto 60000).
@@ -126,8 +127,6 @@ if (nodeEnv === 'production' && !process.env.JWT_SECRET) {
  * @property {string|undefined} supabaseUrl URL del proyecto de Supabase para guardar los soportes (`SUPABASE_URL`).
  * @property {string|undefined} supabaseServiceKey Clave `service_role` de Supabase; solo vive en el backend (`SUPABASE_SERVICE_KEY`).
  * @property {string} attachmentsBucket Espacio privado de Supabase para los soportes (`ATTACHMENTS_BUCKET`, por defecto `soportes`).
- * @property {string|undefined} s3Bucket Bucket privado de S3 para los soportes en el entorno de pruebas de AWS (`S3_BUCKET`, FT-0064). Si está, gana sobre Supabase.
- * @property {string} awsRegion Región de AWS del bucket (`AWS_REGION`, por defecto `us-east-1`).
  * @property {string|undefined} metricsToken Token para leer `GET /metrics` desde Grafana (`METRICS_TOKEN`). Sin él, la ruta no existe.
  * @property {string} uploadsDir Carpeta de los soportes en desarrollo, relativa a `backend/` (`UPLOADS_DIR`, por defecto `uploads`).
  */
@@ -154,6 +153,7 @@ export const env = {
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY || undefined,
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || undefined,
   vapidSubject: process.env.VAPID_SUBJECT || 'mailto:fintrack@example.com',
+  firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT?.trim() || undefined,
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || undefined,
   remindersEnabled: process.env.REMINDERS_ENABLED !== 'false',
   reminderCheckIntervalMs: Number(process.env.REMINDER_CHECK_INTERVAL_MS) || 60_000,
@@ -177,8 +177,6 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL?.trim().replace(/\/$/, '') || undefined,
   supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY?.trim() || undefined,
   attachmentsBucket: process.env.ATTACHMENTS_BUCKET?.trim() || 'soportes',
-  s3Bucket: process.env.S3_BUCKET?.trim() || undefined,
-  awsRegion: process.env.AWS_REGION?.trim() || 'us-east-1',
   uploadsDir: process.env.UPLOADS_DIR?.trim() || 'uploads',
   metricsToken: process.env.METRICS_TOKEN?.trim() || undefined,
 };

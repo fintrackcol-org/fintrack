@@ -12,7 +12,7 @@ import { pool } from '../config/db.js';
  * @property {string} id Identificador del usuario.
  * @property {string[]} times Horas locales del recordatorio (HH:mm).
  * @property {string} timezone Zona horaria IANA del usuario.
- * @property {boolean} hasSubscription Si el usuario tiene al menos un dispositivo suscrito.
+ * @property {boolean} hasSubscription Si el usuario tiene al menos un dispositivo suscrito (navegador o celular).
  */
 
 const SETTINGS_COLUMNS = `ARRAY(
@@ -57,11 +57,27 @@ export async function listReminderCandidates() {
     `SELECT u.id,
             ARRAY(SELECT to_char(t, 'HH24:MI') FROM unnest(u.reminder_times) AS t ORDER BY t) AS times,
             u.timezone,
-            EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.usuario_id = u.id) AS "hasSubscription"
+            (EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.usuario_id = u.id)
+              OR EXISTS (SELECT 1 FROM push_devices d WHERE d.usuario_id = u.id)) AS "hasSubscription"
      FROM usuarios u
      WHERE cardinality(u.reminder_times) > 0`,
   );
   return rows;
+}
+
+/**
+ * Si el usuario anotó algún movimiento desde `since` (por la app, la web o WhatsApp): entonces el
+ * recordatorio diario sobra. Cuenta también los que luego borró: igual se acordó de anotar.
+ * @param {string} userId
+ * @param {Date} since
+ * @returns {Promise<boolean>}
+ */
+export async function hasMovementSince(userId, since) {
+  const { rows } = await pool.query(
+    'SELECT EXISTS (SELECT 1 FROM transacciones WHERE usuario_id = $1 AND created_at >= $2) AS has',
+    [userId, since],
+  );
+  return rows[0].has;
 }
 
 /**

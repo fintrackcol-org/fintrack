@@ -1,6 +1,7 @@
 import { dueExpiryNotice, expiryReminderPayload } from './card-expiry.js';
 import { progress } from './debt-schedule.js';
 import {
+  hasMovementSince,
   listCardReminderUsers,
   listLiquidityReminderUsers,
   listReminderCandidates,
@@ -12,6 +13,7 @@ import { listCommitmentsWithReminder } from '../repositories/money-profile.repos
 import { markReminderSent } from '../repositories/reminder-configs.repository.js';
 import * as businessReminders from '../repositories/negocio-reminders.repository.js';
 import { accountAlertPayload, taxDatePayload } from './negocio-accounts.logic.js';
+import { notifications } from './notifications.service.js';
 import { pushService } from './push.service.js';
 import * as cardsService from './cards.service.js';
 import { addDays, liquidityAlertDue, liquidityAlertPayload } from './liquidity.logic.js';
@@ -25,18 +27,62 @@ import { dateLocale, t, withRegion } from '../i18n/index.js';
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-/** Mensaje del recordatorio diario (REQ-030). */
-export const REMINDER_PAYLOAD = {
-  title: 'Rinde',
-  get body() { return t('¿Ya registraste tus gastos de hoy?'); },
-  url: '/app/transacciones',
+/** Al tocar el recordatorio diario se abre Anotar gasto (en la app y en la web), no la bandeja. */
+const REMINDER_URL = '/app/anotar?tipo=gasto';
+
+// Mensajes del recordatorio de la tarde (de 12:00 a 16:59), uno por día en rotación. Funciones con el
+// texto literal en t(): se traducen al usarlas y `npm run i18n` las ve en uso.
+/** @type {Array<() => [string, string]>} */
+const AFTERNOON_REMINDERS = [
+  () => [t('¿Ya almorzaste? 🍽️'), t('Anota el almuerzo antes de que se te olvide. Son 15 segundos.')],
+  () => [t('Mitad del día 👀'), t('¿Qué has gastado hasta ahora? Anótalo y sigue tranquilo.')],
+  () => [
+    t('Los gastos pequeños también cuentan'),
+    t('El café, el bus, la fotocopia. Anótalos ya y no adivinas en la noche.'),
+  ],
+];
+
+// Mensajes del recordatorio de la noche (desde las 17:00).
+/** @type {Array<() => [string, string]>} */
+const NIGHT_REMINDERS = [
+  () => [t('¿En qué se fue la plata hoy? 💸'), t('Anótalo en 15 segundos y mañana sabes cuánto te queda.')],
+  () => [
+    t('Cierra el día con las cuentas claras'),
+    t('Un minuto ahora te ahorra el «¿en qué me lo gasté?» de fin de mes.'),
+  ],
+  () => [t('Hoy también cuenta 💜'), t('Anota lo de hoy y llega más tranquilo al próximo ingreso.')],
+];
+
+/**
+ * Minutos del día de una hora: «20:45» → 1245.
+ * @param {string} time «HH:MM».
+ * @returns {number}
+ */
+const toMinutes = (time) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
 };
+
+/**
+ * Mensaje del recordatorio diario (REQ-030) según su hora y el día: tarde, noche, o el de siempre en la
+ * mañana. Cambia cada día para que no se vuelva paisaje; el mismo día y hora dan el mismo mensaje.
+ * @param {string} time «HH:MM» del recordatorio, en la hora local del usuario.
+ * @param {string} day AAAA-MM-DD local del recordatorio.
+ * @returns {{ title: string, body: string, url: string }}
+ */
+export function dailyReminderPayload(time, day) {
+  const minutes = toMinutes(time);
+  if (minutes < 12 * 60) return { title: 'Rinde', body: t('¿Ya registraste tus gastos de hoy?'), url: REMINDER_URL };
+  const options = minutes < 17 * 60 ? AFTERNOON_REMINDERS : NIGHT_REMINDERS;
+  const [title, body] = options[Math.floor(Date.parse(`${day}T00:00:00Z`) / DAY_MS) % options.length]();
+  return { title, body, url: REMINDER_URL };
+}
 
 /** Los avisos de los negocios salen desde esta hora de Colombia (FT-0058). */
 const BUSINESS_TIMEZONE = 'America/Bogota';
 const BUSINESS_HOUR = 8;
 
-/** Días antes del pago en que se avisa. */
+/** Desde cuántos días antes del pago se avisa (una vez por fecha de pago). */
 const CARD_REMINDER_DAYS = 3;
 
 /**
@@ -81,7 +127,7 @@ export function debtReminderPayload(debt) {
     body:
       kind === 'receivable'
         ? t('{when} {person} te debe pagar {amount}.', { when, person, amount: money(amount) })
-        : `${when} vence lo que le debes a ${person}: ${money(amount)}.`,
+        : t('{when} vence lo que le debes a {person}: {amount}.', { when, person, amount: money(amount) }),
     url: '/app/cuentas',
   };
 }
@@ -92,10 +138,10 @@ export function debtReminderPayload(debt) {
  * @returns {{ title: string, body: string, url: string }}
  */
 export function commitmentReminderPayload({ name, amount, kind, daysBefore = 1 }) {
-  const when = whenText(daysBefore);
+  const vars = { when: whenText(daysBefore), name, amount: money(amount) };
   return kind === 'subscription'
-    ? { title: t('Suscripción'), body: `${when} se cobra ${name}: ${money(amount)}.`, url: '/app/calendario' }
-    : { title: t('Pago del mes'), body: `${when} vence ${name}: ${money(amount)}.`, url: '/app/calendario' };
+    ? { title: t('Suscripción'), body: t('{when} se cobra {name}: {amount}.', vars), url: '/app/mi-plata/pagos' }
+    : { title: t('Pago del mes'), body: t('{when} vence {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
 }
 
 /**
@@ -168,6 +214,23 @@ export function checkReminderDue({ time, timezone, now, windowMinutes = 5 }) {
 }
 
 /**
+ * Desde cuándo se mira si ya anotó algo: la hora del recordatorio anterior de ese día, o la medianoche
+ * local si es el primero. Quien anotó el almuerzo no recibe el de la tarde, pero sí el de la noche.
+ * @param {{ time: string, times: string[], timezone: string, now: Date }} input
+ * @returns {Date}
+ */
+export function reminderSince({ time, times, timezone, now }) {
+  const target = toMinutes(time);
+  const previous = Math.max(0, ...times.map(toMinutes).filter((m) => m < target));
+  const elapsed = (localClock(now, timezone).minutes - target + 1440) % 1440;
+  // Las zonas horarias van en minutos enteros: el inicio del minuto local es el del minuto UTC.
+  const guess = now.getTime() - (now.getTime() % MINUTE_MS) - (elapsed + target - previous) * MINUTE_MS;
+  // El día del cambio de horario no dura 1440 minutos: se corrige con la hora local que de verdad da.
+  const drift = ((localClock(new Date(guess), timezone).minutes - previous + 2160) % 1440) - 720;
+  return new Date(guess - drift * MINUTE_MS);
+}
+
+/**
  * Algo con fecha que avisa por el motor de recordatorios (FT-0063).
  * @typedef {object} ReminderSource
  * @property {string} type Nombre en `avisos.origen_tipo` ('cuenta', 'tarjeta'…).
@@ -201,12 +264,14 @@ export function checkReminderDue({ time, timezone, now, windowMinutes = 5 }) {
  * @param {Pick<typeof businessReminders, 'listAccountAlerts'|'listTaxDateAlerts'|'listRecorders'|'markAccountAlert'|'markTaxDateAlert'>} [deps.businessReminders]
  *   Avisos de los negocios (FT-0058).
  * @param {typeof findUserById} [deps.findUser] Para el idioma y la moneda de cada aviso.
+ * @param {{ record: (userId: string, payload: object) => Promise<void> }} [deps.inbox] Bandeja (FT-0045).
  * @param {number} [deps.intervalMs] Cada cuánto revisa (por defecto 1 minuto).
  * @param {number} [deps.windowMinutes] Minutos de tolerancia tras la hora configurada.
  * @returns {{ tick: () => Promise<{ sent: number, skipped: number }>, start: () => void, stop: () => void }}
  */
 export function createReminderScheduler(deps = {}) {
   const listCandidates = deps.listCandidates ?? listReminderCandidates;
+  const loggedSince = deps.hasMovementSince ?? hasMovementSince;
   const sendToUser = deps.sendToUser ?? pushService.sendToUser;
   const listCardUsers = deps.listCardUsers ?? listCardReminderUsers;
   const listUserCards = deps.listUserCards ?? cardsService.list;
@@ -236,6 +301,7 @@ export function createReminderScheduler(deps = {}) {
   const intervalMs = deps.intervalMs ?? MINUTE_MS;
   const windowMinutes = deps.windowMinutes ?? 5;
   const findUser = deps.findUser ?? findUserById;
+  const inbox = deps.inbox ?? notifications;
 
   /**
    * Corre `fn` en el idioma y la moneda guardados del usuario: los avisos no pasan por la app.
@@ -273,7 +339,8 @@ export function createReminderScheduler(deps = {}) {
         sent += 1;
       }
       if (
-        card.daysToPayment !== CARD_REMINDER_DAYS ||
+        // Entre 1 y 3 días: si el servidor no estuvo a la hora del día 3, sale al siguiente.
+        !(card.daysToPayment > 0 && card.daysToPayment <= CARD_REMINDER_DAYS) ||
         card.paidThisCycle ||
         !(card.statementTotal ?? card.used) ||
         card.reminderSentFor === card.nextPaymentDate
@@ -288,7 +355,7 @@ export function createReminderScheduler(deps = {}) {
   }
 
   /**
-   * Avisa del pago de las tarjetas que vencen en 3 días, una vez por fecha de pago.
+   * Avisa del pago de las tarjetas que vencen en 3 días o menos, una vez por fecha de pago.
    * @param {Date} moment
    * @returns {Promise<number>} Avisos enviados.
    */
@@ -314,7 +381,8 @@ export function createReminderScheduler(deps = {}) {
 
   /**
    * Entrega un aviso por donde lo pidió el usuario. Si eligió solo WhatsApp y no se pudo (no tiene
-   * el bot conectado, o falló), llega por notificación: un recordatorio de pago no se pierde.
+   * el bot conectado, o falló), llega por notificación: un recordatorio de pago no se pierde. Siempre
+   * queda en la bandeja: sendToUser ya lo guarda; si salió solo por WhatsApp, se guarda aquí.
    * @param {string} userId
    * @param {'push'|'whatsapp'|'both'} channel
    * @param {{ title: string, body: string, url: string }} payload
@@ -328,7 +396,13 @@ export function createReminderScheduler(deps = {}) {
         return false;
       });
     }
-    if (channel !== 'whatsapp' || !byWhatsapp) await sendToUser(userId, payload);
+    if (channel !== 'whatsapp' || !byWhatsapp) {
+      await sendToUser(userId, payload);
+    } else {
+      await inbox.record(userId, payload).catch((err) => {
+        log.error(`No se guardó en la bandeja el aviso del usuario ${userId}: ${err.message}`);
+      });
+    }
   }
 
   /**
@@ -480,8 +554,20 @@ export function createReminderScheduler(deps = {}) {
             );
             continue;
           }
+          const since = reminderSince({ time, times: user.times, timezone: user.timezone, now: moment });
+          // Si no se puede saber (la base falló), mejor avisar de más que perder el aviso del día.
+          const logged = await loggedSince(user.id, since).catch((err) => {
+            log.error(`No se pudo ver si el usuario ${user.id} ya anotó: ${err.message}`);
+            return false;
+          });
+          if (logged) {
+            skipped += 1;
+            log.info(`Recordatorio omitido: el usuario ${user.id} ya anotó desde el anterior`);
+            continue;
+          }
+          const day = key.split('|')[0];
           // No va a la bandeja: un "¿ya registraste?" diario la llenaría sin decir nada nuevo.
-          await asUser(user.id, () => sendToUser(user.id, { ...REMINDER_PAYLOAD }, { inbox: false }));
+          await asUser(user.id, () => sendToUser(user.id, dailyReminderPayload(time, day), { inbox: false }));
           sent += 1;
         } catch (err) {
           log.error(`Error enviando el recordatorio al usuario ${user.id}: ${err.message}`);

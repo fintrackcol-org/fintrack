@@ -63,6 +63,58 @@ export function parseUnsubscribeBody(body) {
 }
 
 /**
+ * Token FCM de un celular: de 1 a 1024 caracteres del alfabeto de FCM (base64url y ':'). El tope deja el
+ * token por debajo del límite del índice único de Postgres (un token real tiene unos 160).
+ */
+const DEVICE_TOKEN_RE = /^[\w:.-]{1,1024}$/;
+
+/** Plataformas de la app móvil. */
+const PLATFORMS = ['android', 'ios'];
+
+/**
+ * @param {unknown} body
+ * @returns {{ field: string, problem: string }|null} Detalle del error del `token`, o `null` si sirve.
+ */
+function tokenDetail(body) {
+  if (typeof body?.token === 'string' && DEVICE_TOKEN_RE.test(body.token)) return null;
+  return { field: 'token', problem: t('Debe ser texto de 1 a 4096 caracteres, sin espacios') };
+}
+
+/**
+ * @param {Array<{ field: string, problem: string }|null>} details
+ * @returns {void} Lanza 422 con los `details` que no sean `null`.
+ */
+function throwIfInvalid(details) {
+  const found = details.filter(Boolean);
+  if (found.length > 0) throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), found);
+}
+
+/**
+ * Valida el cuerpo de `POST /push/devices`: `{ token, platform }`. Cualquier error → 422 con `details`.
+ * @param {unknown} body
+ * @returns {{ token: string, platform: 'android'|'ios' }}
+ */
+export function parseDeviceBody(body) {
+  throwIfInvalid([
+    tokenDetail(body),
+    PLATFORMS.includes(body?.platform)
+      ? null
+      : { field: 'platform', problem: t('Debe ser "android" o "ios"') },
+  ]);
+  return { token: body.token, platform: body.platform };
+}
+
+/**
+ * Valida el cuerpo de `DELETE /push/devices`: `{ token }`. Si no sirve → 422 con `details`.
+ * @param {unknown} body
+ * @returns {string}
+ */
+export function parseDeviceTokenBody(body) {
+  throwIfInvalid([tokenDetail(body)]);
+  return body.token;
+}
+
+/**
  * @param {string} timezone
  * @returns {boolean} `true` si es una zona horaria IANA que el servidor reconoce.
  */

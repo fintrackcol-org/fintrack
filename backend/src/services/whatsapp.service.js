@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { env, isAdminEmail } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { listCategories } from '../repositories/categories.repository.js';
+import { getTransactionAlert } from './budgets.service.js';
 import { findUserById } from '../repositories/users.repository.js';
 import * as repo from '../repositories/whatsapp.repository.js';
 import { parseSpokenTransaction } from './entry-parser.js';
@@ -249,6 +250,7 @@ export function planProgress(plan) {
  * @param {object} [deps]
  * @param {typeof repo} [deps.repository]
  * @param {typeof createTransaction} [deps.createTransaction]
+ * @param {typeof getTransactionAlert} [deps.getTransactionAlert] Aviso del presupuesto (80 % / 100 %).
  * @param {typeof listCategories} [deps.listCategories]
  * @param {typeof summarizePeriod} [deps.summarize]
  * @param {typeof getPlan} [deps.getPlan]
@@ -263,6 +265,7 @@ export function planProgress(plan) {
 export function createWhatsappService(deps = {}) {
   const store = deps.repository ?? repo;
   const save = deps.createTransaction ?? createTransaction;
+  const budgetAlert = deps.getTransactionAlert ?? getTransactionAlert;
   const categoriesOf = deps.listCategories ?? listCategories;
   const summarize = deps.summarize ?? summarizePeriod;
   const planOf = deps.getPlan ?? getPlan;
@@ -510,14 +513,16 @@ export function createWhatsappService(deps = {}) {
   }
 
   /**
-   * Envía un aviso por WhatsApp a quien tiene el bot vinculado y habilitado. Meta puede rechazar
-   * mensajes fuera de la ventana de 24 horas: el error se deja al llamador.
+   * Envía un aviso por WhatsApp a quien tiene el bot vinculado y habilitado.
    * @param {string} userId
    * @param {string} text
-   * @returns {Promise<boolean>} `false` si el usuario no tiene el bot o ya se llegó al tope del mes.
+   * @returns {Promise<boolean>} `false` si el usuario no tiene el bot, no le escribió en las
+   *   últimas 24 horas o ya se llegó al tope del mes: el llamador lo manda por push.
    */
   async function notify(userId, text) {
     if (!(await canUse(userId))) return false;
+    // Fuera de la ventana de 24 h Meta acepta el texto libre (200) y lo rechaza después por webhook.
+    if ((await store.countRecentMessages(userId)) === 0) return false;
     const contact = await store.findContact(userId);
     const address = contact?.phone ?? contact?.bsuid;
     if (!address) return false;
@@ -574,6 +579,10 @@ export function createWhatsappService(deps = {}) {
       category: null,
       // Como máximo 64 caracteres, igual que `transacciones.local_id`.
       localId: `wa-${hashCode(id).slice(0, 61)}`,
+    });
+    // Igual que al anotar en la app: avisa si el presupuesto llegó al 80 % o se pasó.
+    await budgetAlert(userId, saved).catch((err) => {
+      console.error(`No se pudo revisar el presupuesto por WhatsApp (${err.message})`);
     });
     const name = await categoryName(userId, saved.category);
     const when = saved.date === today ? '' : t(' del {date}', { date: saved.date });
