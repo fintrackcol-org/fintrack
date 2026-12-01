@@ -4,7 +4,8 @@ Una copia de la API para probar cambios antes de llevarlos a producción. Tiene 
 datos, así que lo que se haga aquí no toca a los usuarios reales. Es gratis.
 
 > Antes estaba en AWS (FT-0064, FT-0072). El 1-dic-2026 el equipo lo retiró porque costaba plata.
-> Ya no hay nada de AWS en el repositorio.
+> Ya no hay nada de AWS en el repositorio, pero **los recursos de la cuenta de AWS hay que borrarlos
+> a mano**: mientras existan, siguen cobrando. Ver [Pendientes de AWS](#pendientes-de-aws).
 
 ## Dónde vive
 
@@ -27,15 +28,31 @@ en QA sin `SUPABASE_URL` ni `SUPABASE_SERVICE_KEY`, los soportes se apagan (así
 
 ## Cómo se publica
 
-Se fusiona en la rama **`develop`**. Render publica QA solo desde `develop`; producción sigue
-saliendo de `main` y no se entera.
+Render publica QA solo desde la rama **`develop`**; producción sale de `main` y no se entera.
 
-```
-rama propia → PR a develop → se fusiona → Render publica QA
-develop probado → PR a main → se fusiona → Render y Vercel publican producción
-```
+En la práctica las PR van directo a `main`, así que `develop` se queda atrás. Para probar algo en QA:
 
+- **Poner `develop` al día con `main`**: una PR de `main` a `develop` (como la #241), o
+- **Probar una rama antes de `main`**: fusionarla en `develop`.
+
+Antes de probar, revisar que `develop` tenga lo que se quiere ver; si no, QA corre código viejo.
 Para ver si quedó arriba: abrir `https://rinde-api-qa.onrender.com/health`.
+
+## Frontend de QA (Vercel)
+
+La vista previa de la rama `develop` en Vercel es el frontend de QA. Para que hable con esta API:
+
+1. Vercel → *Settings* → *Environment Variables*: `VITE_API_URL` = `https://rinde-api-qa.onrender.com`,
+   solo para **Preview** y la rama **develop** (antes apuntaba a AWS; hay que cambiarla).
+2. Render de QA → *Environment*: `CORS_ORIGIN` = la URL fija de `develop` en Vercel
+   (`https://<proyecto>-git-develop-<equipo>.vercel.app`) y `http://localhost:5173`, separadas por coma
+   y sin barra final.
+3. Google Cloud → *Credentials* → cliente OAuth web: agregar el frontend de QA en
+   *Authorized JavaScript origins* y `https://rinde-api-qa.onrender.com/api/v1/auth/google/redirect`
+   en *Authorized redirect URIs*. Quitar las direcciones viejas de AWS (`sslip.io`).
+
+Las vistas previas de cada PR tienen una URL distinta y QA las rechaza a propósito: para probar una
+PR contra QA, usar el alias de `develop` o el frontend local (`VITE_API_URL=https://rinde-api-qa.onrender.com npm run dev`).
 
 ## Cosas que van a pasar (y qué hacer)
 
@@ -44,7 +61,8 @@ uso. La primera petición lo despierta; las siguientes van normal. No es un erro
 
 **La base se pausa.** Supabase pausa los proyectos gratis tras 7 días sin uso. Se nota porque la
 API responde con errores de base de datos. Arreglo: entrar a Supabase, abrir el proyecto `rinde-qa`
-y reactivarlo (*Restore project*). Tarda unos minutos; los datos no se pierden.
+y reactivarlo (*Restore project*). Tarda unos minutos y los datos no se pierden, **siempre que se
+haga dentro de los 90 días** de pausa; después Supabase ya no deja restaurarlo desde el panel.
 
 **Los soportes desaparecieron.** Normal: viven en el disco del servidor y se borran al reiniciar.
 
@@ -68,7 +86,22 @@ Si hay que empezar de cero (proyecto nuevo de Supabase o base borrada):
    3. `db/init/03_rls.sql` (seguridad por fila)
 3. Copiar la cadena del **Session pooler**, añadirle `?sslmode=no-verify` y pegarla en
    `DATABASE_URL` en el panel de Render de QA.
-4. Render reinicia solo. Al arrancar, el servidor aplica lo que falte de `db/patches/`.
+4. Render reinicia solo. Al arrancar, el servidor aplica los parches de
+   `backend/src/config/migrations.js` (una copia a mano de `db/patches/`).
 
-El paso 2 se hace una sola vez: después, los cambios de base llegan como parches nuevos en
-`db/patches/` y el servidor los aplica solo.
+El paso 2 se hace una sola vez. Después, cada cambio de base va en `db/patches/NNN_*.sql` **y** se
+copia a `backend/src/config/migrations.js`: un parche que no esté en ese archivo nunca llega a QA
+(ni a producción).
+
+## Pendientes de AWS
+
+Borrar el código no apaga nada en AWS. Hasta confirmar que esto se hizo, AWS sigue cobrando:
+
+- [ ] Vaciar el bucket S3 del stack `rinde-pruebas` y borrar el stack en CloudFormation
+      (región `us-east-1`). Eso quita la instancia EC2, la IP elástica, el bucket, el presupuesto y
+      los roles.
+- [ ] Borrar los parámetros de Parameter Store bajo `/rinde-pruebas/` (no se borran con el stack).
+- [ ] GitHub → *Settings* → *Secrets and variables* → *Actions* → *Variables*: borrar
+      `AWS_DEPLOY_ROLE_ARN`.
+- [ ] Si se creó el registro DNS `api-qa.rindecol.online`, borrarlo o apuntarlo a Render: si queda
+      apuntando a la IP vieja, otro cliente de AWS podría recibir ese tráfico.
