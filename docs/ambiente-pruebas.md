@@ -5,7 +5,7 @@ datos, así que lo que se haga aquí no toca a los usuarios reales. Es gratis.
 
 > Antes estaba en AWS (FT-0064, FT-0072). El 1-dic-2026 el equipo lo retiró porque costaba plata:
 > se borró el stack `rinde-pruebas` y la variable de GitHub, y ya no hay nada de AWS en el repositorio.
-> Quedan dos limpiezas pequeñas: ver [Pendientes de AWS](#pendientes-de-aws).
+> También se borró el registro DNS `api-qa`. Queda una revisión pequeña: ver [Pendientes de AWS](#pendientes-de-aws).
 
 ## Dónde vive
 
@@ -99,9 +99,8 @@ copia a `backend/src/config/migrations.js`: un parche que no esté en ese archiv
       elástica, bucket (ya estaba vacío), presupuesto y roles. Hecho el 1-dic-2026 (`DELETE_COMPLETE`).
 - [x] GitHub → *Settings* → *Secrets and variables* → *Actions* → *Variables*: borrar
       `AWS_DEPLOY_ROLE_ARN`. Hecho el 1-dic-2026.
-- [ ] **DNS:** `api-qa.rindecol.online` sigue apuntando a la IP vieja de AWS (`44.193.22.247`), que ya
-      se liberó. Borrar ese registro en el panel DNS del dominio (Hostinger): si queda, otro cliente de
-      AWS que reciba esa IP podría responder en nombre de Rinde. Si más adelante se quiere un nombre
-      bonito para QA, se apunta con un CNAME a `rinde-api-qa.onrender.com` y se agrega en Render.
+- [x] **DNS:** se borró el registro `A api-qa` que apuntaba a la IP vieja de AWS (`44.193.22.247`), en el
+      panel DNS del dominio (Hostinger). Hecho el 1-dic-2026. Si más adelante se quiere un nombre bonito
+      para QA, se apunta con un CNAME a `rinde-api-qa.onrender.com` y se agrega en Render.
 - [ ] Revisar en AWS → Systems Manager → Parameter Store si quedaron parámetros bajo
       `/rinde-pruebas/` y borrarlos (no se borran con el stack; no cobran, pero guardan secretos viejos).
