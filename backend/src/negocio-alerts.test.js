@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { pool } from './config/db.js';
+import { withRegion } from './i18n/index.js';
 import * as businessReminders from './repositories/negocio-reminders.repository.js';
 import { accountAlertPayload, taxDatePayload } from './services/negocio-accounts.logic.js';
 import { createReminderScheduler } from './services/reminder-scheduler.service.js';
@@ -38,6 +39,7 @@ test('texto del aviso de impuestos según cuántos días faltan', () => {
   assert.equal(taxDatePayload(tax, '2026-11-17').body, 'IVA de Arepas: vence el 20 de noviembre (en 3 días).');
   assert.equal(taxDatePayload(tax, '2026-11-19').body, 'IVA de Arepas: vence mañana.');
   assert.equal(taxDatePayload(tax, '2026-11-20').body, 'IVA de Arepas: vence hoy.');
+  withRegion({ language: 'en' }, () => assert.equal(taxDatePayload(tax, '2026-11-20').body, 'IVA from Arepas: due today.'));
   assert.deepEqual(parseTaxDate({ name: ' Retención ', date: '2026-11-20' }), { name: 'Retención', date: '2026-11-20' });
   assert.throws(() => parseTaxDate({ name: '', date: 'mañana' }), /Datos inválidos/);
 });

@@ -43,6 +43,7 @@ function setup(options = {}) {
   const mails = [];
   const links = [];
   const recipients = [];
+  const alerts = [];
   const service = createWhatsappService({
     repository: {
       findUserIdBySender: async () => (linked ? 'usuario-1' : null),
@@ -51,6 +52,7 @@ function setup(options = {}) {
         return 'linked';
       },
       countRecentMessages: async () => recent,
+      findContact: async () => ({ phone: PHONE }),
       findAccess: async () => options.access ?? 'aprobado',
       countStrangerSends: async () => options.strangerSends ?? 0,
       countMonthSends: async () => (options.monthSends ?? 0) + sent.length,
@@ -66,6 +68,13 @@ function setup(options = {}) {
       (async (_userId, input) => {
         saved.push(input);
         return { ...input, category: 'alimentacion' };
+      }),
+    // Aviso del presupuesto: aquí solo se anota con qué movimiento se pidió.
+    getTransactionAlert:
+      options.budgetAlert ??
+      (async (userId, transaction) => {
+        alerts.push([userId, transaction]);
+        return null;
       }),
     listCategories: async () => [{ key: 'alimentacion', name: 'Alimentación' }],
     summarize:
@@ -90,7 +99,7 @@ function setup(options = {}) {
     now: () => new Date('2026-11-02T15:00:00Z'),
     dailyMax: 3,
   });
-  return { service, sent, saved, queries, mails, links, recipients };
+  return { service, sent, saved, queries, mails, links, recipients, alerts };
 }
 
 test('la copia del analizador es igual a la del frontend', async () => {
@@ -213,6 +222,26 @@ test('registra el movimiento y confirma', async () => {
   assert.equal(saved[0].date, '2026-11-02');
   assert.ok(saved[0].localId.length <= 64);
   assert.match(sent[0], /^Guardé un gasto de \$\s15\.000 en Alimentación\.$/);
+});
+
+test('un gasto anotado por WhatsApp revisa el presupuesto, y si eso falla igual responde', async () => {
+  const { service, saved, alerts } = setup();
+  await service.handleMessage(message('almuerzo 15 mil'));
+  assert.deepEqual(alerts, [['usuario-1', { ...saved[0], category: 'alimentacion' }]]);
+
+  const failing = setup({
+    budgetAlert: async () => {
+      throw new Error('sin base');
+    },
+  });
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    await failing.service.handleMessage(message('almuerzo 15 mil'));
+  } finally {
+    console.error = logged;
+  }
+  assert.match(failing.sent[0], /^Guardé un gasto de/);
 });
 
 test('un mensaje reenviado por Meta no se registra dos veces', async () => {
@@ -599,4 +628,25 @@ test('a quien usa la app en inglés con dólares le responde en inglés y no inv
   assert.equal(sent[0], 'I saved an expense of $4.50 in Food.');
   await service.handleMessage({ ...message('how much have I spent?'), id: 'm-en-2' });
   assert.equal(sent[1], 'You have no expenses in November yet.');
+});
+
+test('un aviso solo sale por WhatsApp dentro de la ventana de 24 h; si no, va por push', async () => {
+  const keys = [
+    'whatsappAccessToken',
+    'whatsappPhoneNumberId',
+    'whatsappAppSecret',
+    'whatsappVerifyToken',
+  ];
+  const before = keys.map((key) => env[key]);
+  for (const key of keys) env[key] = 'x';
+  try {
+    const quiet = setup({ recent: 0 });
+    assert.equal(await quiet.service.notify('usuario-1', 'Pago fijo: arriendo'), false);
+    assert.deepEqual(quiet.sent, []);
+    const talking = setup({ recent: 1 });
+    assert.equal(await talking.service.notify('usuario-1', 'Pago fijo: arriendo'), true);
+    assert.deepEqual(talking.sent, ['Pago fijo: arriendo']);
+  } finally {
+    keys.forEach((key, i) => (env[key] = before[i]));
+  }
 });

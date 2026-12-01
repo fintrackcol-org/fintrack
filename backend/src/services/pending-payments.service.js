@@ -8,6 +8,7 @@ import * as defaultRepo from '../repositories/pending-payments.repository.js';
 import { insertTransaction } from '../repositories/transactions.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { asUser } from './users.service.js';
+import { getTransactionAlert } from './budgets.service.js';
 import { resolveCategory } from './categorization.service.js';
 import { todayIso } from './insights.service.js';
 import { pushService } from './push.service.js';
@@ -233,9 +234,11 @@ export function createPendingPaymentsService(deps = {}) {
       });
 
       const client = await pool.connect();
+      let transaction;
+      let confirmed;
       try {
         await client.query('BEGIN');
-        const transaction = await insertTransaction(
+        transaction = await insertTransaction(
           {
             userId,
             amount: payment.amount,
@@ -248,19 +251,23 @@ export function createPendingPaymentsService(deps = {}) {
           },
           client,
         );
-        const confirmed = await repo.resolvePayment(
+        confirmed = await repo.resolvePayment(
           { id, userId, status: 'confirmado', transactionId: transaction.id },
           client,
         );
         if (!confirmed) throw alreadyResolved(); // otra petición lo cerró mientras tanto
         await client.query('COMMIT');
-        return { payment: confirmed, transaction };
       } catch (err) {
         await client.query('ROLLBACK');
         throw err;
       } finally {
         client.release();
       }
+      // El gasto ya quedó: si revisar el presupuesto falla, solo va al log.
+      await getTransactionAlert(userId, transaction).catch((err) => {
+        console.error(`No se pudo revisar el presupuesto al confirmar el pago (${err.message})`);
+      });
+      return { payment: confirmed, transaction };
     },
 
     /**

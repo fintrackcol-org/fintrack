@@ -183,7 +183,7 @@ function causesText(causes) {
   if (parts.length <= 1) return parts.join('');
   const lastPart = parts.pop();
   // "e" antes de palabras que empiezan por el sonido "i" ("e Internet", "e hipoteca").
-  const joiner = /^h?i(?![aeou])/i.test(lastPart) ? ' e ' : ' y ';
+  const joiner = /^h?i(?![aeou])/i.test(lastPart) ? t(' e ') : t(' y ');
   return `${parts.join(', ')}${joiner}${lastPart}`;
 }
 
@@ -194,7 +194,7 @@ function causesText(causes) {
  * @returns {{ title: string, body: string, url: string }}
  */
 export function liquidityAlertPayload({ firstShortfall, safeDailySpend, pace }) {
-  const why = firstShortfall.causes.length ? ` por: ${causesText(firstShortfall.causes)}` : '';
+  const why = firstShortfall.causes.length ? t(' por: {causes}', { causes: causesText(firstShortfall.causes) }) : '';
   const reach =
     pace !== null && safeDailySpend > 0 && safeDailySpend < pace
       ? t(' Si gastas {safeDailySpend} al día, llegas.', { safeDailySpend: cop(safeDailySpend) })

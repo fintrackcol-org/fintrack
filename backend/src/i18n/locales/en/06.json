@@ -19,5 +19,12 @@
   "Cierra el día con las cuentas claras": "End the day with your accounts in order",
   "Un minuto ahora te ahorra el «¿en qué me lo gasté?» de fin de mes.": "A minute now saves you the end-of-month \"where did it all go?\"",
   "Hoy también cuenta 💜": "Today counts too 💜",
-  "Anota lo de hoy y llega más tranquilo al próximo ingreso.": "Log today's spending and reach your next income with more peace of mind."
+  "Anota lo de hoy y llega más tranquilo al próximo ingreso.": "Log today's spending and reach your next income with more peace of mind.",
+  "{when} vence lo que le debes a {person}: {amount}.": "{when} you have to pay {person} {amount}.",
+  "{when} se cobra {name}: {amount}.": "{when} {name} charges you {amount}.",
+  "{when} vence {name}: {amount}.": "{when} {name} is due: {amount}.",
+  " por: {causes}": " because of: {causes}",
+  " y ": " and ",
+  " e ": " and ",
+  "hoy": "today"
 }
