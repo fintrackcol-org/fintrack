@@ -707,6 +707,54 @@ test('reminderSince: desde el recordatorio anterior del día, o desde la mediano
   );
 });
 
+test('reminderSince: el día del cambio de horario mira desde la medianoche local real', () => {
+  const times = ['14:45', '20:45'];
+  // Nueva York: el 8-mar-2026 se adelanta el reloj (medianoche = 05:00 UTC) y el 1-nov se atrasa (04:00 UTC).
+  assert.equal(
+    reminderSince({
+      time: '14:45',
+      times,
+      timezone: 'America/New_York',
+      now: new Date('2026-03-08T18:45:20Z'),
+    }).toISOString(),
+    '2026-03-08T05:00:00.000Z',
+  );
+  assert.equal(
+    reminderSince({
+      time: '14:45',
+      times,
+      timezone: 'America/New_York',
+      now: new Date('2026-11-01T19:45:20Z'),
+    }).toISOString(),
+    '2026-11-01T04:00:00.000Z',
+  );
+});
+
+test('si no se puede ver si ya anotó, el recordatorio sale igual', async () => {
+  const sent = [];
+  const errors = [];
+  const scheduler = createReminderScheduler({
+    listDueDebts: async () => [],
+    businessReminders: NO_BUSINESS_ALERTS,
+    listLiquidityUsers: async () => [],
+    listCommitments: async () => [],
+    listCardUsers: async () => [],
+    findUser: async () => null,
+    hasMovementSince: async () => {
+      throw new Error('base caída');
+    },
+    listCandidates: async () => [
+      { id: 'u1', times: ['20:45'], timezone: 'America/Bogota', hasSubscription: true },
+    ],
+    sendToUser: async (id) => sent.push(id),
+    now: () => new Date('2026-12-01T01:45:00Z'),
+    log: { info: () => {}, error: (m) => errors.push(m) },
+  });
+  assert.deepEqual(await scheduler.tick(), { sent: 1, skipped: 0 });
+  assert.deepEqual(sent, ['u1']);
+  assert.match(errors[0], /ya anotó/);
+});
+
 test('quien ya anotó desde el recordatorio anterior no recibe el siguiente', async () => {
   const sent = [];
   const logs = [];
