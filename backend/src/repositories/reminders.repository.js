@@ -66,6 +66,21 @@ export async function listReminderCandidates() {
 }
 
 /**
+ * Si el usuario anotó algún movimiento desde `since` (por la app, la web o WhatsApp): entonces el
+ * recordatorio diario sobra. Cuenta también los que luego borró: igual se acordó de anotar.
+ * @param {string} userId
+ * @param {Date} since
+ * @returns {Promise<boolean>}
+ */
+export async function hasMovementSince(userId, since) {
+  const { rows } = await pool.query(
+    'SELECT EXISTS (SELECT 1 FROM transacciones WHERE usuario_id = $1 AND created_at >= $2) AS has',
+    [userId, since],
+  );
+  return rows[0].has;
+}
+
+/**
  * Usuarios con tarjetas activas que quieren el aviso de pago. Sin push igual se avisa: queda en la
  * bandeja de la app (FT-0045).
  * `time` es su primera hora de recordatorio, o 09:00 si no tiene ninguna.

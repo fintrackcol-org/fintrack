@@ -1,6 +1,7 @@
 import { dueExpiryNotice, expiryReminderPayload } from './card-expiry.js';
 import { progress } from './debt-schedule.js';
 import {
+  hasMovementSince,
   listCardReminderUsers,
   listLiquidityReminderUsers,
   listReminderCandidates,
@@ -25,12 +26,47 @@ import { dateLocale, t, withRegion } from '../i18n/index.js';
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
-/** Mensaje del recordatorio diario (REQ-030). */
-export const REMINDER_PAYLOAD = {
-  title: 'Rinde',
-  get body() { return t('¿Ya registraste tus gastos de hoy?'); },
-  url: '/app/transacciones',
+/** Al tocar el recordatorio diario se abre Anotar gasto (en la app y en la web), no la bandeja. */
+const REMINDER_URL = '/app/anotar?tipo=gasto';
+
+/** Mensajes del recordatorio de la tarde (de 12:00 a 16:59), uno por día en rotación. */
+const AFTERNOON_REMINDERS = [
+  ['¿Ya almorzaste? 🍽️', 'Anota el almuerzo antes de que se te olvide. Son 15 segundos.'],
+  ['Mitad del día 👀', '¿Qué has gastado hasta ahora? Anótalo y sigue tranquilo.'],
+  ['Los gastos pequeños también cuentan', 'El café, el bus, la fotocopia. Anótalos ya y no adivinas en la noche.'],
+];
+
+/** Mensajes del recordatorio de la noche (desde las 17:00). */
+const NIGHT_REMINDERS = [
+  ['¿En qué se fue la plata hoy? 💸', 'Anótalo en 15 segundos y mañana sabes cuánto te queda.'],
+  ['Cierra el día con las cuentas claras', 'Un minuto ahora te ahorra el «¿en qué me lo gasté?» de fin de mes.'],
+  ['Hoy también cuenta 💜', 'Anota lo de hoy y llega más tranquilo al próximo ingreso.'],
+];
+
+/**
+ * Minutos del día de una hora: «20:45» → 1245.
+ * @param {string} time «HH:MM».
+ * @returns {number}
+ */
+const toMinutes = (time) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
 };
+
+/**
+ * Mensaje del recordatorio diario (REQ-030) según su hora y el día: tarde, noche, o el de siempre en la
+ * mañana. Cambia cada día para que no se vuelva paisaje; el mismo día y hora dan el mismo mensaje.
+ * @param {string} time «HH:MM» del recordatorio, en la hora local del usuario.
+ * @param {string} day AAAA-MM-DD local del recordatorio.
+ * @returns {{ title: string, body: string, url: string }}
+ */
+export function dailyReminderPayload(time, day) {
+  const minutes = toMinutes(time);
+  if (minutes < 12 * 60) return { title: 'Rinde', body: t('¿Ya registraste tus gastos de hoy?'), url: REMINDER_URL };
+  const options = minutes < 17 * 60 ? AFTERNOON_REMINDERS : NIGHT_REMINDERS;
+  const [title, body] = options[Math.floor(Date.parse(`${day}T00:00:00Z`) / DAY_MS) % options.length];
+  return { title: t(title), body: t(body), url: REMINDER_URL };
+}
 
 /** Los avisos de los negocios salen desde esta hora de Colombia (FT-0058). */
 const BUSINESS_TIMEZONE = 'America/Bogota';
@@ -168,6 +204,20 @@ export function checkReminderDue({ time, timezone, now, windowMinutes = 5 }) {
 }
 
 /**
+ * Desde cuándo se mira si ya anotó algo: la hora del recordatorio anterior de ese día, o la medianoche
+ * local si es el primero. Quien anotó el almuerzo no recibe el de la tarde, pero sí el de la noche.
+ * @param {{ time: string, times: string[], timezone: string, now: Date }} input
+ * @returns {Date}
+ */
+export function reminderSince({ time, times, timezone, now }) {
+  const target = toMinutes(time);
+  const previous = Math.max(0, ...times.map(toMinutes).filter((m) => m < target));
+  const elapsed = (localClock(now, timezone).minutes - target + 1440) % 1440;
+  // Las zonas horarias van en minutos enteros: el inicio del minuto local es el del minuto UTC.
+  return new Date(now.getTime() - (now.getTime() % MINUTE_MS) - (elapsed + target - previous) * MINUTE_MS);
+}
+
+/**
  * Algo con fecha que avisa por el motor de recordatorios (FT-0063).
  * @typedef {object} ReminderSource
  * @property {string} type Nombre en `avisos.origen_tipo` ('cuenta', 'tarjeta'…).
@@ -207,6 +257,7 @@ export function checkReminderDue({ time, timezone, now, windowMinutes = 5 }) {
  */
 export function createReminderScheduler(deps = {}) {
   const listCandidates = deps.listCandidates ?? listReminderCandidates;
+  const loggedSince = deps.hasMovementSince ?? hasMovementSince;
   const sendToUser = deps.sendToUser ?? pushService.sendToUser;
   const listCardUsers = deps.listCardUsers ?? listCardReminderUsers;
   const listUserCards = deps.listUserCards ?? cardsService.list;
@@ -480,8 +531,15 @@ export function createReminderScheduler(deps = {}) {
             );
             continue;
           }
+          const since = reminderSince({ time, times: user.times, timezone: user.timezone, now: moment });
+          if (await loggedSince(user.id, since)) {
+            skipped += 1;
+            log.info(`Recordatorio omitido: el usuario ${user.id} ya anotó desde el anterior`);
+            continue;
+          }
+          const day = key.split('|')[0];
           // No va a la bandeja: un "¿ya registraste?" diario la llenaría sin decir nada nuevo.
-          await asUser(user.id, () => sendToUser(user.id, { ...REMINDER_PAYLOAD }, { inbox: false }));
+          await asUser(user.id, () => sendToUser(user.id, dailyReminderPayload(time, day), { inbox: false }));
           sent += 1;
         } catch (err) {
           log.error(`Error enviando el recordatorio al usuario ${user.id}: ${err.message}`);
