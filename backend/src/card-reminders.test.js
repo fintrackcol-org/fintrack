@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { withRegion } from './i18n/index.js';
 import {
+  commitmentReminderPayload,
   createReminderScheduler,
   debtReminderPayload,
 } from './services/reminder-scheduler.service.js';
@@ -69,11 +71,24 @@ test('sin extracto el monto es lo usado', async () => {
 });
 
 test('con la tarjeta pagada o a otra distancia no envía nada', async () => {
-  for (const change of [{ paidThisCycle: true }, { daysToPayment: 2 }]) {
+  for (const change of [{ paidThisCycle: true }, { daysToPayment: 4 }, { daysToPayment: 0 }]) {
     const { scheduler, sent } = setup(change);
     await scheduler.tick();
     assert.equal(sent.length, 0);
   }
+});
+
+test('si el día 3 no salió, el aviso sale a 2 o a 1 día del pago, una sola vez', async () => {
+  for (const daysToPayment of [2, 1]) {
+    const { scheduler, sent } = setup({ daysToPayment });
+    await scheduler.tick();
+    await scheduler.tick();
+    assert.equal(sent.length, 1, `a ${daysToPayment} días`);
+  }
+  // Ya salió para esta fecha de pago (el día 3): no se repite.
+  const { scheduler, sent } = setup({ daysToPayment: 2, reminderSentFor: CARD.nextPaymentDate });
+  await scheduler.tick();
+  assert.equal(sent.length, 0);
 });
 
 test('sin nada que pagar no envía "Debes $0"', async () => {
@@ -174,6 +189,7 @@ test('una cuenta personal que vence mañana avisa una vez, a la hora del usuario
 test('el motor entrega por el canal elegido y no pierde el aviso si WhatsApp falla (FT-0063)', async () => {
   const pushed = [];
   const texted = [];
+  const kept = [];
   const item = (id, channel, daysBefore) => ({
     id,
     userId: id,
@@ -203,6 +219,8 @@ test('el motor entrega por el canal elegido y no pierde el aviso si WhatsApp fal
     sendToUser: async (id, payload) => pushed.push([id, payload.body]),
     // Quien no tiene el bot conectado recibe `false`.
     notifyWhatsapp: async (id, text) => id !== 'sin-bot' && texted.push([id, text]) > 0,
+    // sendToUser (aquí `pushed`) ya guarda en la bandeja; esto es solo lo que salió por WhatsApp.
+    inbox: { record: async (id, payload) => kept.push([id, payload.body]) },
     now: () => new Date('2026-11-12T14:00:00Z'), // 09:00 en Bogotá
     log: { info: () => {}, error: (m) => assert.fail(m) },
   });
@@ -217,6 +235,24 @@ test('el motor entrega por el canal elegido y no pierde el aviso si WhatsApp fal
     ['ambos', 'Tienes que pagar: Hoy vence lo que le debes a Ana: $\u00a012.500.'],
     ['solo-whatsapp', 'Tienes que pagar: En 7 días vence lo que le debes a Ana: $\u00a012.500.'],
   ]);
+  // El que salió solo por WhatsApp también queda en la bandeja; el de 'both' no se guarda dos veces.
+  assert.deepEqual(kept, [['solo-whatsapp', 'En 7 días vence lo que le debes a Ana: $\u00a012.500.']]);
+});
+
+test('pagos fijos, suscripciones y cuentas avisan en el idioma del usuario; los pagos abren Pagos fijos', () => {
+  const fixed = { name: 'Arriendo', amount: 900000, kind: 'fixed', daysBefore: 1 };
+  assert.equal(commitmentReminderPayload(fixed).url, '/app/mi-plata/pagos');
+  withRegion({ language: 'en' }, () => {
+    assert.match(commitmentReminderPayload(fixed).body, /^Tomorrow Arriendo is due: .*900.*\.$/);
+    const netflix = commitmentReminderPayload({ name: 'Netflix', amount: 38900, kind: 'subscription', daysBefore: 3 });
+    assert.match(netflix.body, /^In 3 days Netflix charges you .*38.*\.$/);
+    assert.equal(netflix.url, '/app/mi-plata/pagos');
+    const debt = { kind: 'payable', person: 'Ana', amount: 12500, dueDate: '2026-11-13', daysBefore: 0 };
+    assert.match(debtReminderPayload(debt).body, /^Today you have to pay Ana .*12.*\.$/);
+  });
+  withRegion({ language: 'pt' }, () => {
+    assert.match(commitmentReminderPayload(fixed).body, /^Amanhã vence Arriendo: /);
+  });
 });
 
 test('el aviso de una cuota dice lo que falta de esa cuota, no el total (FT-0064)', () => {

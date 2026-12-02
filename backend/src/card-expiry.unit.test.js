@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { withRegion } from './i18n/index.js';
 import { dueExpiryNotice, expiryReminderPayload, expiryStatus } from './services/card-expiry.js';
 import { parseNewCard } from './validators/cards.validator.js';
 
@@ -32,6 +33,10 @@ test('avisa a 60 y a 30 días, una vez cada uno', () => {
 
 test('el aviso dice cuál tarjeta y en qué mes', () => {
   assert.match(expiryReminderPayload(card, '2027-01-01').body, /Visa ••8456 vence en marzo \(03\/27\)/);
+  // El mes sale en el idioma del usuario, no fijo en español.
+  withRegion({ language: 'en' }, () => {
+    assert.match(expiryReminderPayload(card, '2027-01-01').body, /Visa ••8456 expires in March \(03\/27\)/);
+  });
 });
 
 test('valida MM/AA: van juntos, mes 1-12 y año de 2 o 4 cifras', () => {

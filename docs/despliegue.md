@@ -1,6 +1,7 @@
 # Despliegue (FT-0010)
 
-Frontend en **Vercel**, backend en **Render**. Orden recomendado:
+Frontend en **Vercel**, backend en **Render**. El ambiente de pruebas está en
+[ambiente-pruebas.md](ambiente-pruebas.md). Orden recomendado:
 
 ## 1. Backend en Render
 1. Render → *New → Blueprint* → elegir este repo (lee `render.yaml`).

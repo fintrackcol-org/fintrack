@@ -1,9 +1,8 @@
-import { t } from '../i18n/index.js';
+import { dateLocale, t } from '../i18n/index.js';
 // Vencimiento del plástico de una tarjeta (FT-0065). Lógica pura, sin base de datos.
 // Se guarda solo el mes y el año (MM/AA): nunca el número completo ni el CVV.
 
 const DAY_MS = 86_400_000;
-const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** Con cuántos días de anticipación se avisa, del más lejano al más cercano. */
 export const EXPIRY_NOTICES = [60, 30];
@@ -14,7 +13,7 @@ export const EXPIRY_NOTICES = [60, 30];
  * pasó el último día del mes.
  * @param {{ expiryMonth: number|null, expiryYear: number|null }} card
  * @param {string} today AAAA-MM-DD
- * @returns {{ label: string, daysLeft: number, expired: boolean, monthName: string }|null}
+ * @returns {{ label: string, daysLeft: number, expired: boolean }|null}
  */
 export function expiryStatus({ expiryMonth, expiryYear }, today) {
   if (!expiryMonth || !expiryYear) return null;
@@ -25,7 +24,6 @@ export function expiryStatus({ expiryMonth, expiryYear }, today) {
     label: `${String(expiryMonth).padStart(2, '0')}/${String(expiryYear).slice(2)}`,
     daysLeft: Math.round((start - now) / DAY_MS),
     expired: now >= end,
-    monthName: MONTHS[expiryMonth - 1],
   };
 }
 
@@ -52,9 +50,13 @@ export function dueExpiryNotice(card, today) {
  */
 export function expiryReminderPayload(card, today) {
   const status = expiryStatus(card, today);
+  // El mes en el idioma del usuario, como en cardReminderPayload.
+  const monthName = new Intl.DateTimeFormat(dateLocale(), { month: 'long', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(card.expiryYear, card.expiryMonth - 1, 15)),
+  );
   return {
     title: t('Tu tarjeta está por vencer'),
-    body: t('Tu {name} ••{last4} vence en {monthName} ({label}): pide la nueva al banco.', { name: card.name, last4: card.last4, monthName: status.monthName, label: status.label }),
+    body: t('Tu {name} ••{last4} vence en {monthName} ({label}): pide la nueva al banco.', { name: card.name, last4: card.last4, monthName, label: status.label }),
     url: `/app/tarjetas/${card.id}`,
   };
 }

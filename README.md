@@ -21,11 +21,13 @@ Frontend (PWA, React)  →  Backend (API REST, Express)  →  PostgreSQL
 | [`backend/`](backend/) | API REST en Node.js + Express. Ver [backend/README.md](backend/README.md). |
 | [`docs/api/`](docs/api/) | Contrato de la API (OpenAPI) y convenciones de errores. |
 | [`docs/pruebas-sincronizacion.md`](docs/pruebas-sincronizacion.md) | Casos de prueba de la sincronización offline (FT-0009) y sus resultados. |
+| [`docs/ambiente-pruebas.md`](docs/ambiente-pruebas.md) | Ambiente de pruebas (QA): dónde vive, cómo se publica desde `develop` y qué hacer si se pausa. |
 | `frontend/` | PWA en Vite + React *(pendiente)*. |
 
 ## Flujo de trabajo
 
 - La rama `main` es la versión estable. Se trabaja en ramas propias y se integra con Pull Request.
+- La rama `develop` se publica sola en el [ambiente de pruebas](docs/ambiente-pruebas.md).
 - Toda PR la revisa un integrante distinto al autor.
 - Los secretos (`.env`) nunca se suben al repositorio.
 

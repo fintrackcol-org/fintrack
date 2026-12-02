@@ -81,7 +81,7 @@ export function accountAlertPayload({ businessId, businessName, kind, party, rem
  */
 export function taxDatePayload({ businessId, businessName, name, date }, today) {
   const days = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
-  const when = days <= 0 ? 'hoy' : days === 1 ? t('mañana') : t('el {date} (en {days} días)', { date: longDay(date), days });
+  const when = days <= 0 ? t('hoy') : days === 1 ? t('mañana') : t('el {date} (en {days} días)', { date: longDay(date), days });
   return {
     title: t('Impuestos de tu negocio'),
     body: t('{name} de {businessName}: vence {when}.', { name, businessName, when }),

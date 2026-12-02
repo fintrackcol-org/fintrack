@@ -839,7 +839,8 @@ export async function contribute(userId, id, input) {
 
   const others = detail.members.filter((m) => !m.isMe).map((m) => m.userId);
   const me = detail.members.find((m) => m.isMe);
-  const url = `/app/vacas/${id}`;
+  // Una meta personal se abre en Metas (la app y la web tienen /app/metas/:id).
+  const url = vaca.personal ? `/app/metas/${id}` : `/app/vacas/${id}`;
   if (vaca.total < vaca.goal && updated.total >= vaca.goal) {
     notify(
       detail.members.map((m) => m.userId),

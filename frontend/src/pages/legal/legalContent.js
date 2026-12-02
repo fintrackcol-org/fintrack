@@ -6,10 +6,10 @@
  */
 
 /** Versión vigente (fecha de publicación, AAAA-MM-DD). La misma que valida el backend. */
-export const LEGAL_VERSION = '2026-11-05';
+export const LEGAL_VERSION = '2026-12-01';
 
 /** Canal para consultas, reclamos y el ejercicio de los derechos sobre los datos. */
-export const CONTACT_EMAIL = 'fintrackcolombia@gmail.com';
+export const CONTACT_EMAIL = 'rindeoficial@gmail.com';
 
 /** Responsables del tratamiento de los datos. */
 export const RESPONSIBLES = [
@@ -98,10 +98,12 @@ export const PRIVACY = [
     title: '2. Qué datos recogemos',
     items: [
       'Cuenta: correo, nombre (opcional), contraseña guardada de forma cifrada (nunca la vemos), zona horaria y preferencias.',
+      'Inicio con Google (solo si lo usas): tu correo, tu nombre y la confirmación de Google de que eres tú. No recibimos tu contraseña de Google.',
       'Finanzas: los movimientos, presupuestos, tarjetas, cuentas por cobrar o pagar y metas que registres, y los soportes (fotos o PDF) que adjuntes.',
       'Grupos: las vacas y los negocios de los que hagas parte, tus aportes y movimientos en ellos, y tu rol.',
       'Voz y WhatsApp (solo si los usas): el audio que dictas para anotar y los mensajes que envíes al bot.',
-      'Notificaciones: los datos técnicos de tu navegador para enviarte avisos push, si los activas.',
+      'Notificaciones: un identificador técnico de tu navegador o de tu celular para enviarte avisos, si los activas.',
+      'Reportes de fallos de la app: si la app del celular se cierra por un error, el detalle técnico del error, el modelo y la versión del sistema del teléfono y la versión de la app. No incluye tus movimientos, montos, correo ni nombre.',
     ],
     paragraphs: ['No recogemos datos de tus cuentas bancarias ni tus contraseñas bancarias.'],
   },
@@ -110,9 +112,9 @@ export const PRIVACY = [
     items: [
       'Prestarte el servicio: guardar tus registros, calcular tus totales, presupuestos y avances.',
       'Clasificar tus movimientos, darte consejos y responder tus preguntas al asistente, también con inteligencia artificial.',
-      'Enviarte correos de verificación, recuperación de contraseña e invitaciones, y recordatorios que tú configures.',
+      'Enviarte correos de verificación, recuperación de contraseña e invitaciones, y los recordatorios que tú configures, por correo, notificación o WhatsApp.',
       'Mostrar a los miembros de una vaca o socios de un negocio lo que corresponde a ese grupo.',
-      'Mantener la seguridad del servicio y corregir errores.',
+      'Mantener la seguridad del servicio y corregir errores de la web y de la app.',
     ],
     paragraphs: ['No vendemos tus datos ni los usamos para publicidad.'],
   },
@@ -128,7 +130,9 @@ export const PRIVACY = [
       'Groq: transcribe el audio cuando dictas un movimiento; no guardamos el audio.',
       'Meta (WhatsApp), solo si vinculas tu número al bot.',
       'Brevo: envío de correos.',
-      'Los servicios de notificaciones de tu navegador (Google, Apple o Mozilla), si activas los avisos.',
+      'Google Firebase (Cloud Messaging y Crashlytics): envía las notificaciones al celular y recibe los reportes de fallos de la app.',
+      'Google, solo si entras con tu cuenta de Google.',
+      'Los servicios de notificaciones de tu navegador o de tu celular (Google, Apple o Mozilla), si activas los avisos.',
     ],
   },
   {
@@ -164,6 +168,7 @@ export const PRIVACY = [
     title: '9. Datos en tu dispositivo y cookies',
     paragraphs: [
       'Para funcionar sin conexión, Rinde guarda en tu navegador una copia de tus datos y tu sesión. No usamos cookies de rastreo ni de publicidad. Al cerrar sesión se borra la copia del dispositivo.',
+      'En la app del celular, tu sesión y lo que anotas sin conexión se guardan en el almacenamiento seguro del teléfono hasta que se envían. La app no tiene publicidad ni rastreo.',
     ],
   },
   {

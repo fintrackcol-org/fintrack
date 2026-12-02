@@ -677,3 +677,15 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (usuario_id, scope, clave)
 );
+
+-- Tokens de Firebase Cloud Messaging de la app móvil (parche 040). Un token por celular: si cambia
+-- de cuenta, pasa a la cuenta nueva. Los que FCM marca como inválidos se borran al enviar.
+CREATE TABLE IF NOT EXISTS push_devices (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  token TEXT UNIQUE NOT NULL,
+  plataforma VARCHAR(10) NOT NULL CHECK (plataforma IN ('android', 'ios')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_push_devices_usuario ON push_devices(usuario_id);
