@@ -599,9 +599,8 @@ export const MIGRATIONS = [
       'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS mes SMALLINT NULL',
       'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_tipo_check',
       "ALTER TABLE compromisos ADD CONSTRAINT compromisos_tipo_check CHECK (tipo IN ('pago_fijo', 'suscripcion'))",
-      'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check',
-      `ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check
-         CHECK ((frecuencia = 'mensual' AND mes IS NULL) OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12))`,
+      // El CHECK de frecuencia de este parche lo rehace el 041: volver a ponerlo aquí en cada arranque
+      // fallaría con los compromisos semanales, quincenales, de dos al mes o de una sola vez.
     ],
   },
   {
@@ -742,6 +741,20 @@ export const MIGRATIONS = [
          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
        )`,
       'CREATE INDEX IF NOT EXISTS idx_push_devices_usuario ON push_devices(usuario_id)',
+    ],
+  },
+  {
+    id: '041_compromisos_frecuencias',
+    statements: [
+      'ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12)',
+      'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS fecha_inicio DATE NULL',
+      'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS dia_mes_2 SMALLINT NULL CHECK (dia_mes_2 BETWEEN 1 AND 31)',
+      'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check',
+      `ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check CHECK (
+         (frecuencia = 'mensual' AND mes IS NULL)
+         OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12)
+         OR (frecuencia IN ('semanal', 'quincenal', 'unico') AND mes IS NULL AND fecha_inicio IS NOT NULL)
+         OR (frecuencia = 'dos_al_mes' AND mes IS NULL AND dia_mes_2 IS NOT NULL AND dia_mes_2 <> dia_mes))`,
     ],
   },
 ];

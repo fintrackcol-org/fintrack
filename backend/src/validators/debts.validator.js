@@ -8,6 +8,7 @@ const KINDS = ['receivable', 'payable'];
 /** Cada cuánto es una cuota (FT-0064). */
 const FREQUENCIES = ['weekly', 'biweekly', 'monthly'];
 const cents = (n) => Math.round(n * 100) / 100;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** @typedef {{ field: string, problem: string }} FieldProblem */
 
@@ -123,8 +124,19 @@ export function parseNewDebt(body) {
     if (body[f] === undefined) details.push({ field: f, problem: t('Es obligatorio') });
   }
   checkInstallments(data, details);
+  // La cuota que el usuario tenía como pago fijo: se borra al crear la deuda (no se resta dos veces).
+  let replacesCommitmentId = null;
+  if (body.replacesCommitmentId !== undefined && body.replacesCommitmentId !== null) {
+    if (typeof body.replacesCommitmentId !== 'string' || !UUID_RE.test(body.replacesCommitmentId)) {
+      details.push({ field: 'replacesCommitmentId', problem: t('Debe ser un UUID') });
+    } else if (body.kind !== 'payable' || !data.installments) {
+      details.push({ field: 'replacesCommitmentId', problem: t('Solo va con una cuenta por pagar a cuotas') });
+    } else {
+      replacesCommitmentId = body.replacesCommitmentId;
+    }
+  }
   throwIfInvalid(details);
-  return { kind: body.kind, ...data };
+  return { kind: body.kind, ...data, replacesCommitmentId };
 }
 
 /**

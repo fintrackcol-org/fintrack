@@ -9,6 +9,8 @@ import {
   shiftMonth,
 } from './analytics.service.js';
 import { addDays, todayIso } from './insights.service.js';
+import { addPeriods, remaining } from './debt-schedule.js';
+import { listDebts } from '../repositories/debts.repository.js';
 
 /**
  * Mi plata (FT-0037): cuánto puede gastar quien cobra con fecha fija y cuánto necesita ganar quien
@@ -89,10 +91,95 @@ export function isPaymentOf(commitment, expense) {
   return normalizeDescription(expense.description).includes(normalizeDescription(commitment.name));
 }
 
+/** Frecuencias que van ancladas a una fecha (`startDate`) y no a un día del mes. */
+export const ANCHORED_FREQUENCIES = ['weekly', 'biweekly', 'once'];
+
 /**
- * Compromisos que faltan por pagar. Sin `until`, los de este mes que no tienen un gasto con su
- * nombre. Con `until`, los que vencen antes de esa fecha, incluidos los atrasados y los del mes
- * siguiente; lo que vence ese mismo día se paga con esa plata.
+ * Fechas en que se cobra un compromiso entre `from` y `to` (ambas incluidas), en orden. Una sola
+ * función para Mi plata, el calendario, la liquidez y los avisos:
+ * - `monthly`: el `dayOfMonth` de cada mes (un 31 cae el último día de los meses cortos).
+ * - `yearly`: igual, pero solo en su `month`.
+ * - `twice_monthly`: `dayOfMonth` y `secondDay` de cada mes; si ese mes caen el mismo día, uno solo.
+ * - `weekly` / `biweekly`: `startDate` + 7·k o 15·k días (como las cuotas de las deudas); nada antes.
+ * - `once`: solo `startDate`.
+ * @param {{ frequency?: string, dayOfMonth: number, month?: number|null, secondDay?: number|null, startDate?: string|null }} c
+ * @param {string} from AAAA-MM-DD
+ * @param {string} to AAAA-MM-DD
+ * @returns {string[]} AAAA-MM-DD
+ */
+export function commitmentOccurrences(c, from, to) {
+  if (from > to) return [];
+  const frequency = c.frequency ?? 'monthly';
+  const dates = new Set();
+  if (frequency === 'once') {
+    if (c.startDate) dates.add(c.startDate);
+  } else if (frequency === 'weekly' || frequency === 'biweekly') {
+    if (c.startDate) {
+      const step = frequency === 'weekly' ? 7 : 15;
+      // Salta directo al primer periodo cerca de `from`: un pago viejo no recorre años día por día.
+      let k = Math.max(0, Math.floor(daysBetween(c.startDate, from) / step));
+      for (let date = addPeriods(c.startDate, frequency, k); date <= to; date = addPeriods(c.startDate, frequency, ++k)) {
+        dates.add(date);
+      }
+    }
+  } else {
+    const days = frequency === 'twice_monthly' ? [c.dayOfMonth, c.secondDay] : [c.dayOfMonth];
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); m = shiftMonth(m, 1)) {
+      if (frequency === 'yearly' && Number(m.slice(5, 7)) !== c.month) continue;
+      for (const day of days) if (day) dates.add(dateInMonth(m, day));
+    }
+  }
+  return [...dates].filter((d) => d >= from && d <= to).sort();
+}
+
+/** Veces al mes que se paga, en promedio, según la frecuencia. */
+const PER_MONTH = { weekly: 52 / 12, biweekly: 365 / 15 / 12, twice_monthly: 2, monthly: 1, yearly: 1 / 12, once: 0 };
+
+/**
+ * Lo que un compromiso pesa en un mes normal: uno semanal, 52 pagos ÷ 12; uno anual, la doceava
+ * parte; uno de una sola vez, nada (no se repite).
+ * @param {{ amount: number, frequency?: string }} c
+ * @returns {number}
+ */
+export function monthlyAmount(c) {
+  return c.amount * (PER_MONTH[c.frequency ?? 'monthly'] ?? 1);
+}
+
+/**
+ * Cuántas veces se pagó un compromiso: los gastos que llevan su nombre.
+ * @param {{ name: string }} commitment
+ * @param {Array<{ description: string }>} expenses
+ * @returns {number}
+ */
+export function paymentsOf(commitment, expenses) {
+  return expenses.filter((e) => isPaymentOf(commitment, e)).length;
+}
+
+/**
+ * Último día de un mes.
+ * @param {string} month AAAA-MM
+ * @returns {string} AAAA-MM-DD
+ */
+function lastDay(month) {
+  return dateInMonth(month, 31);
+}
+
+/**
+ * Cobros del mes de un compromiso que siguen sin pagar: con N gastos con su nombre en el mes, las N
+ * primeras fechas quedan pagadas. Para uno mensual es lo de siempre: pagado o no.
+ * @param {object} commitment
+ * @param {string} month AAAA-MM
+ * @param {number} paid Gastos del mes con su nombre.
+ * @returns {string[]} AAAA-MM-DD
+ */
+export function unpaidInMonth(commitment, month, paid) {
+  return commitmentOccurrences(commitment, `${month}-01`, lastDay(month)).slice(paid);
+}
+
+/**
+ * Compromisos que faltan por pagar, un elemento por cada cobro. Sin `until`, los cobros de este mes
+ * sin pagar. Con `until`, los que vencen antes de esa fecha, incluidos los atrasados del mes y los
+ * de los meses siguientes; lo que vence ese mismo día se paga con esa plata.
  *
  * @param {{ commitments: import('../repositories/money-profile.repository.js').CommitmentRecord[], expenses: import('../repositories/analytics.repository.js').AnalyticsMovement[], today: string, until?: string }} data
  *   `expenses`: gastos del mes actual.
@@ -100,38 +187,35 @@ export function isPaymentOf(commitment, expense) {
  */
 export function pendingCommitments({ commitments, expenses, today, until }) {
   const month = today.slice(0, 7);
-  const next = shiftMonth(month, 1);
   const pending = [];
   for (const commitment of commitments) {
-    const { id, name, amount, dayOfMonth } = commitment;
-    const add = (date) => pending.push({ id, name, amount, date });
-    const thisMonth = dateInMonth(month, dayOfMonth);
-    if (
-      occursInMonth(commitment, month) &&
-      !expenses.some((e) => isPaymentOf({ name }, e)) &&
-      (!until || thisMonth < until)
-    ) {
-      add(thisMonth);
-    }
-    const nextMonth = dateInMonth(next, dayOfMonth);
-    if (until && nextMonth < until && occursInMonth(commitment, next)) add(nextMonth);
+    const { id, name, amount } = commitment;
+    const dates = unpaidInMonth(commitment, month, paymentsOf(commitment, expenses));
+    if (until) dates.push(...commitmentOccurrences(commitment, `${shiftMonth(month, 1)}-01`, addDays(until, -1)));
+    for (const date of dates) if (!until || date < until) pending.push({ id, name, amount, date });
   }
   return pending.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
- * ¿El compromiso se cobra en ese mes? Los mensuales, siempre; los anuales, solo en su mes (FT-0067).
- * @param {{ frequency?: string, month?: number|null }} commitment
- * @param {string} month AAAA-MM
- * @returns {boolean}
+ * Cuotas de lo que el usuario debe (cuentas por pagar) que salen de su plata antes de `until`,
+ * incluidas las atrasadas: el mismo criterio de la liquidez (FT-0064).
+ * @param {Array<{ id: string, kind: string, person: string, amount: number, settledAt: Date|null, paid?: number }>} debts
+ * @param {string} until AAAA-MM-DD, sin incluirla.
+ * @returns {Array<{ debtId: string, name: string, amount: number, date: string }>} Por fecha.
  */
-export function occursInMonth(commitment, month) {
-  return commitment.frequency !== 'yearly' || Number(month.slice(5, 7)) === commitment.month;
+export function pendingDebts(debts, until) {
+  return debts
+    .filter((d) => d.kind === 'payable' && !d.settledAt)
+    .flatMap((d) => remaining(d, d.paid ?? 0).map((c) => ({ debtId: d.id, name: d.person, amount: c.amount, date: c.date })))
+    .filter((p) => p.date < until)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
  * Cuánto gasta y gana el usuario en un día normal, según los últimos `PACE_WINDOW_DAYS`. El gasto
- * no cuenta compromisos, gastos fijos, ahorro ni compras grandes: esos no se repiten a diario.
+ * no cuenta compromisos, abonos a deudas (`debtPayment`), gastos fijos, ahorro ni compras grandes:
+ * esos no se repiten a diario.
  *
  * @param {{ movements: import('../repositories/analytics.repository.js').AnalyticsMovement[], commitments: Array<{ name: string }>, today: string }} data
  * @returns {{ pace: number|null, usualIncome: number|null }} `null` sin `MIN_PACE_DAYS` de historial.
@@ -147,6 +231,7 @@ export function dailyRhythm({ movements, commitments, today }) {
       m.type === 'gasto' &&
       !FIXED_CATEGORIES.includes(m.category) &&
       m.category !== SAVINGS_CATEGORY &&
+      !m.debtPayment &&
       !commitments.some((c) => isPaymentOf(c, m)),
   );
   const limit = largeExpenseLimit(variable.map((m) => m.amount));
@@ -244,8 +329,10 @@ function variablePlan({ money, free, pending, pace, usualIncome, todayIncome, to
  * @param {import('../repositories/money-profile.repository.js').CommitmentRecord[]} data.commitments
  * @param {{ income: number, expense: number }} data.changes Lo registrado desde que dijo su saldo.
  * @param {{ income: number, expense: number }} [data.totals] Todo lo registrado.
- * @param {Array<{ description: string, amount: number, createdAt?: Date }>} [data.todayExpenses] Gastos de hoy.
+ * @param {Array<{ description: string, amount: number, createdAt?: Date, debtPayment?: boolean }>} [data.todayExpenses] Gastos de hoy.
  * @param {import('../repositories/analytics.repository.js').AnalyticsMovement[]} data.movements Desde hace `PACE_WINDOW_DAYS` y desde el día 1 del mes.
+ *   Con `debtPayment: true` los gastos que salieron de abonar o saldar una deuda.
+ * @param {import('../repositories/debts.repository.js').DebtRecord[]} [data.debts] Cuentas personales: las cuotas por pagar restan.
  * @param {string} data.today AAAA-MM-DD
  * @returns {object} Ver `GET /api/v1/money-profile/plan` en `docs/api/openapi.yaml`.
  */
@@ -257,6 +344,7 @@ export function buildMoneyPlan({
   todayExpenses = [],
   movements,
   today,
+  debts = [],
 }) {
   const money = currentMoney({ profile, changes, totals });
   if (!profile?.incomeType || money === null) return { ready: false };
@@ -269,21 +357,33 @@ export function buildMoneyPlan({
   const nextPay = fixed ? nextPayDate(profile.payDays, today) : undefined;
 
   const pending = pendingCommitments({ commitments, expenses, today, until: nextPay });
-  const pendingTotal = sum(pending);
+  // Sin fecha fija, las cuotas del mes (y las atrasadas); con fecha fija, las de antes del pago.
+  const debtsDue = pendingDebts(debts, nextPay ?? `${shiftMonth(month, 1)}-01`);
+  const pendingTotal = sum(pending) + sum(debtsDue);
   const free = money - pendingTotal;
   const { pace, usualIncome } = dailyRhythm({ movements: recent, commitments, today });
   const todayIncome = sum(movements.filter((m) => m.type === 'ingreso' && m.date === today));
-  // Pagar un compromiso no es gasto del día, y lo gastado antes de fijar el saldo ya estaba en él.
+  // Pagar un compromiso o abonar a una deuda no es gasto del día, y lo gastado antes de fijar el
+  // saldo ya estaba en él.
   const spentToday = sum(
     todayExpenses.filter(
       (e) =>
+        !e.debtPayment &&
         !commitments.some((c) => isPaymentOf(c, e)) &&
         !(profile.balanceCorrected && e.createdAt && e.createdAt <= profile.balanceAt),
     ),
   );
   const plan = fixed
     ? dailyPlan({ free, spentToday, nextPay, today })
-    : variablePlan({ money, free, pending, pace, usualIncome, todayIncome, today });
+    : variablePlan({
+        money,
+        free,
+        pending: [...pending, ...debtsDue].sort((a, b) => a.date.localeCompare(b.date)),
+        pace,
+        usualIncome,
+        todayIncome,
+        today,
+      });
 
   return {
     ready: true,
@@ -295,6 +395,8 @@ export function buildMoneyPlan({
     pace: pace === null ? null : Math.round(pace),
     hasCommitments: commitments.length > 0,
     pending,
+    // Aparte de `pending`: la web vieja ofrece «Ya lo pagué» sobre cada compromiso de esa lista.
+    pendingDebts: debtsDue,
     // Decirle que le sobra a quien hoy va en el límite o ya se pasó sería contradictorio.
     saveAdvice:
       plan.mode === 'goal' || (plan.dayStatus ?? 'ok') !== 'ok'
@@ -321,15 +423,17 @@ export function createMoneyPlanService(deps = {}) {
     const today = todayIso(now());
     const firstRecent = addDays(today, 1 - PACE_WINDOW_DAYS);
     const firstOfMonth = `${today.slice(0, 7)}-01`;
-    const [profile, commitments, changes, totals, todayExpenses, movements] = await Promise.all([
+    const from = firstRecent < firstOfMonth ? firstRecent : firstOfMonth;
+    const [profile, commitments, changes, totals, todayExpenses, movements, debts] = await Promise.all([
       repo.findProfile(userId),
       repo.listCommitments(userId),
       repo.changesSinceBalance(userId),
       repo.movementTotals(userId),
       repo.expensesOfDay(userId, today),
-      listMovements(userId, { from: firstRecent < firstOfMonth ? firstRecent : firstOfMonth, to: today }),
+      listMovements(userId, { from, to: today }),
+      listDebts(userId),
     ]);
-    return buildMoneyPlan({ profile, commitments, changes, totals, todayExpenses, movements, today });
+    return buildMoneyPlan({ profile, commitments, changes, totals, todayExpenses, movements, today, debts });
   }
 
   return { getPlan };

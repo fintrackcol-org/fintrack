@@ -119,3 +119,22 @@ test('con fuentes de ingreso (FT-0060) cuenta el sueldo esperado como "esperado"
     assert.ok(res.body.assumptions.some((a) => a.includes('mes flaco')));
   });
 });
+
+test('un pago semanal sale cada semana de la proyección', options, async () => {
+  await withUser(async (api, token) => {
+    await api('/money-profile', { method: 'PUT', token, body: { incomeType: 'sin_fecha', balance: 1_000_000 } });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+    const [y, m, d] = today.split('-').map(Number);
+    const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    const created = await api('/money-profile/commitments', {
+      method: 'POST',
+      token,
+      body: { name: 'Gimnasio', amount: 30_000, frequency: 'weekly', startDate: tomorrow },
+    });
+    assert.equal(created.status, 201);
+    const res = await api('/liquidity', { token });
+    const gym = res.body.days.flatMap((day) => day.events.filter((e) => e.name === 'Gimnasio').map(() => day.date));
+    assert.equal(gym.length, 7, 'mañana y cada 7 días hasta el día 45');
+    assert.equal(gym[0], tomorrow);
+  });
+});

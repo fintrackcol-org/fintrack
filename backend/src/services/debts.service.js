@@ -4,6 +4,7 @@ import * as repo from '../repositories/debts.repository.js';
 import { buildClaim, claimKey, keyReused } from '../repositories/idempotency.repository.js';
 import * as reminders from '../repositories/reminder-configs.repository.js';
 import { insertTransaction } from '../repositories/transactions.repository.js';
+import { deleteCommitment } from '../repositories/money-profile.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { todayIso } from './insights.service.js';
 import { progress } from './debt-schedule.js';
@@ -127,13 +128,36 @@ function withFirstDueDate(input) {
   return input;
 }
 
+/** Origen de los avisos de los compromisos de Mi plata (ver money-profile.service.js). */
+const COMMITMENT_REMINDER_TYPE = 'compromiso';
+
 /**
+ * Crea la cuenta. Con `replacesCommitmentId` (una cuota que el usuario tenía como pago fijo), en la
+ * misma transacción borra ese compromiso y su "Avisarme", solo si es suyo: así la cuota no se resta
+ * dos veces en Mi plata. Si ya no existe (un reintento), se ignora.
  * @param {string} userId
  * @param {ReturnType<import('../validators/debts.validator.js').parseNewDebt>} input
- * @returns {Promise<object>}
+ * @returns {Promise<object>} La cuenta, con `replacedCommitmentId` (el compromiso borrado o `null`).
  */
-export async function create(userId, { reminder, ...input }) {
-  return withReminder(userId, await repo.insertDebt({ userId, ...withFirstDueDate(input) }), reminder);
+export async function create(userId, { reminder, replacesCommitmentId = null, ...input }) {
+  const client = await pool.connect();
+  let debt;
+  let replacedCommitmentId = null;
+  try {
+    await client.query('BEGIN');
+    debt = await repo.insertDebt({ userId, ...withFirstDueDate(input) }, client);
+    if (replacesCommitmentId && (await deleteCommitment(replacesCommitmentId, userId, client))) {
+      await reminders.deleteReminderConfig(COMMITMENT_REMINDER_TYPE, replacesCommitmentId, client);
+      replacedCommitmentId = replacesCommitmentId;
+    }
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { ...(await withReminder(userId, debt, reminder)), replacedCommitmentId };
 }
 
 /**

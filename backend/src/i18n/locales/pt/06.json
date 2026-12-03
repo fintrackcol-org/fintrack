@@ -26,5 +26,12 @@
   " por: {causes}": " por causa de: {causes}",
   " y ": " e ",
   " e ": " e ",
-  "hoy": "hoje"
+  "hoy": "hoje",
+  "Debe ser distinto del primer día": "Deve ser diferente do primeiro dia",
+  "Es obligatoria: la fecha del primer pago": "Obrigatória: a data do primeiro pagamento",
+  "Pago fijo": "Pagamento fixo",
+  "Solo va con un pago anual": "Só vale para um pagamento anual",
+  "Solo va con un pago dos veces al mes": "Só vale para um pagamento duas vezes por mês",
+  "Solo va con una cuenta por pagar a cuotas": "Só vale para uma conta a pagar em parcelas",
+  "Un pago dos veces al mes necesita el segundo día (1 a 31)": "Um pagamento duas vezes por mês precisa do segundo dia (1 a 31)"
 }

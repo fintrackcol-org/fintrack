@@ -2,13 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildMoneyPlan,
+  commitmentOccurrences,
   currentMoney,
   dailyRhythm,
   dateInMonth,
+  monthlyAmount,
   nextPayDate,
   pendingCommitments,
   saveAdvice,
 } from './services/money-plan.service.js';
+import { addPeriods } from './services/debt-schedule.js';
 
 const TODAY = '2026-11-16';
 const NO_CHANGES = { income: 0, expense: 0 };
@@ -294,4 +297,129 @@ test('no aconseja ahorrar a quien necesita ganar para cubrir sus pagos', () => {
   });
   assert.equal(plan.mode, 'goal');
   assert.equal(plan.saveAdvice, 0);
+});
+
+/* ---------- Frecuencias de los pagos fijos ---------- */
+
+const occ = (c, from, to) => commitmentOccurrences({ dayOfMonth: 1, ...c }, from, to);
+
+test('mensual: un 31 cae el 30 o el 28/29, también en año bisiesto y al cambiar de año', () => {
+  assert.deepEqual(occ({ frequency: 'monthly', dayOfMonth: 31 }, '2026-11-01', '2027-03-31'), [
+    '2026-11-30',
+    '2026-12-31',
+    '2027-01-31',
+    '2027-02-28',
+    '2027-03-31',
+  ]);
+  assert.deepEqual(occ({ frequency: 'monthly', dayOfMonth: 30 }, '2028-02-01', '2028-02-29'), ['2028-02-29'], 'bisiesto');
+  assert.deepEqual(occ({ dayOfMonth: 15 }, '2026-12-16', '2027-01-15'), ['2027-01-15'], 'sin frecuencia es mensual');
+});
+
+test('anual: solo en su mes; el 29 de febrero cae el 28 en los años no bisiestos', () => {
+  const seguro = { frequency: 'yearly', dayOfMonth: 29, month: 2 };
+  assert.deepEqual(occ(seguro, '2026-12-01', '2028-12-31'), ['2027-02-28', '2028-02-29']);
+  assert.deepEqual(occ(seguro, '2027-03-01', '2027-12-31'), []);
+});
+
+test('dos veces al mes: 15 y 30, en febrero el 30 cae el 28; si coinciden, un solo cobro', () => {
+  const quincena = { frequency: 'twice_monthly', dayOfMonth: 15, secondDay: 30 };
+  assert.deepEqual(occ(quincena, '2027-01-01', '2027-02-28'), ['2027-01-15', '2027-01-30', '2027-02-15', '2027-02-28']);
+  assert.deepEqual(occ(quincena, '2028-02-01', '2028-02-29'), ['2028-02-15', '2028-02-29']);
+  assert.deepEqual(occ({ frequency: 'twice_monthly', dayOfMonth: 29, secondDay: 31 }, '2027-02-01', '2027-02-28'), ['2027-02-28']);
+});
+
+test('cada 15 días y semanal: desde startDate con la misma fórmula de las cuotas, nada antes', () => {
+  const cada15 = { frequency: 'biweekly', startDate: '2026-12-20' };
+  const dates = occ(cada15, '2026-12-01', '2027-03-31');
+  assert.deepEqual(dates, Array.from({ length: dates.length }, (_, k) => addPeriods('2026-12-20', 'biweekly', k)));
+  assert.deepEqual(dates.slice(0, 4), ['2026-12-20', '2027-01-04', '2027-01-19', '2027-02-03'], 'cruza el año');
+  assert.deepEqual(occ(cada15, '2026-12-01', '2026-12-19'), [], 'nada antes del primer pago');
+
+  const gym = { frequency: 'weekly', startDate: '2026-11-27' };
+  assert.deepEqual(occ(gym, '2026-12-01', '2026-12-31'), ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25']);
+  assert.deepEqual(occ(gym, '2027-02-20', '2027-03-10'), ['2027-02-26', '2027-03-05'], 'cruza de mes');
+  assert.deepEqual(occ({ frequency: 'weekly', startDate: '2028-02-22' }, '2028-02-20', '2028-03-07'), ['2028-02-22', '2028-02-29', '2028-03-07']);
+});
+
+test('una sola vez: solo su fecha; si ya pasó, no vuelve', () => {
+  const soat = { frequency: 'once', startDate: '2026-11-10' };
+  assert.deepEqual(occ(soat, '2026-11-01', '2026-11-30'), ['2026-11-10']);
+  assert.deepEqual(occ(soat, '2026-12-01', '2027-12-31'), []);
+  assert.deepEqual(
+    pendingCommitments({ commitments: [{ id: 's', name: 'SOAT', amount: 500000, ...soat }], expenses: [], today: '2026-12-03' }),
+    [],
+    'el único de noviembre no sale en diciembre',
+  );
+});
+
+test('lo que pesa al mes cada frecuencia', () => {
+  assert.equal(monthlyAmount({ amount: 120, frequency: 'weekly' }), 520);
+  assert.equal(Math.round(monthlyAmount({ amount: 120, frequency: 'biweekly' }) * 100), 24333, '365 ÷ 15 ÷ 12 pagos al mes');
+  assert.equal(monthlyAmount({ amount: 120, frequency: 'twice_monthly' }), 240);
+  assert.equal(monthlyAmount({ amount: 120, frequency: 'monthly' }), 120);
+  assert.equal(monthlyAmount({ amount: 120 }), 120);
+  assert.equal(monthlyAmount({ amount: 120, frequency: 'yearly' }), 10);
+  assert.equal(monthlyAmount({ amount: 120, frequency: 'once' }), 0);
+});
+
+test('pagado por cobro: con 2 gastos del gimnasio en el mes, quedan pagadas las 2 primeras semanas', () => {
+  const gym = { id: 'g', name: 'Gimnasio', amount: 30000, dayOfMonth: 4, frequency: 'weekly', startDate: '2026-12-04' };
+  const expenses = [gasto(30000, '2026-12-04', 'Gimnasio'), gasto(30000, '2026-12-12', 'gimnasio semana 2')];
+  const pending = pendingCommitments({ commitments: [gym], expenses, today: '2026-12-15', until: '2027-01-05' });
+  assert.deepEqual(pending.map((p) => p.date), ['2026-12-18', '2026-12-25', '2027-01-01']);
+  assert.deepEqual(
+    pendingCommitments({ commitments: [gym], expenses: [], today: '2026-12-15' }).map((p) => p.date),
+    ['2026-12-04', '2026-12-11', '2026-12-18', '2026-12-25'],
+    'sin pagos, las atrasadas siguen pendientes',
+  );
+});
+
+test('Mi plata resta las cuotas de lo que debo: con fecha fija, las de antes del pago', () => {
+  const debts = [
+    // 300.000 en 3 cuotas mensuales desde el 10 de noviembre, con la primera ya pagada.
+    { id: 'd1', kind: 'payable', person: 'Banco', amount: 300000, paid: 100000, settledAt: null, installments: 3, frequency: 'monthly', firstDueDate: '2026-11-10' },
+    { id: 'd2', kind: 'receivable', person: 'Ana', amount: 50000, paid: 0, settledAt: null, dueDate: '2026-11-20' },
+    { id: 'd3', kind: 'payable', person: 'Saldada', amount: 50000, paid: 0, settledAt: new Date(), dueDate: '2026-11-20' },
+  ];
+  const plan = buildMoneyPlan({
+    profile: { incomeType: 'fecha_fija', payDays: [15], balance: 500000, balanceCorrected: true },
+    commitments: [],
+    changes: NO_CHANGES,
+    movements: [],
+    today: TODAY,
+    debts,
+  });
+  assert.deepEqual(plan.pendingDebts, [{ debtId: 'd1', name: 'Banco', amount: 100000, date: '2026-12-10' }]);
+  assert.deepEqual(plan.pending, [], 'las deudas no van en `pending`');
+  assert.equal(plan.pendingTotal, 100000);
+  assert.equal(plan.free, 400000);
+
+  const sinFecha = buildMoneyPlan({
+    profile: { incomeType: 'sin_fecha', payDays: [], balance: 500000, balanceCorrected: true },
+    commitments: [ARRIENDO],
+    changes: NO_CHANGES,
+    movements: [],
+    today: TODAY,
+    debts: [{ ...debts[0], paid: 0 }],
+  });
+  assert.deepEqual(
+    sinFecha.pendingDebts.map((d) => [d.date, d.amount]),
+    [['2026-11-10', 100000]],
+    'sin fecha fija: la atrasada del mes cuenta y la de diciembre no',
+  );
+  assert.equal(sinFecha.pendingTotal, 450000);
+});
+
+test('el gasto de un abono no cuenta como gasto del día ni en el ritmo', () => {
+  const abono = { ...gasto(200000, TODAY, 'Abono a Banco', 'otros'), debtPayment: true };
+  const plan = buildMoneyPlan({
+    profile: { incomeType: 'fecha_fija', payDays: [30], balance: 140000, balanceCorrected: true },
+    commitments: [],
+    changes: NO_CHANGES,
+    todayExpenses: [{ description: 'Abono a Banco', amount: 200000, debtPayment: true }, { description: 'Almuerzo', amount: 2000 }],
+    movements: [...dailyExpenses(10000), abono],
+    today: TODAY,
+  });
+  assert.equal(plan.spentToday, 2000);
+  assert.equal(plan.pace, 10000);
 });

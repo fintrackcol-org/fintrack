@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { createVerifiedSession } from './verified-session.helper.js';
 import { pool } from './config/db.js';
+import { todayIso } from './services/insights.service.js';
 
 // Pruebas contra la base real (FT-0060): necesitan las fuentes de ingreso (parche 023).
 const { rows } = await pool.query("SELECT to_regclass('public.fuentes_ingreso') AS tabla");
@@ -97,5 +98,31 @@ test('GET /income/split reparte el ingreso sin pasarse de lo que entró', option
     assert.equal(status, 200);
     assert.equal(body.commitments + body.socialSecurity + body.salary + body.cushion + body.free, 2_000_000);
     assert.equal(body.large, true);
+  });
+});
+
+test('el reparto aparta el sueldo aunque este mes se cobre el anual o un pago único', options, async () => {
+  await withUser(async (api, token) => {
+    const month = todayIso(new Date()).slice(0, 7);
+    await api('/money-profile/sources', { method: 'PUT', token, body: { sources: [{ kind: 'proyectos', lastMonths: [1_200_000, 1_500_000] }] } });
+    const add = (body) => api('/money-profile/commitments', { method: 'POST', token, body });
+    assert.equal((await add({ name: 'Seguro', amount: 1_200_000, dayOfMonth: 28, frequency: 'yearly', month: Number(month.slice(5)) })).status, 201);
+    assert.equal((await add({ name: 'Matrícula', amount: 500_000, frequency: 'once', startDate: `${month}-28` })).status, 201);
+    const { status, body } = await api('/money-profile/income/split?amount=10000000', { token });
+    assert.equal(status, 200);
+    assert.equal(body.commitments, 1_700_000);
+    assert.ok(body.ownSalary > 0);
+    assert.equal(body.salary, body.ownSalary, 'el anual y el único no se comen el sueldo');
+  });
+});
+
+test('el colchón cuenta un pago anual por su doceava parte, no completo cada mes', options, async () => {
+  await withUser(async (api, token) => {
+    await api('/money-profile/sources', { method: 'PUT', token, body: { sources: [{ kind: 'sueldo', amount: 2_000_000, payDays: [30] }] } });
+    const add = (body) => api('/money-profile/commitments', { method: 'POST', token, body });
+    await add({ name: 'Arriendo', amount: 300_000, dayOfMonth: 5 });
+    await add({ name: 'Seguro', amount: 1_200_000, dayOfMonth: 5, frequency: 'yearly', month: 3 });
+    const { body } = await api('/money-profile/income', { token });
+    assert.equal(body.cushion.suggestedGoal, 400_000);
   });
 });

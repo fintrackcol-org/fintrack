@@ -1,15 +1,18 @@
 import { pool } from '../config/db.js';
+import { DEBT_PAYMENT_IDS } from './analytics.repository.js';
 import { claimKey } from './idempotency.repository.js';
 
 /**
  * @typedef {object} CommitmentRecord
  * @property {string} id UUID del compromiso.
  * @property {string} name Nombre con el que el usuario lo reconoce.
- * @property {number} amount Monto mensual.
- * @property {number} dayOfMonth Día del mes en que se paga.
+ * @property {number} amount Lo que se paga cada vez.
+ * @property {number} dayOfMonth Día del mes en que se paga; en los anclados a una fecha, el día de `startDate`.
  * @property {'fixed'|'subscription'} kind Pago fijo o suscripción (FT-0067).
- * @property {'monthly'|'yearly'} frequency
+ * @property {'monthly'|'yearly'|'twice_monthly'|'biweekly'|'weekly'|'once'} frequency
  * @property {number|null} month Mes del cobro si es anual.
+ * @property {string|null} startDate AAAA-MM-DD del primer pago (semanal, cada 15 días o una sola vez).
+ * @property {number|null} secondDay Segundo día del mes si es dos veces al mes.
  */
 
 /**
@@ -24,13 +27,41 @@ import { claimKey } from './idempotency.repository.js';
  * @property {number} version Sube con cada escritura del perfil (saldo, tipo, días, fuentes).
  */
 
-const COMMITMENT_COLUMNS = `id, nombre AS name, monto::float8 AS amount, dia_mes::int AS "dayOfMonth",
-  CASE tipo WHEN 'suscripcion' THEN 'subscription' ELSE 'fixed' END AS kind,
-  CASE frecuencia WHEN 'anual' THEN 'yearly' ELSE 'monthly' END AS frequency, mes::int AS month`;
-
-/** Tipo y frecuencia de la API a la base (FT-0067). */
+/** Tipo y frecuencia de la API a la base (FT-0067). 'quincenal' es cada 15 días, como en las deudas. */
 const KIND_DB = { fixed: 'pago_fijo', subscription: 'suscripcion' };
-const FREQUENCY_DB = { monthly: 'mensual', yearly: 'anual' };
+const FREQUENCY_DB = {
+  monthly: 'mensual',
+  yearly: 'anual',
+  twice_monthly: 'dos_al_mes',
+  biweekly: 'quincenal',
+  weekly: 'semanal',
+  once: 'unico',
+};
+
+/**
+ * Columnas de un compromiso como las devuelve la API.
+ * @param {string} [p] Alias de la tabla con punto (`'c.'`).
+ * @returns {string}
+ */
+const commitmentColumns = (p = '') => `${p}id, ${p}nombre AS name, ${p}monto::float8 AS amount, ${p}dia_mes::int AS "dayOfMonth",
+  CASE ${p}tipo WHEN 'suscripcion' THEN 'subscription' ELSE 'fixed' END AS kind,
+  CASE ${p}frecuencia ${Object.entries(FREQUENCY_DB).map(([api, db]) => `WHEN '${db}' THEN '${api}'`).join(' ')} END AS frequency,
+  ${p}mes::int AS month, to_char(${p}fecha_inicio, 'YYYY-MM-DD') AS "startDate", ${p}dia_mes_2::int AS "secondDay"`;
+const COMMITMENT_COLUMNS = commitmentColumns();
+
+/** Crea un compromiso; si ya hay uno con ese nombre no hace nada. Valores de `commitmentValues`. */
+const INSERT_COMMITMENT = `INSERT INTO compromisos (usuario_id, nombre, monto, dia_mes, tipo, frecuencia, mes, fecha_inicio, dia_mes_2)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+  ON CONFLICT (usuario_id, lower(nombre)) DO NOTHING`;
+
+/**
+ * @param {string} userId
+ * @param {import('../validators/money-profile.validator.js').NewCommitment} data
+ * @returns {unknown[]} Valores para `INSERT_COMMITMENT` ($1 a $9).
+ */
+function commitmentValues(userId, { name, amount, dayOfMonth, kind = 'fixed', frequency = 'monthly', month = null, startDate = null, secondDay = null }) {
+  return [userId, name, amount, dayOfMonth, KIND_DB[kind], FREQUENCY_DB[frequency], month, startDate, secondDay];
+}
 
 /**
  * Guarda el perfil. La hora del saldo solo cambia si cambió el saldo o si el usuario lo corrigió
@@ -116,16 +147,18 @@ export async function movementTotals(userId) {
 }
 
 /**
- * Gastos de un día, con la hora en que se registraron.
+ * Gastos de un día, con la hora en que se registraron. `debtPayment`: salió de abonar o saldar una
+ * cuenta personal.
  * @param {string} userId
  * @param {string} date AAAA-MM-DD
- * @returns {Promise<Array<{ description: string, amount: number, createdAt: Date }>>}
+ * @returns {Promise<Array<{ description: string, amount: number, createdAt: Date, debtPayment: boolean }>>}
  */
 export async function expensesOfDay(userId, date) {
   const { rows } = await pool.query(
-    `SELECT descripcion AS description, monto::float8 AS amount, created_at AS "createdAt"
-     FROM transacciones
-     WHERE usuario_id = $1 AND deleted_at IS NULL AND tipo = 'gasto' AND fecha = $2`,
+    `SELECT t.descripcion AS description, t.monto::float8 AS amount, t.created_at AS "createdAt",
+            (d.id IS NOT NULL) AS "debtPayment"
+     FROM transacciones t LEFT JOIN (${DEBT_PAYMENT_IDS}) d ON d.id = t.id
+     WHERE t.usuario_id = $1 AND t.deleted_at IS NULL AND t.tipo = 'gasto' AND t.fecha = $2`,
     [userId, date],
   );
   return rows;
@@ -217,12 +250,9 @@ export async function saveWelcome(userId, { incomeType, payDays, balance, balanc
       await client.query('ROLLBACK');
       return 'conflict';
     }
-    for (const { name, amount, dayOfMonth } of commitments) {
-      await client.query(
-        `INSERT INTO compromisos (usuario_id, nombre, monto, dia_mes) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (usuario_id, lower(nombre)) DO NOTHING`,
-        [userId, name, amount, dayOfMonth],
-      );
+    // Con su tipo y su frecuencia: antes se guardaban todos como pago fijo mensual.
+    for (const commitment of commitments) {
+      await client.query(INSERT_COMMITMENT, commitmentValues(userId, commitment));
     }
     await client.query('COMMIT');
     return 'applied';
@@ -263,14 +293,8 @@ export async function countCommitments(userId) {
  * @param {import('../validators/money-profile.validator.js').NewCommitment} data
  * @returns {Promise<CommitmentRecord|null>} `null` si el nombre ya existía.
  */
-export async function insertCommitment(userId, { name, amount, dayOfMonth, kind = 'fixed', frequency = 'monthly', month = null }) {
-  const { rows } = await pool.query(
-    `INSERT INTO compromisos (usuario_id, nombre, monto, dia_mes, tipo, frecuencia, mes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (usuario_id, lower(nombre)) DO NOTHING
-     RETURNING ${COMMITMENT_COLUMNS}`,
-    [userId, name, amount, dayOfMonth, KIND_DB[kind], FREQUENCY_DB[frequency], month],
-  );
+export async function insertCommitment(userId, data) {
+  const { rows } = await pool.query(`${INSERT_COMMITMENT} RETURNING ${COMMITMENT_COLUMNS}`, commitmentValues(userId, data));
   return rows[0] ?? null;
 }
 
@@ -281,12 +305,14 @@ export async function insertCommitment(userId, { name, amount, dayOfMonth, kind 
  * @param {import('../validators/money-profile.validator.js').NewCommitment} data
  * @returns {Promise<CommitmentRecord|'duplicate'|null>} `'duplicate'` si el nombre ya lo usa otro; `null` si no existe.
  */
-export async function updateCommitment(id, userId, { name, amount, dayOfMonth, kind = 'fixed', frequency = 'monthly', month = null }) {
+export async function updateCommitment(id, userId, data) {
   try {
+    const [, ...values] = commitmentValues(userId, data);
     const { rows } = await pool.query(
-      `UPDATE compromisos SET nombre = $3, monto = $4, dia_mes = $5, tipo = $6, frecuencia = $7, mes = $8
+      `UPDATE compromisos SET nombre = $3, monto = $4, dia_mes = $5, tipo = $6, frecuencia = $7, mes = $8,
+              fecha_inicio = $9, dia_mes_2 = $10
        WHERE id = $1 AND usuario_id = $2 RETURNING ${COMMITMENT_COLUMNS}`,
-      [id, userId, name, amount, dayOfMonth, KIND_DB[kind], FREQUENCY_DB[frequency], month],
+      [id, userId, ...values],
     );
     return rows[0] ?? null;
   } catch (err) {
@@ -299,10 +325,11 @@ export async function updateCommitment(id, userId, { name, amount, dayOfMonth, k
  * Elimina un compromiso propio.
  * @param {string} id
  * @param {string} userId
+ * @param {import('pg').Pool|import('pg').PoolClient} [client] Para hacerlo dentro de otra transacción.
  * @returns {Promise<boolean>} `false` si no existe o es de otro usuario.
  */
-export async function deleteCommitment(id, userId) {
-  const { rowCount } = await pool.query('DELETE FROM compromisos WHERE id = $1 AND usuario_id = $2', [id, userId]);
+export async function deleteCommitment(id, userId, client = pool) {
+  const { rowCount } = await client.query('DELETE FROM compromisos WHERE id = $1 AND usuario_id = $2', [id, userId]);
   return rowCount > 0;
 }
 
@@ -313,9 +340,7 @@ export async function deleteCommitment(id, userId) {
  */
 export async function listCommitmentsWithReminder() {
   const { rows } = await pool.query(
-    `SELECT c.id, c.nombre AS name, c.monto::float8 AS amount, c.dia_mes::int AS "dayOfMonth",
-            CASE c.tipo WHEN 'suscripcion' THEN 'subscription' ELSE 'fixed' END AS kind,
-            CASE c.frecuencia WHEN 'anual' THEN 'yearly' ELSE 'monthly' END AS frequency, c.mes::int AS month,
+    `SELECT ${commitmentColumns('c.')},
             c.usuario_id AS "userId", u.timezone,
             COALESCE(to_char(a.hora, 'HH24:MI'),
                      to_char((SELECT min(t) FROM unnest(u.reminder_times) AS t), 'HH24:MI'), '09:00') AS time,

@@ -37,6 +37,8 @@ test(
     assert.ok(await columnExists('usuarios', 'reminder_times'));
     assert.ok(await columnExists('push_devices', 'token'), 'parche 040');
     assert.ok(await columnExists('push_devices', 'updated_at'), 'parche 040');
+    assert.ok(await columnExists('compromisos', 'fecha_inicio'), 'parche 041');
+    assert.ok(await columnExists('compromisos', 'dia_mes_2'), 'parche 041');
   },
 );
 
@@ -93,4 +95,33 @@ test('runMigrations no hace nada si la base no tiene el esquema', async () => {
   };
   assert.deepEqual(await runMigrations(fakeDb), []);
   assert.equal(fakeDb.queries.length, 1, 'solo consulta si existe la tabla');
+});
+
+test('el parche 041 acepta las frecuencias nuevas, rechaza las incompletas y sobrevive otro arranque', options, async () => {
+  const email = `migra-041-${Date.now()}@migrations-test.fintrack.test`;
+  const { rows: user } = await pool.query("INSERT INTO usuarios (email, password_hash) VALUES ($1, 'x') RETURNING id", [email]);
+  const insert = (values) =>
+    pool.query(
+      'INSERT INTO compromisos (usuario_id, nombre, monto, dia_mes, frecuencia, mes, fecha_inicio, dia_mes_2) VALUES ($1, $2, 1, $3, $4, $5, $6, $7)',
+      [user[0].id, ...values],
+    );
+  try {
+    await insert(['Semanal', 4, 'semanal', null, '2026-12-04', null]);
+    await insert(['Dos al mes', 15, 'dos_al_mes', null, null, 30]);
+    await insert(['Unico', 15, 'unico', null, '2027-01-15', null]);
+    for (const bad of [
+      ['Sin fecha', 4, 'quincenal', null, null, null],
+      ['Mismo dia', 15, 'dos_al_mes', null, null, 15],
+      ['Mes de mas', 4, 'semanal', 3, '2026-12-04', null],
+      ['Dia 32', 15, 'dos_al_mes', null, null, 32],
+    ]) {
+      await assert.rejects(insert(bad), { code: '23514' }, bad[0]);
+    }
+    // Volver a arrancar con estas filas no falla (el CHECK viejo del 030 ya no se repone).
+    await runMigrations();
+    const { rows: kept } = await pool.query('SELECT count(*)::int AS n FROM compromisos WHERE usuario_id = $1', [user[0].id]);
+    assert.equal(kept[0].n, 3);
+  } finally {
+    await pool.query('DELETE FROM usuarios WHERE id = $1', [user[0].id]);
+  }
 });
