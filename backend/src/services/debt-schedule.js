@@ -7,6 +7,9 @@ export const FREQUENCY_FROM_DB = { semanal: 'weekly', quincenal: 'biweekly', men
 
 const cents = (n) => Math.round(n * 100) / 100;
 
+/** Monedas que se pagan sin centavos: las de 0 decimales en ISO 4217 y el peso colombiano. */
+const WHOLE_UNITS = new Set(['COP', 'CLP', 'PYG', 'JPY', 'KRW', 'VND', 'XAF']);
+
 /**
  * Suma `k` periodos a una fecha. Quincenal son 15 días, como se paga en Colombia; mensual es el
  * mismo día del mes siguiente, o el último día si ese mes es más corto (31 de enero → 28 de febrero).
@@ -28,12 +31,16 @@ export function addPeriods(date, frequency, k) {
 }
 
 /**
- * Las cuotas de una cuenta: el monto se reparte en partes iguales y la última absorbe los centavos.
- * @param {{ amount: number, installments: number, frequency: string, firstDueDate: string }} plan
+ * Las cuotas de una cuenta: el monto se reparte en partes iguales y la última absorbe la diferencia.
+ * En monedas sin centavos (COP) las cuotas van en unidades enteras: 20.000.000 en 3 son 6.666.666,
+ * 6.666.666 y 6.666.668, y no 6.666.666,66.
+ * @param {{ amount: number, installments: number, frequency: string, firstDueDate: string, currency?: string }} plan
  * @returns {{ number: number, date: string, amount: number }[]}
  */
-export function schedule({ amount, installments, frequency, firstDueDate }) {
-  const each = Math.floor((amount / installments) * 100) / 100;
+export function schedule({ amount, installments, frequency, firstDueDate, currency }) {
+  // Si el monto no alcanza para una unidad por cuota (300 pesos en 360), se reparte con centavos.
+  const per = WHOLE_UNITS.has(currency) && amount >= installments ? 1 : 100;
+  const each = Math.floor((amount / installments) * per) / per;
   return Array.from({ length: installments }, (_, i) => ({
     number: i + 1,
     date: addPeriods(firstDueDate, frequency, i),

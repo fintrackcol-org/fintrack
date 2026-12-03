@@ -82,7 +82,7 @@
   "Debe ser un entero entre 1 y {MAX_DAYS}": "Must be a whole number between 1 and {MAX_DAYS}",
   "Debe ser un entero entre 1 y {MAX_INSTALLMENTS}": "Must be a whole number between 1 and {MAX_INSTALLMENTS}",
   "Debe ser un entero entre 1 y {max}": "Must be a whole number between 1 and {max}",
-  "Debe ser un entero entre 2 y 60, o null para fecha fija": "Must be a whole number between 2 and 60, or null for a fixed date",
+  "Debe ser un entero entre 2 y 360, o null para fecha fija": "Must be a whole number between 2 and 360, or null for a fixed date",
   "Debe ser un entero mayor que 0": "Must be a whole number greater than 0",
   "Debe ser un mes entre 1 y 12": "Must be a month between 1 and 12",
   "Debe ser un monto mayor que 0": "Must be an amount greater than 0",

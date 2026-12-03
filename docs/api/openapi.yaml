@@ -3786,10 +3786,11 @@ components:
         settledAt: { type: string, format: date-time, nullable: true }
         transactionId: { type: string, format: uuid, nullable: true, description: Movimiento creado al saldarla }
         loanDate: { type: string, format: date, nullable: true, description: "FT-0064: cuándo se prestó" }
-        installments: { type: integer, minimum: 2, maximum: 60, nullable: true, description: "Número de cuotas; null = fecha fija" }
+        installments: { type: integer, minimum: 2, maximum: 360, nullable: true, description: "Número de cuotas; null = fecha fija" }
         frequency: { type: string, enum: [weekly, biweekly, monthly], nullable: true, description: "Cada cuánto es una cuota (quincenal = cada 15 días)" }
         firstDueDate: { type: string, format: date, nullable: true, description: "Fecha de la primera cuota. Con cuotas, dueDate es la de la próxima pendiente (así se avisa cada una)." }
         paid: { type: number, description: Suma de los abonos }
+        currency: { type: string, description: "Moneda del usuario (ISO 4217). En COP y las monedas sin centavos las cuotas van en unidades enteras." }
         pending: { type: number, description: "Monto menos abonos; 0 si está saldada" }
         paidInstallments: { type: integer }
         nextInstallment:

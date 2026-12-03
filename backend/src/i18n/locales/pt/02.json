@@ -82,7 +82,7 @@
   "Debe ser un entero entre 1 y {MAX_DAYS}": "Deve ser um número inteiro entre 1 e {MAX_DAYS}",
   "Debe ser un entero entre 1 y {MAX_INSTALLMENTS}": "Deve ser um número inteiro entre 1 e {MAX_INSTALLMENTS}",
   "Debe ser un entero entre 1 y {max}": "Deve ser um número inteiro entre 1 e {max}",
-  "Debe ser un entero entre 2 y 60, o null para fecha fija": "Deve ser um número inteiro entre 2 e 60, ou null para data fixa",
+  "Debe ser un entero entre 2 y 360, o null para fecha fija": "Deve ser um número inteiro entre 2 e 360, ou null para data fixa",
   "Debe ser un entero mayor que 0": "Deve ser um número inteiro maior que 0",
   "Debe ser un mes entre 1 y 12": "Deve ser um mês entre 1 e 12",
   "Debe ser un monto mayor que 0": "Deve ser um valor maior que 0",

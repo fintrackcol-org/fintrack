@@ -23,6 +23,25 @@ test('reparte el monto en cuotas iguales y la última absorbe los centavos', () 
   );
 });
 
+test('en pesos (COP) las cuotas van en unidades enteras, suman exacto y llegan a 360', () => {
+  const plan = { amount: 20000000, installments: 3, frequency: 'monthly', firstDueDate: '2026-12-15' };
+  assert.deepEqual(schedule({ ...plan, currency: 'COP' }).map((c) => c.amount), [6666666, 6666666, 6666668]);
+  // En monedas con centavos sigue igual.
+  assert.deepEqual(schedule({ ...plan, currency: 'USD' }).map((c) => c.amount), [6666666.66, 6666666.66, 6666666.68]);
+  const largo = schedule({ ...plan, installments: 360, currency: 'COP' });
+  assert.equal(largo.length, 360);
+  assert.ok(largo.every((c) => Number.isInteger(c.amount)));
+  assert.equal(largo.reduce((sum, c) => sum + c.amount, 0), 20000000);
+  assert.deepEqual(largo.at(-1), { number: 360, date: '2056-11-15', amount: 55755 });
+  // Si no alcanza para un peso por cuota, ninguna sale en 0: se reparte con centavos.
+  const poquito = schedule({ ...plan, amount: 300, installments: 360, currency: 'COP' });
+  assert.ok(poquito.every((c) => c.amount > 0));
+  assert.equal(progress({ ...plan, amount: 300, installments: 360, currency: 'COP' }, 0).paidInstallments, 0);
+  const p = progress({ ...plan, currency: 'COP' }, 6666666);
+  assert.equal(p.paidInstallments, 1);
+  assert.deepEqual(p.next, { number: 2, date: '2027-01-15', amount: 6666666 });
+});
+
 test('el saldo pendiente siempre es el monto menos los abonos', () => {
   const debt = { amount: 750000, installments: 5, frequency: 'biweekly', firstDueDate: '2026-10-15' };
   const p = progress(debt, 300000);
