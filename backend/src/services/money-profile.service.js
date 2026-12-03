@@ -2,7 +2,7 @@ import { AppError } from '../errors/app-error.js';
 import { buildClaim, keyReused } from '../repositories/idempotency.repository.js';
 import * as repo from '../repositories/money-profile.repository.js';
 import * as reminders from '../repositories/reminder-configs.repository.js';
-import { currentMoney } from './money-plan.service.js';
+import { currentMoney, monthlyAmount } from './money-plan.service.js';
 import { MAX_COMMITMENTS } from '../validators/money-profile.validator.js';
 import { t } from '../i18n/index.js';
 
@@ -54,13 +54,14 @@ export async function get(userId) {
 }
 
 /**
- * Cuánto se va en suscripciones al mes (FT-0067): las anuales cuentan su doceava parte.
+ * Cuánto se va en suscripciones al mes (FT-0067), según la frecuencia (`monthlyAmount`): las
+ * anuales cuentan su doceava parte; las semanales, 52 ÷ 12.
  * @param {Array<{ kind: string, frequency: string, amount: number }>} commitments
  * @returns {{ count: number, monthly: number }}
  */
 export function subscriptionsSummary(commitments) {
   const subs = commitments.filter((c) => c.kind === 'subscription');
-  const monthly = subs.reduce((acc, c) => acc + (c.frequency === 'yearly' ? c.amount / 12 : c.amount), 0);
+  const monthly = subs.reduce((acc, c) => acc + monthlyAmount(c), 0);
   return { count: subs.length, monthly: Math.round(monthly) };
 }
 
@@ -166,6 +167,27 @@ async function withReminder(userId, commitment, reminder) {
   }
   const configs = await reminders.findReminderConfigs(REMINDER_TYPE, [commitment.id], null);
   return { ...commitment, reminder: configs.get(commitment.id) };
+}
+
+/** Frecuencias que la app vieja y la web no conocen (FT-0067). */
+const NEW_FREQUENCIES = ['twice_monthly', 'weekly', 'biweekly', 'once'];
+
+/**
+ * La app vieja (lee todo lo que no es anual como mensual) y la web editan sin `startDate` ni
+ * `secondDay`; los clientes nuevos siempre mandan las dos claves, aunque sea en `null`. Si así llega
+ * un cambio a un pago con frecuencia nueva y dice `monthly` o la misma, se conservan la frecuencia,
+ * la fecha y el segundo día guardados: solo cambian nombre, monto, día y aviso.
+ * @param {string} userId
+ * @param {string} id
+ * @param {unknown} body Cuerpo de `PUT /money-profile/commitments/:id`, sin validar.
+ * @returns {Promise<unknown>} El cuerpo, completado si era de un cliente viejo.
+ */
+export async function keepStoredFrequency(userId, id, body) {
+  if (typeof body !== 'object' || body === null || 'startDate' in body || 'secondDay' in body || !UUID_RE.test(id)) return body;
+  const stored = (await repo.listCommitments(userId)).find((c) => c.id === id);
+  const frequency = body.frequency ?? 'monthly';
+  if (!stored || !NEW_FREQUENCIES.includes(stored.frequency) || (frequency !== 'monthly' && frequency !== stored.frequency)) return body;
+  return { ...body, frequency: stored.frequency, month: null, startDate: stored.startDate, secondDay: stored.secondDay };
 }
 
 /**

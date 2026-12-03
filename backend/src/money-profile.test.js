@@ -391,3 +391,77 @@ test('el tutorial se marca como visto una vez y queda en el perfil (FT-0071)', o
     assert.equal(unauth.status, 401);
   });
 });
+
+test('la bienvenida guarda el tipo y la frecuencia de cada pago, con la misma validación', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const commitments = [
+      { name: 'Gimnasio', amount: 30000, frequency: 'weekly', startDate: '2026-12-04' },
+      { name: 'Ahorro', amount: 50000, dayOfMonth: 15, secondDay: 30, frequency: 'twice_monthly' },
+      { name: 'Antivirus', amount: 120000, dayOfMonth: 5, kind: 'subscription', frequency: 'yearly', month: 3 },
+      { name: 'Cuota', amount: 80000, frequency: 'biweekly', startDate: '2028-02-29' },
+      { name: 'SOAT', amount: 500000, frequency: 'once', startDate: '2027-01-15' },
+    ];
+    const bad = await api('/money-profile/welcome', {
+      method: 'POST',
+      token,
+      body: { commitments: [{ name: 'Mal', amount: 1, frequency: 'weekly' }] },
+    });
+    assert.equal(bad.status, 422);
+    assert.equal(bad.body.error.details[0].field, 'commitments[0].startDate');
+
+    const saved = await api('/money-profile/welcome', { method: 'POST', token, body: { incomeType: 'sin_fecha', balance: 1000000, commitments } });
+    assert.equal(saved.status, 200);
+    const byName = Object.fromEntries(saved.body.commitments.map((c) => [c.name, c]));
+    assert.deepEqual(
+      ['Gimnasio', 'Ahorro', 'Antivirus', 'Cuota', 'SOAT'].map((n) => {
+        const c = byName[n];
+        return [n, c.kind, c.frequency, c.dayOfMonth, c.month, c.startDate, c.secondDay];
+      }),
+      [
+        ['Gimnasio', 'fixed', 'weekly', 4, null, '2026-12-04', null],
+        ['Ahorro', 'fixed', 'twice_monthly', 15, null, null, 30],
+        ['Antivirus', 'subscription', 'yearly', 5, 3, null, null],
+        ['Cuota', 'fixed', 'biweekly', 29, null, '2028-02-29', null],
+        ['SOAT', 'fixed', 'once', 15, null, '2027-01-15', null],
+      ],
+    );
+  });
+});
+
+test('Mi plata resta la cuota de una deuda, y el gasto del abono no cuenta como gasto del día', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+    // Cobra el mismo día del mes que hoy: la cuota del mes que viene ya cae con el próximo pago.
+    const payDay = Number(today.slice(8, 10));
+    await api('/money-profile', { method: 'PUT', token, body: { incomeType: 'fecha_fija', payDays: [payDay], balance: 1000000 } });
+    const debt = await api('/debts', {
+      method: 'POST',
+      token,
+      body: { kind: 'payable', person: 'Banco', amount: 300000, installments: 3, frequency: 'monthly', dueDate: today },
+    });
+    assert.equal(debt.status, 201);
+
+    const before = (await api('/money-profile/plan', { token })).body;
+    assert.deepEqual(before.pendingDebts, [{ debtId: debt.body.id, name: 'Banco', amount: 100000, date: today }]);
+    assert.deepEqual(before.pending, []);
+    assert.equal(before.pendingTotal, 100000);
+    assert.equal(before.free, 900000);
+
+    const paid = await api(`/debts/${debt.body.id}/payments`, { method: 'POST', token, body: { amount: 100000, date: today } });
+    assert.equal(paid.status, 201);
+    assert.equal(paid.body.transaction.description, 'Abono a Banco');
+    await api('/transactions', {
+      method: 'POST',
+      token,
+      body: { type: 'gasto', amount: 5000, date: today, description: 'Almuerzo', category: 'otros' },
+    });
+
+    const after = (await api('/money-profile/plan', { token })).body;
+    assert.deepEqual(after.pendingDebts, [], 'la cuota del mes que viene cae con el próximo pago');
+    assert.equal(after.money, 895000);
+    assert.equal(after.free, 895000, 'la cuota ya no se resta dos veces');
+    assert.equal(after.spentToday, 5000, 'el abono no es gasto del día');
+  });
+});

@@ -51,10 +51,11 @@ const UPDATABLE = {
 /**
  * Inserta una cuenta.
  * @param {{ userId: string, kind: 'receivable'|'payable', person: string, amount: number, dueDate?: string|null, note?: string|null, loanDate?: string|null, installments?: number|null, frequency?: string|null, firstDueDate?: string|null }} data
+ * @param {import('pg').Pool|import('pg').PoolClient} [client]
  * @returns {Promise<DebtRecord>}
  */
-export async function insertDebt(data) {
-  const { rows } = await pool.query(
+export async function insertDebt(data, client = pool) {
+  const { rows } = await client.query(
     `INSERT INTO cuentas_personales
        (usuario_id, tipo, persona, monto, fecha_limite, nota, fecha_prestamo, cuotas, frecuencia, primera_cuota)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${COLUMNS}`,

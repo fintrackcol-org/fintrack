@@ -115,7 +115,8 @@ export async function postCommitment(req, res) {
  * @returns {Promise<void>}
  */
 export async function putCommitment(req, res) {
-  res.json(await moneyProfile.updateCommitment(req.userId, req.params.id, parseCommitment(req.body)));
+  const body = await moneyProfile.keepStoredFrequency(req.userId, req.params.id, req.body);
+  res.json(await moneyProfile.updateCommitment(req.userId, req.params.id, parseCommitment(body)));
 }
 
 /**

@@ -20,17 +20,22 @@ export const MAX_COMMITMENTS = 30;
 /**
  * @typedef {object} NewCommitment
  * @property {string} name
- * @property {number} amount Lo que se paga cada vez (al mes, o al año si es anual).
- * @property {number} dayOfMonth
+ * @property {number} amount Lo que se paga cada vez.
+ * @property {number} dayOfMonth En los anclados a una fecha (semanal, cada 15 días, una sola vez), el día de `startDate`.
  * @property {'fixed'|'subscription'} [kind] Pago fijo (arriendo) o suscripción (Netflix). FT-0067.
- * @property {'monthly'|'yearly'} [frequency]
+ * @property {'monthly'|'yearly'|'twice_monthly'|'biweekly'|'weekly'|'once'} [frequency]
  * @property {number|null} [month] Mes del cobro (1 a 12) si es anual.
+ * @property {string|null} [startDate] AAAA-MM-DD del primer pago (o el único) si va anclado a una fecha.
+ * @property {number|null} [secondDay] Segundo día del mes (1 a 31) si es dos veces al mes.
  * @property {import('./reminders.validator.js').ReminderConfig|null} [reminder] "Avisarme"; `null` = no avisar.
  */
 
 /** Tipos y frecuencias de un compromiso (FT-0067). */
 export const COMMITMENT_KINDS = ['fixed', 'subscription'];
-export const COMMITMENT_FREQUENCIES = ['monthly', 'yearly'];
+export const COMMITMENT_FREQUENCIES = ['monthly', 'yearly', 'twice_monthly', 'biweekly', 'weekly', 'once'];
+
+/** Las que van ancladas a una fecha (`startDate`) y no a un día del mes. */
+const ANCHORED = ['weekly', 'biweekly', 'once'];
 
 /** @typedef {{ incomeType: 'fecha_fija'|'sin_fecha'|null, payDays: number[], balance: number|null, resetBalance?: boolean }} ProfileData */
 
@@ -67,6 +72,21 @@ function isDayOfMonth(value) {
 }
 
 /**
+ * @param {unknown} v
+ * @returns {boolean} `true` si es una fecha AAAA-MM-DD que existe, entre los años 2000 y 2100.
+ */
+const isDate = (v) =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= '2000' && v < '2101' &&
+  !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) &&
+  new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+
+/**
+ * @param {unknown} v
+ * @returns {boolean} `true` si el campo vino con un valor (ni ausente ni `null`).
+ */
+const given = (v) => v !== undefined && v !== null;
+
+/**
  * Valida un compromiso. Con `prefix` el campo se nombra dentro de una lista.
  * @param {unknown} source
  * @param {FieldProblem[]} details Lista a la que se añaden los problemas.
@@ -74,7 +94,10 @@ function isDayOfMonth(value) {
  * @returns {NewCommitment} Datos limpios; solo sirven si `details` sigue vacío.
  */
 function readCommitment(source, details, prefix = '') {
-  const { name, amount, dayOfMonth } = isObject(source) ? source : {};
+  const { name, amount } = isObject(source) ? source : {};
+  // FT-0067: tipo y frecuencia. Sin ellos, como siempre: pago fijo mensual.
+  const { kind = 'fixed', frequency = 'monthly', month = null, startDate = null, secondDay = null } = isObject(source) ? source : {};
+  const anchored = ANCHORED.includes(frequency);
   if (typeof name !== 'string' || name.trim() === '') {
     details.push({ field: `${prefix}name`, problem: t('Es obligatorio') });
   } else if (name.trim().length > MAX_NAME_LENGTH) {
@@ -86,11 +109,20 @@ function readCommitment(source, details, prefix = '') {
   } else if (rounded > MAX_AMOUNT) {
     details.push({ field: `${prefix}amount`, problem: t('Es demasiado grande') });
   }
-  if (!isDayOfMonth(dayOfMonth)) {
+  // Anclado a una fecha, el día del mes sale de `startDate` (los clientes viejos leen `dayOfMonth`).
+  let { dayOfMonth } = isObject(source) ? source : {};
+  if (given(startDate) && !isDate(startDate)) {
+    details.push({ field: `${prefix}startDate`, problem: t('Debe ser una fecha AAAA-MM-DD') });
+  } else if (anchored && !given(startDate)) {
+    details.push({ field: `${prefix}startDate`, problem: t('Es obligatoria: la fecha del primer pago') });
+  } else if (anchored) {
+    dayOfMonth = Number(startDate.slice(8, 10));
+  }
+  if (!anchored && !isDayOfMonth(dayOfMonth)) {
+    details.push({ field: `${prefix}dayOfMonth`, problem: t('Debe ser un día entre 1 y 31') });
+  } else if (anchored && given(dayOfMonth) && !isDayOfMonth(dayOfMonth)) {
     details.push({ field: `${prefix}dayOfMonth`, problem: t('Debe ser un día entre 1 y 31') });
   }
-  // FT-0067: tipo y frecuencia. Sin ellos, como siempre: pago fijo mensual.
-  const { kind = 'fixed', frequency = 'monthly', month = null } = isObject(source) ? source : {};
   if (!COMMITMENT_KINDS.includes(kind)) {
     details.push({ field: `${prefix}kind`, problem: t('Debe ser: {join}', { join: COMMITMENT_KINDS.join(', ') }) });
   }
@@ -100,8 +132,27 @@ function readCommitment(source, details, prefix = '') {
   const yearly = frequency === 'yearly';
   if (yearly && !(Number.isInteger(month) && month >= 1 && month <= 12)) {
     details.push({ field: `${prefix}month`, problem: t('Un pago anual necesita el mes del cobro (1 a 12)') });
+  } else if (!yearly && given(month)) {
+    details.push({ field: `${prefix}month`, problem: t('Solo va con un pago anual') });
   }
-  return { name: name?.trim?.(), amount: rounded, dayOfMonth, kind, frequency, month: yearly ? month : null };
+  const twice = frequency === 'twice_monthly';
+  if (twice && !isDayOfMonth(secondDay)) {
+    details.push({ field: `${prefix}secondDay`, problem: t('Un pago dos veces al mes necesita el segundo día (1 a 31)') });
+  } else if (twice && secondDay === dayOfMonth) {
+    details.push({ field: `${prefix}secondDay`, problem: t('Debe ser distinto del primer día') });
+  } else if (!twice && given(secondDay)) {
+    details.push({ field: `${prefix}secondDay`, problem: t('Solo va con un pago dos veces al mes') });
+  }
+  return {
+    name: name?.trim?.(),
+    amount: rounded,
+    dayOfMonth,
+    kind,
+    frequency,
+    month: yearly ? month : null,
+    startDate: anchored ? startDate : null,
+    secondDay: twice ? secondDay : null,
+  };
 }
 
 /**

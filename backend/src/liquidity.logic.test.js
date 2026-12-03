@@ -145,3 +145,34 @@ test('con el ingreso esperado de FT-0060 el hueco desaparece o se mueve, y no cu
   assert.equal(late.firstShortfall.date, '2026-11-20');
   assert.ok(late.firstShortfall.causes.every((c) => c.kind !== 'esperado'));
 });
+
+test('compromisos de cada frecuencia: semanal que cruza el año, cada 15 días, único y pagos parciales', () => {
+  const commitments = [
+    { id: 'g', name: 'Gimnasio', amount: 30000, dayOfMonth: 4, frequency: 'weekly', startDate: '2026-12-04' },
+    { id: 'c', name: 'Cuota', amount: 100000, dayOfMonth: 20, frequency: 'biweekly', startDate: '2026-12-20' },
+    { id: 's', name: 'SOAT', amount: 500000, dayOfMonth: 2, frequency: 'once', startDate: '2026-12-02' },
+    { id: 'p', name: 'Prima', amount: 80000, dayOfMonth: 10, frequency: 'yearly', month: 1 },
+  ];
+  const outflows = monthlyOutflows({
+    commitments,
+    // Dos pagos del gimnasio en diciembre y el SOAT ya pagado.
+    paidThisMonth: (c) => ({ g: 2, s: 1 })[c.id] ?? 0,
+    today: '2026-12-15',
+    until: '2027-01-12',
+  });
+  assert.deepEqual(
+    outflows.map((o) => [o.name, o.date]),
+    [
+      ['Gimnasio', '2026-12-18'],
+      ['Cuota', '2026-12-20'],
+      ['Gimnasio', '2026-12-25'],
+      ['Gimnasio', '2027-01-01'],
+      ['Cuota', '2027-01-04'],
+      ['Gimnasio', '2027-01-08'],
+      ['Prima', '2027-01-10'],
+    ],
+  );
+  // `true` sigue valiendo como un pago (mensual pagado).
+  const monthly = [{ id: 'a', name: 'Arriendo', amount: 1, dayOfMonth: 5 }];
+  assert.deepEqual(monthlyOutflows({ commitments: monthly, paidThisMonth: () => true, today: '2026-12-15', until: '2027-01-06' }).map((o) => o.date), ['2027-01-05']);
+});

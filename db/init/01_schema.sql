@@ -689,3 +689,15 @@ CREATE TABLE IF NOT EXISTS push_devices (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_push_devices_usuario ON push_devices(usuario_id);
+
+-- Más frecuencias para los pagos fijos y suscripciones (parche 041): dos al mes (dia_mes y
+-- dia_mes_2), cada 15 días y semanal desde fecha_inicio, y una sola vez (fecha_inicio).
+ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12);
+ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS fecha_inicio DATE NULL;
+ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS dia_mes_2 SMALLINT NULL CHECK (dia_mes_2 BETWEEN 1 AND 31);
+ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check;
+ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check CHECK (
+  (frecuencia = 'mensual' AND mes IS NULL)
+  OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12)
+  OR (frecuencia IN ('semanal', 'quincenal', 'unico') AND mes IS NULL AND fecha_inicio IS NOT NULL)
+  OR (frecuencia = 'dos_al_mes' AND mes IS NULL AND dia_mes_2 IS NOT NULL AND dia_mes_2 <> dia_mes));

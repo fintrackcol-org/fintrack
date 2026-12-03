@@ -3,7 +3,7 @@ import { listDebts } from '../repositories/debts.repository.js';
 import * as repo from '../repositories/money-profile.repository.js';
 import { daysInMonth, shiftMonth } from './analytics.service.js';
 import { todayIso } from './insights.service.js';
-import { dateInMonth, getPlan, isPaymentOf, occursInMonth, pendingCommitments } from './money-plan.service.js';
+import { commitmentOccurrences, dateInMonth, getPlan, paymentsOf, pendingCommitments } from './money-plan.service.js';
 import { list as listCards } from './cards.service.js';
 import { remaining } from './debt-schedule.js';
 import { list as listVacas } from './vacas.service.js';
@@ -94,7 +94,6 @@ export function buildPaymentCalendar({
   const currentMonth = today.slice(0, 7);
   const fixed = profile?.incomeType === 'fecha_fija';
   const end = projectionEnd({ fixed, nextPay: plan.nextPay, today });
-  const isPaid = (name, expenses) => expenses.some((e) => isPaymentOf({ name }, e));
   // Cada cuota que falta sale en su fecha con lo que le falta; a fecha fija, lo pendiente (FT-0064).
   const openDebts = debts
     .filter((d) => !d.settledAt)
@@ -140,22 +139,29 @@ export function buildPaymentCalendar({
 
   // 3. Los eventos del mes que se muestra.
   const events = [];
+  const lastOfMonth = dateInMonth(month, 31);
   for (const c of commitments) {
-    if (!occursInMonth(c, month)) continue; // un pago anual solo sale en su mes (FT-0067)
-    const date = dateInMonth(month, c.dayOfMonth);
-    let status;
-    if (month < currentMonth) status = isPaid(c.name, monthExpenses) ? 'pagado' : 'sin_registro';
-    else if (month === currentMonth && isPaid(c.name, currentExpenses)) status = 'pagado';
-    else status = date < today ? 'atrasado' : 'pendiente';
-    events.push({
-      date,
-      kind: 'compromiso',
-      id: c.id,
-      name: c.name,
-      amount: c.amount,
-      subscription: c.kind === 'subscription', // FT-0067: el calendario la marca como suscripción
-      status,
-      ...projected(`compromiso:${c.id}:${date}`),
+    // Cada cobro del mes (un anual solo en su mes, uno semanal cuatro o cinco veces). Con N gastos
+    // con su nombre en el mes, los N primeros cobros quedan pagados.
+    const dates = commitmentOccurrences(c, `${month}-01`, lastOfMonth);
+    let paid = 0;
+    if (month < currentMonth) paid = paymentsOf(c, monthExpenses);
+    else if (month === currentMonth) paid = paymentsOf(c, currentExpenses);
+    dates.forEach((date, i) => {
+      let status;
+      if (i < paid) status = 'pagado';
+      else if (month < currentMonth) status = 'sin_registro';
+      else status = date < today ? 'atrasado' : 'pendiente';
+      events.push({
+        date,
+        kind: 'compromiso',
+        id: c.id,
+        name: c.name,
+        amount: c.amount,
+        subscription: c.kind === 'subscription', // FT-0067: el calendario la marca como suscripción
+        status,
+        ...projected(`compromiso:${c.id}:${date}`),
+      });
     });
   }
   for (const v of vacas) {

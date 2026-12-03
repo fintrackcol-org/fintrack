@@ -63,6 +63,7 @@ Variables de entorno en producción:
 - Los cambios de esquema posteriores están en `db/patches/` y **el backend los aplica solo al arrancar** (`backend/src/config/migrations.js`); son idempotentes. El 005 (categorías propias) cambia `categorias.id` a INTEGER y agrega `usuario_id`, `icono` y `color`.
 - Activar RLS en las tablas del esquema `public`.
 - Los proyectos gratuitos de Supabase se pausan tras ~1 semana sin actividad; hay que reanudarlos desde el dashboard.
+- **Después del parche 041 (frecuencias de los pagos fijos) no hacer *Rollback* en Render** a un despliegue anterior, ni en QA ni en producción: el código viejo vuelve a poner en cada arranque el CHECK de frecuencia de la 030 (solo mensual y anual) y, en cuanto exista un pago semanal, quincenal, de dos al mes o de una sola vez, falla y el servidor no arranca. Si algo sale mal, se revierte hacia adelante (un commit nuevo en `main`) sin tocar la 030 ni la 041.
 
 Las tarjetas de crédito no necesitan variables de entorno nuevas: el parche `014` de la base de datos se aplica solo al arrancar el backend.
 
