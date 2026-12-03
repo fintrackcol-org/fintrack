@@ -125,3 +125,26 @@ test('el parche 041 acepta las frecuencias nuevas, rechaza las incompletas y sob
     await pool.query('DELETE FROM usuarios WHERE id = $1', [user[0].id]);
   }
 });
+
+test('el parche 042 acepta hasta 360 cuotas, rechaza 361 y sobrevive otro arranque', options, async () => {
+  const email = `migra-042-${Date.now()}@migrations-test.fintrack.test`;
+  const { rows: user } = await pool.query("INSERT INTO usuarios (email, password_hash) VALUES ($1, 'x') RETURNING id", [email]);
+  const insert = (cuotas) =>
+    pool.query(
+      `INSERT INTO cuentas_personales (usuario_id, tipo, persona, monto, fecha_limite, cuotas, frecuencia, primera_cuota)
+       VALUES ($1, 'por_pagar', 'Banco', 1000, '2026-12-15', $2, 'mensual', '2026-12-15')`,
+      [user[0].id, cuotas],
+    );
+  try {
+    await insert(360);
+    await insert(120);
+    await assert.rejects(insert(361), { code: '23514' });
+    await assert.rejects(insert(1), { code: '23514' });
+    // Volver a arrancar con estas filas no falla (el CHECK viejo del 034 ya no se repone).
+    await runMigrations();
+    const { rows: kept } = await pool.query('SELECT count(*)::int AS n FROM cuentas_personales WHERE usuario_id = $1', [user[0].id]);
+    assert.equal(kept[0].n, 2);
+  } finally {
+    await pool.query('DELETE FROM usuarios WHERE id = $1', [user[0].id]);
+  }
+});

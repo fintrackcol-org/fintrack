@@ -76,8 +76,8 @@ function readFields(body, details) {
   }
   if (body.installments !== undefined) {
     if (body.installments === null) out.installments = null;
-    else if (Number.isInteger(body.installments) && body.installments >= 2 && body.installments <= 60) out.installments = body.installments;
-    else details.push({ field: 'installments', problem: t('Debe ser un entero entre 2 y 60, o null para fecha fija') });
+    else if (Number.isInteger(body.installments) && body.installments >= 2 && body.installments <= 360) out.installments = body.installments;
+    else details.push({ field: 'installments', problem: t('Debe ser un entero entre 2 y 360, o null para fecha fija') });
   }
   if (body.frequency !== undefined) {
     if (body.frequency === null) out.frequency = null;

@@ -657,10 +657,8 @@ export const MIGRATIONS = [
       'ALTER TABLE cuentas_personales ADD COLUMN IF NOT EXISTS cuotas SMALLINT NULL',
       'ALTER TABLE cuentas_personales ADD COLUMN IF NOT EXISTS frecuencia VARCHAR(10) NULL',
       'ALTER TABLE cuentas_personales ADD COLUMN IF NOT EXISTS primera_cuota DATE NULL',
-      'ALTER TABLE cuentas_personales DROP CONSTRAINT IF EXISTS cuentas_personales_cuotas_check',
-      `ALTER TABLE cuentas_personales ADD CONSTRAINT cuentas_personales_cuotas_check CHECK (
-         (cuotas IS NULL AND frecuencia IS NULL AND primera_cuota IS NULL)
-         OR (cuotas BETWEEN 2 AND 60 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL))`,
+      // El CHECK de cuotas de este parche lo rehace el 042 (de 2 a 360): volver a ponerlo aquí en cada
+      // arranque fallaría con las cuentas de más de 60 cuotas.
       `CREATE TABLE IF NOT EXISTS abonos_cuenta (
          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
          cuenta_id UUID NOT NULL REFERENCES cuentas_personales(id) ON DELETE CASCADE,
@@ -755,6 +753,15 @@ export const MIGRATIONS = [
          OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12)
          OR (frecuencia IN ('semanal', 'quincenal', 'unico') AND mes IS NULL AND fecha_inicio IS NOT NULL)
          OR (frecuencia = 'dos_al_mes' AND mes IS NULL AND dia_mes_2 IS NOT NULL AND dia_mes_2 <> dia_mes))`,
+    ],
+  },
+  {
+    id: '042_cuotas_hasta_360',
+    statements: [
+      'ALTER TABLE cuentas_personales DROP CONSTRAINT IF EXISTS cuentas_personales_cuotas_check',
+      `ALTER TABLE cuentas_personales ADD CONSTRAINT cuentas_personales_cuotas_check CHECK (
+         (cuotas IS NULL AND frecuencia IS NULL AND primera_cuota IS NULL)
+         OR (cuotas BETWEEN 2 AND 360 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL))`,
     ],
   },
 ];

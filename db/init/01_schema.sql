@@ -701,3 +701,9 @@ ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check CHECK (
   OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12)
   OR (frecuencia IN ('semanal', 'quincenal', 'unico') AND mes IS NULL AND fecha_inicio IS NOT NULL)
   OR (frecuencia = 'dos_al_mes' AND mes IS NULL AND dia_mes_2 IS NOT NULL AND dia_mes_2 <> dia_mes));
+
+-- Hasta 360 cuotas en las cuentas con personas (parche 042): un crédito de vivienda a 30 años.
+ALTER TABLE cuentas_personales DROP CONSTRAINT IF EXISTS cuentas_personales_cuotas_check;
+ALTER TABLE cuentas_personales ADD CONSTRAINT cuentas_personales_cuotas_check CHECK (
+  (cuotas IS NULL AND frecuencia IS NULL AND primera_cuota IS NULL)
+  OR (cuotas BETWEEN 2 AND 360 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL));
