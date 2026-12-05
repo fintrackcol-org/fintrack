@@ -479,8 +479,9 @@ paths:
       summary: Acepta los términos y la política de privacidad (FT-0017)
       description: |
         Guarda la versión aceptada y la fecha. Solo vale la versión vigente (publicada en `/terminos` y
-        `/privacidad`); otra responde 422. Lo usan las cuentas creadas antes de publicarlos o cuando se
-        publica una versión nueva.
+        `/privacidad`); otra responde 409 `TERMS_OUTDATED`: la app tiene en caché el texto de antes y
+        debe actualizarse para mostrar el nuevo antes de aceptar. Lo usan las cuentas creadas antes de
+        publicarlos o cuando se publica una versión nueva.
       requestBody:
         required: true
         content:
@@ -498,6 +499,18 @@ paths:
               schema: { $ref: "#/components/schemas/User" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: "TERMS_OUTDATED — la versión enviada no es la vigente; la app debe actualizarse"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error:
+                  code: TERMS_OUTDATED
+                  message: Hay una versión más reciente de los términos
+                  details:
+                    - field: version
+                      problem: Hay una versión más reciente de los términos. Cierra Rinde por completo y vuelve a abrirla para verla.
         "422": { $ref: "#/components/responses/ValidationError" }
   /users/me/reminder-settings:
     get:
@@ -3711,10 +3724,11 @@ components:
                 - FEATURE_DISABLED
                 - TOO_MANY_PENDING
                 - FORBIDDEN
+                - TERMS_OUTDATED
             message: { type: string }
             details:
               type: array
-              description: Solo en errores de validación (422).
+              description: Campos con su problema (errores de validación 422 y `TERMS_OUTDATED`).
               items:
                 type: object
                 required: [field, problem]

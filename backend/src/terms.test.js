@@ -109,7 +109,10 @@ test(
         token,
         body: { version: '2000-01-01' },
       });
-      assert.equal(old.status, 422, 'solo se acepta la versión vigente');
+      assert.equal(old.status, 409, 'solo se acepta la versión vigente');
+      // La app vieja no sabe actualizarse sola: muestra el `problem`, que le dice cómo salir.
+      assert.equal(old.body.error.code, 'TERMS_OUTDATED');
+      assert.match(old.body.error.details[0].problem, /Cierra Rinde/);
 
       const res = await api('/users/me/terms', {
         method: 'POST',
