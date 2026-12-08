@@ -29,7 +29,7 @@ import { pool } from '../config/db.js';
  */
 
 /** Negocio con su cantidad de socios. */
-const SELECT_BUSINESS = `SELECT n.id, n.nombre AS name, n.descripcion AS description, n.nit,
+const SELECT_BUSINESS = `SELECT n.id, n.nombre AS name, n.descripcion AS description, n.nit, n.moneda AS currency,
   n.codigo AS code, n.creador_id AS "creatorId",
   (SELECT COUNT(*) FROM negocio_socios s WHERE s.negocio_id = n.id)::int AS "membersCount",
   n.created_at AS "createdAt", n.updated_at AS "updatedAt"
@@ -45,8 +45,8 @@ export async function insertBusiness(data) {
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `INSERT INTO negocios (nombre, descripcion, nit, codigo, creador_id)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      `INSERT INTO negocios (nombre, descripcion, nit, codigo, creador_id, moneda)
+       VALUES ($1, $2, $3, $4, $5, (SELECT moneda FROM usuarios WHERE id = $5)) RETURNING id`,
       [data.name, data.description, data.nit, data.code, data.creatorId],
     );
     await client.query(

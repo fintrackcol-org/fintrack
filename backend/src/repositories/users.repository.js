@@ -86,13 +86,27 @@ export async function updateUserProfile(id, changes) {
 }
 
 /**
- * Si el usuario ya anotó algún movimiento: con movimientos, la moneda principal no se cambia (sus
- * montos se leerían en otra moneda).
+ * Si el usuario ya guardó algún monto en su moneda principal: movimientos, saldo de Mi plata,
+ * compromisos, presupuestos, fuentes de ingreso, tarjetas, cuentas con personas, pagos por confirmar,
+ * o es parte de una vaca o un negocio. Con cualquiera de ellos la moneda no se cambia: esos montos se
+ * leerían en otra moneda (RIN-012).
  * @param {string} id
  * @returns {Promise<boolean>}
  */
-export async function hasTransactions(id) {
-  const { rows } = await pool.query('SELECT EXISTS (SELECT 1 FROM transacciones WHERE usuario_id = $1) AS has', [id]);
+export async function hasMoneyData(id) {
+  const { rows } = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM transacciones WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM perfiles_financieros WHERE usuario_id = $1 AND saldo_inicial IS NOT NULL)
+         OR EXISTS (SELECT 1 FROM compromisos WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM presupuestos WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM fuentes_ingreso WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM tarjetas WHERE usuario_id = $1 AND deleted_at IS NULL)
+         OR EXISTS (SELECT 1 FROM cuentas_personales WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM pagos_por_confirmar WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM vaca_miembros WHERE usuario_id = $1)
+         OR EXISTS (SELECT 1 FROM negocio_socios WHERE usuario_id = $1) AS has`,
+    [id],
+  );
   return rows[0].has;
 }
 

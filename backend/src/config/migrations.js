@@ -764,6 +764,31 @@ export const MIGRATIONS = [
          OR (cuotas BETWEEN 2 AND 360 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL))`,
     ],
   },
+  {
+    id: '043_integridad_financiera',
+    statements: [
+      'ALTER TABLE transacciones ADD COLUMN IF NOT EXISTS registrado_at TIMESTAMPTZ NULL',
+      'ALTER TABLE vacas ADD COLUMN IF NOT EXISTS moneda CHAR(3) NULL',
+      `UPDATE vacas v SET moneda = u.moneda
+       FROM usuarios u
+       WHERE v.moneda IS NULL
+         AND u.id = COALESCE(v.creador_id, (SELECT m.usuario_id FROM vaca_miembros m WHERE m.vaca_id = v.id
+                                            ORDER BY (m.rol = 'admin') DESC, m.created_at LIMIT 1))`,
+      'ALTER TABLE negocios ADD COLUMN IF NOT EXISTS moneda CHAR(3) NULL',
+      `UPDATE negocios n SET moneda = u.moneda
+       FROM usuarios u
+       WHERE n.moneda IS NULL
+         AND u.id = COALESCE(n.creador_id, (SELECT s.usuario_id FROM negocio_socios s WHERE s.negocio_id = n.id
+                                            ORDER BY (s.rol = 'dueno') DESC, s.created_at LIMIT 1))`,
+      'ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS resultado_id UUID NULL',
+      'CREATE INDEX IF NOT EXISTS idx_vaca_aportes_transaccion ON vaca_aportes(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_abonos_cuenta_transaccion ON abonos_cuenta(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_cuentas_personales_transaccion ON cuentas_personales(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_negocio_movimientos_transaccion ON negocio_movimientos(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_ajustes_tarjeta_transaccion ON ajustes_tarjeta(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_pagos_por_confirmar_transaccion ON pagos_por_confirmar(transaccion_id) WHERE transaccion_id IS NOT NULL',
+    ],
+  },
 ];
 
 /**

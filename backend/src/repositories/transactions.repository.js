@@ -19,7 +19,33 @@ import { pool } from '../config/db.js';
  * @property {string|null} kakeibo Grupo Kakeibo del gasto (FT-0070), o `null`.
  * @property {{ currency: string, amount: number, rate: number }|null} original Si se anotó en otra
  *   moneda (al viajar): lo pagado allá y la tasa; `amount` del movimiento ya está convertido.
+ * @property {{ kind: LinkKind, id: string, parentId: string }|null} link De dónde salió, si lo creó otra
+ *   función (RIN-009): su monto, fecha, tipo y tarjeta solo se cambian desde allá, y aquí no se borra.
  */
+
+/**
+ * @typedef {'vaca_contribution'|'debt_payment'|'debt_settlement'|'business_withdrawal'} LinkKind
+ *   Aporte a una meta o vaca (`parentId` = la vaca), abono o saldo de una cuenta con personas
+ *   (`parentId` = la cuenta) o retiro de un negocio (`parentId` = el negocio).
+ */
+
+/**
+ * El vínculo de `t` con la función que lo creó. Uno confirmado desde Pagos por confirmar no cuenta:
+ * ese registro solo dice que ya se confirmó, y el movimiento es la verdad. El aporte o el retiro de
+ * quien ya salió de la vaca o del negocio tampoco: desde allá ya no lo puede corregir, así que su
+ * movimiento vuelve a ser solo suyo (el registro del grupo se conserva). El «Cargos del banco» de un
+ * ajuste de tarjeta tampoco: ningún lado deshace un ajuste, así que bloquearlo dejaría un error de
+ * digitación sin arreglo; se corrige desde Movimientos, como antes.
+ */
+const LINK = `(SELECT json_build_object('kind', l.kind, 'id', l.id, 'parentId', l.parent_id) FROM (
+    SELECT 'vaca_contribution' AS kind, a.id, a.vaca_id AS parent_id FROM vaca_aportes a
+      WHERE a.transaccion_id = t.id AND a.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM vaca_miembros vm WHERE vm.vaca_id = a.vaca_id AND vm.usuario_id = t.usuario_id)
+    UNION ALL SELECT 'debt_payment', b.id, b.cuenta_id FROM abonos_cuenta b WHERE b.transaccion_id = t.id
+    UNION ALL SELECT 'debt_settlement', d.id, d.id FROM cuentas_personales d WHERE d.transaccion_id = t.id
+    UNION ALL SELECT 'business_withdrawal', m.id, m.negocio_id FROM negocio_movimientos m WHERE m.transaccion_id = t.id
+        AND EXISTS (SELECT 1 FROM negocio_socios ns WHERE ns.negocio_id = m.negocio_id AND ns.usuario_id = t.usuario_id)
+  ) l LIMIT 1)`;
 
 export const COLUMNS = `t.id, t.usuario_id AS "userId", t.monto::float8 AS amount,
   t.descripcion AS description, t.tipo AS type, c.key AS category, t.origen AS source,
@@ -29,7 +55,8 @@ export const COLUMNS = `t.id, t.usuario_id AS "userId", t.monto::float8 AS amoun
     'last4', k.ultimos4, 'deleted', k.deleted_at IS NOT NULL) END AS card,
   t.cuotas::int AS installments, t.emocion AS emotion, t.kakeibo,
   CASE WHEN t.moneda_original IS NULL THEN NULL ELSE json_build_object('currency', t.moneda_original,
-    'amount', t.monto_original::float8, 'rate', t.tasa::float8) END AS original`;
+    'amount', t.monto_original::float8, 'rate', t.tasa::float8) END AS original,
+  ${LINK} AS link`;
 
 /** Une la transacción con su categoría (la clave) y con su tarjeta, incluso si se borró. */
 export const JOIN = `LEFT JOIN categorias c ON c.id = t.categoria_id
@@ -42,8 +69,10 @@ export const JOIN = `LEFT JOIN categorias c ON c.id = t.categoria_id
 export const SAVINGS_CATEGORY = 'ahorro_inversion';
 
 /**
- * Inserta una transacción.
- * @param {{ userId: string, amount: number, description: string, type: 'ingreso'|'gasto', date: string, category: string|null, source: 'manual'|'ia'|'sin_clasificar', card?: string|null, installments?: number|null }} data `card` ya validada; sin ella no hay cuotas.
+ * Inserta una transacción. Con `pendingMs` (lo que esperó en la cola del dispositivo) guarda en
+ * `registrado_at` cuándo la anotó la persona: ahora menos esa espera, medida con el reloj del mismo
+ * dispositivo, así que una hora mal puesta en el celular no la corre (RIN-011).
+ * @param {{ userId: string, amount: number, description: string, type: 'ingreso'|'gasto', date: string, category: string|null, source: 'manual'|'ia'|'sin_clasificar', card?: string|null, installments?: number|null, pendingMs?: number|null }} data `card` ya validada; sin ella no hay cuotas.
  * @param {import("pg").PoolClient|import("pg").Pool} [client] Cliente de una transacción SQL (por defecto, el pool).
  * @returns {Promise<TransactionRecord>}
  */
@@ -52,8 +81,9 @@ export async function insertTransaction(data, client = pool) {
     `WITH ins AS (
        INSERT INTO transacciones
          (usuario_id, categoria_id, monto, descripcion, tipo, fecha, origen, local_id, tarjeta_id, cuotas, emocion, kakeibo,
-          moneda_original, monto_original, tasa)
-       VALUES ($1, (SELECT id FROM categorias WHERE key = $2), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+          moneda_original, monto_original, tasa, registrado_at)
+       VALUES ($1, (SELECT id FROM categorias WHERE key = $2), $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+               now() - make_interval(secs => $16::numeric / 1000))
        ON CONFLICT (usuario_id, local_id) WHERE local_id IS NOT NULL DO NOTHING
        RETURNING *
      )
@@ -74,6 +104,7 @@ export async function insertTransaction(data, client = pool) {
       data.original?.currency ?? null,
       data.original?.amount ?? null,
       data.original?.rate ?? null,
+      data.pendingMs ?? null,
     ],
   );
   // `undefined` solo si otra petición ya guardó ese `localId` (se busca con `findByLocalId`).
@@ -84,12 +115,14 @@ export async function insertTransaction(data, client = pool) {
  * Busca una transacción no borrada de un usuario (RN-01: nunca la de otro).
  * @param {string} id
  * @param {string} userId
+ * @param {import("pg").PoolClient|import("pg").Pool} [client] Con `FOR UPDATE` si es de una transacción SQL.
  * @returns {Promise<TransactionRecord|null>}
  */
-export async function findTransaction(id, userId) {
-  const { rows } = await pool.query(
+export async function findTransaction(id, userId, client = pool) {
+  const lock = client === pool ? '' : ' FOR UPDATE OF t';
+  const { rows } = await client.query(
     `SELECT ${COLUMNS} FROM transacciones t ${JOIN}
-     WHERE t.id = $1 AND t.usuario_id = $2 AND t.deleted_at IS NULL`,
+     WHERE t.id = $1 AND t.usuario_id = $2 AND t.deleted_at IS NULL${lock}`,
     [id, userId],
   );
   return rows[0] ?? null;
@@ -184,10 +217,11 @@ export async function updateTransaction(id, userId, changes) {
  * Borrado lógico: marca `deleted_at` para que la sincronización pueda propagarlo.
  * @param {string} id
  * @param {string} userId
+ * @param {import("pg").PoolClient|import("pg").Pool} [client] Cliente de una transacción SQL.
  * @returns {Promise<boolean>} `true` si se borró; `false` si no existe o no es del usuario.
  */
-export async function softDeleteTransaction(id, userId) {
-  const { rowCount } = await pool.query(
+export async function softDeleteTransaction(id, userId, client = pool) {
+  const { rowCount } = await client.query(
     `UPDATE transacciones SET deleted_at = now(), updated_at = now()
      WHERE id = $1 AND usuario_id = $2 AND deleted_at IS NULL`,
     [id, userId],

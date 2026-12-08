@@ -188,7 +188,10 @@ test('creado sin categoría y sin IA disponible queda sin_clasificar', options, 
   }
 });
 
-test('last-write-wins: gana el cambio más reciente (RN-07)', options, async () => {
+// Regla aprobada el 8-dic-2026 (auditoría, sincronización): si alguien cambió el movimiento después de
+// la versión que vio el dispositivo, gana el servidor sin importar la hora que diga el celular. Antes
+// ganaba el `updatedAt` más reciente, y un celular con la hora adelantada pisaba cambios más nuevos.
+test('conflicto: gana el servidor si cambió después de lo que vio el dispositivo (RN-07)', options, async () => {
   await withApi(async (api) => {
     const token = await newUserToken();
     const first = await sync(api, token, null, [
@@ -221,8 +224,9 @@ test('last-write-wins: gana el cambio más reciente (RN-07)', options, async () 
         transaction: { amount: 13000 },
       },
     ]);
-    assert.equal(newer.body.conflicts[0].resolution, 'client_wins');
-    assert.equal(newer.body.conflicts[0].serverVersion.amount, 13000);
+    assert.equal(newer.body.conflicts[0].resolution, 'server_wins', 'la hora del celular no decide');
+    assert.equal(newer.body.conflicts[0].serverVersion.amount, 15000);
+    assert.equal((await api(`/transactions/${serverId}`, { token })).body.amount, 15000);
   });
 });
 

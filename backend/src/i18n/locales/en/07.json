@@ -1,0 +1,10 @@
+{
+  "Debe ser un entero de 0 a 180 días en milisegundos": "Must be a whole number from 0 to 180 days in milliseconds",
+  "Esta vaca es en {currency} y tu moneda principal es otra: por ahora no se pueden mezclar": "This pool is in {currency} and your main currency is different: they can't be mixed for now",
+  "Este movimiento es un abono a una cuenta: corrígelo desde la cuenta": "This transaction is a payment on a debt: fix it from the debt",
+  "Este movimiento es un aporte a una meta: cambia el monto o bórralo desde la meta": "This transaction is a contribution to a goal: change the amount or delete it from the goal",
+  "Este movimiento es un retiro de un negocio: corrígelo desde el negocio": "This transaction is a withdrawal from a business: fix it from the business",
+  "Este movimiento salió de saldar una cuenta: corrígelo desde la cuenta": "This transaction came from settling a debt: fix it from the debt",
+  "Este negocio lleva sus cuentas en {currency} y tu moneda principal es otra: por ahora no se pueden mezclar": "This business keeps its books in {currency} and your main currency is different: they can't be mixed for now",
+  "Otros miembros ya aportaron: la vaca no se puede borrar sin perder su historial": "Other members have already contributed: the pool can't be deleted without losing its history"
+}

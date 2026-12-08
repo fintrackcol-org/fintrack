@@ -257,6 +257,15 @@ export async function deletePayment({ id, debtId, userId }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // El mismo bloqueo que saldar y abonar (RIN-010): si se salda a la vez, uno espera al otro.
+    const open = await client.query(
+      'SELECT 1 FROM cuentas_personales WHERE id = $1 AND usuario_id = $2 AND saldada_at IS NULL FOR UPDATE',
+      [debtId, userId],
+    );
+    if (open.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
     const { rows } = await client.query(
       `DELETE FROM abonos_cuenta a USING cuentas_personales c
        WHERE a.id = $1 AND a.cuenta_id = $2 AND a.usuario_id = $3

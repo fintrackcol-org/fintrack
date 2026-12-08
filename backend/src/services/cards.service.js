@@ -43,13 +43,14 @@ async function todayOf(userId) {
  * Arma la tarjeta de la respuesta con lo usado, disponible y próximo pago.
  * @param {import('../repositories/cards.repository.js').CardRecord} card
  * @param {string} today AAAA-MM-DD
+ * @param {import('pg').PoolClient} [client] Dentro de una transacción SQL, lee con ella.
  * @returns {Promise<object>}
  */
-async function present(card, today) {
-  const [purchases, payments] = await Promise.all([
-    repo.purchasesSince(card.id, card.userId),
-    repo.listPayments(card.id, card.userId),
-  ]);
+async function present(card, today, client = undefined) {
+  // Un cliente de transacción no admite dos consultas a la vez: con él, una tras otra.
+  const [purchases, payments] = client
+    ? [await repo.purchasesSince(card.id, card.userId, client), await repo.listPayments(card.id, card.userId, client)]
+    : await Promise.all([repo.purchasesSince(card.id, card.userId), repo.listPayments(card.id, card.userId)]);
   const state = cardState({ card, purchases, payments, today });
   return {
     id: card.id,
@@ -271,17 +272,21 @@ export async function syncWithBank(userId, id, input) {
       { field: 'available', problem: t('No puede ser mayor que el cupo') },
     ]);
   }
-  const { used } = await present(card, today);
-  const { difference, newDebtBase } = bankAdjustment({
-    used,
-    limit: card.limit,
-    available: input.available,
-  });
   const client = await pool.connect();
   let rebased;
   let charge = null;
   try {
     await client.query('BEGIN');
+    // Con la tarjeta bloqueada y lo usado leído después del bloqueo: dos ajustes a la vez (celular y
+    // web) no crean dos «Cargos del banco»; el segundo ya ve la base nueva y su diferencia es 0.
+    const locked = await repo.findCard(id, userId, { client, lock: true });
+    if (!locked) throw notFound();
+    const { used } = await present(locked, today, client);
+    const { difference, newDebtBase } = bankAdjustment({
+      used,
+      limit: locked.limit,
+      available: input.available,
+    });
     if (difference > 0) {
       charge = await insertTransaction(
         {

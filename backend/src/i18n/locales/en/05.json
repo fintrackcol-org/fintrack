@@ -63,7 +63,7 @@
   "Ya se alcanzó": "Reached",
   "Ya se envió un recordatorio hace poco. Espera {REMINDER_HOURS} horas para enviar otro.": "A reminder was sent recently. Wait {REMINDER_HOURS} hours to send another.",
   "Ya tienes WhatsApp en Rinde": "You already have WhatsApp in Rinde",
-  "Ya tienes movimientos en {currency}: tu moneda principal no se puede cambiar": "You already have transactions in {currency}: your main currency can't be changed",
+  "Ya tienes datos en {currency}: tu moneda principal no se puede cambiar": "You already have data in {currency}: your main currency can't be changed",
   "Ya tienes un compromiso con ese nombre": "You already have a commitment with that name",
   "Ya tienes una categoría con ese nombre": "You already have a category with that name",
   "Ya tienes una tarjeta con esos últimos 4 dígitos": "You already have a card with those last 4 digits",
