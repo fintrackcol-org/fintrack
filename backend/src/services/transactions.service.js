@@ -113,6 +113,44 @@ function assertReflectionOnExpense(values) {
 }
 
 /**
+ * Campos que mueven plata. En un movimiento creado por otra función (aporte, abono, saldo de una
+ * cuenta, retiro, ajuste de tarjeta) solo se cambian desde allá: si no, los dos libros se descuadran
+ * (RIN-009). Descripción, categoría, emoción y Kakeibo sí se pueden editar aquí.
+ */
+const MONEY_FIELDS = ['amount', 'type', 'date', 'card', 'installments', 'original'];
+
+/** Dónde se corrige cada tipo de movimiento vinculado. */
+const LINK_MESSAGES = {
+  vaca_contribution: () => t('Este movimiento es un aporte a una meta: cambia el monto o bórralo desde la meta'),
+  debt_payment: () => t('Este movimiento es un abono a una cuenta: corrígelo desde la cuenta'),
+  debt_settlement: () => t('Este movimiento salió de saldar una cuenta: corrígelo desde la cuenta'),
+  business_withdrawal: () => t('Este movimiento es un retiro de un negocio: corrígelo desde el negocio'),
+  card_adjustment: () => t('Este movimiento es un ajuste de tu tarjeta: corrígelo desde la tarjeta'),
+};
+
+/**
+ * @param {{ kind: string }} link
+ * @returns {AppError} 409 `LINKED_MOVEMENT`: se corrige desde la función que lo creó.
+ */
+export function linkedMovement(link) {
+  return new AppError(409, 'LINKED_MOVEMENT', (LINK_MESSAGES[link.kind] ?? LINK_MESSAGES.vaca_contribution)());
+}
+
+/**
+ * Si `changes` cambia algún campo de plata respecto a `current`. Un formulario que reenvía el mismo
+ * valor no cuenta como cambio.
+ * @param {object} current
+ * @param {object} changes
+ * @returns {boolean}
+ */
+export function changesMoney(current, changes) {
+  const now = { ...current, card: current.card?.id ?? null };
+  return MONEY_FIELDS.some(
+    (field) => field in changes && JSON.stringify(changes[field] ?? null) !== JSON.stringify(now[field] ?? null),
+  );
+}
+
+/**
  * Crea el servicio de transacciones. Las dependencias se inyectan para probarlo sin BD ni IA.
  *
  * @param {object} [deps]
@@ -122,11 +160,12 @@ function assertReflectionOnExpense(values) {
  * @param {(userId: string, id: string) => Promise<void>} [deps.removeAttachments] Borra los soportes del movimiento (FT-0044).
  * @param {{ insertTransaction: typeof insertTransaction, findTransaction: typeof findTransaction, listTransactions: typeof listTransactions, updateTransaction: typeof updateTransaction, softDeleteTransaction: typeof softDeleteTransaction, summarizeTransactions: typeof summarizeTransactions, findByLocalId?: typeof findByLocalId }} [deps.repository]
  * @returns {{
- *   create: (userId: string, input: object) => Promise<object>,
+ *   create: (userId: string, input: object, client?: import('pg').PoolClient) => Promise<object>,
  *   list: (userId: string, filters: object) => Promise<{ data: object[], page: number, pageSize: number, total: number }>,
  *   get: (userId: string, id: string) => Promise<object>,
  *   update: (userId: string, id: string, changes: object) => Promise<object>,
- *   remove: (userId: string, id: string) => Promise<void>,
+ *   remove: (userId: string, id: string, options?: { client?: import('pg').PoolClient, fromOrigin?: boolean }) => Promise<void>,
+ *   removeAttachments: (userId: string, id: string) => Promise<void>,
  *   summary: (userId: string, query: { period: 'week'|'month'|'year', date: string }) => Promise<object>
  * }}
  */
@@ -206,6 +245,36 @@ export function createTransactionService(deps = {}) {
   }
 
   /**
+   * Valida una transacción nueva y decide su categoría, sin guardarla. Va FUERA de cualquier
+   * transacción SQL: consulta con el pool y puede esperar a la IA, y con una transacción abierta
+   * eso la dejaría colgada (o agotaría el pool).
+   * @param {string} userId
+   * @param {{ amount: number, description: string, type: 'ingreso'|'gasto', date: string, category: string|null }} input
+   * @returns {Promise<object>} Lo que recibe `insertPrepared`.
+   */
+  async function prepare(userId, input) {
+    await assertNotFuture(input.date, userId);
+    if (input.card) await assertCard(input.card, input.type, userId);
+    if (input.type === 'ingreso') assertReflectionOnExpense(input);
+    const { category, source } = await decideCategory({ ...input, userId });
+    return { ...input, userId, category, source };
+  }
+
+  /**
+   * Guarda lo que devolvió `prepare`. Idempotente por `localId`: un reintento devuelve la que ya
+   * existe; si ya se había borrado, tal cual (con `deletedAt`) en vez de revivirla (FT-0009).
+   * @param {object} data
+   * @param {import('pg').PoolClient} [client] Para guardarla dentro de la transacción SQL de quien llama.
+   * @returns {Promise<object>}
+   */
+  async function insertPrepared(data, client = undefined) {
+    const existing = data.localId && (await repo.findByLocalId(data.userId, data.localId, client));
+    if (existing) return existing.deletedAt ? existing : present(existing);
+    const record = await repo.insertTransaction(data, client);
+    return present(record ?? (await repo.findByLocalId(data.userId, data.localId, client)));
+  }
+
+  /**
    * Registra una transacción del usuario. Si no trae categoría, se pide a la IA;
    * si la IA falla queda `sin_clasificar` y la transacción se guarda igual.
    * @param {string} userId
@@ -213,16 +282,10 @@ export function createTransactionService(deps = {}) {
    * @returns {Promise<object>}
    */
   async function create(userId, input) {
-    // Reintento de un POST cuya respuesta se perdió: se devuelve la que ya existe (FT-0009).
+    // Reintento de un POST cuya respuesta se perdió: se devuelve la que ya existe sin validar otra vez.
     const existing = input.localId && (await repo.findByLocalId(userId, input.localId));
-    // Si ya se había borrado, se devuelve tal cual (con `deletedAt`) en vez de revivirla.
     if (existing) return existing.deletedAt ? existing : present(existing);
-    await assertNotFuture(input.date, userId);
-    if (input.card) await assertCard(input.card, input.type, userId);
-    if (input.type === 'ingreso') assertReflectionOnExpense(input);
-    const { category, source } = await decideCategory({ ...input, userId });
-    const record = await repo.insertTransaction({ ...input, userId, category, source });
-    return present(record ?? (await repo.findByLocalId(userId, input.localId)));
+    return insertPrepared(await prepare(userId, input));
   }
 
   /**
@@ -245,12 +308,13 @@ export function createTransactionService(deps = {}) {
    * Obtiene una transacción puntual del usuario.
    * @param {string} userId
    * @param {string} id
+   * @param {import('pg').PoolClient} [client] Lee dentro de una transacción SQL (y bloquea la fila).
    * @returns {Promise<object>}
    * @throws {AppError} 404 si no existe, está eliminada o es de otro usuario.
    */
-  async function get(userId, id) {
+  async function get(userId, id, client = undefined) {
     if (!UUID_RE.test(id)) throw notFound();
-    const record = await repo.findTransaction(id, userId);
+    const record = await repo.findTransaction(id, userId, client);
     if (!record) throw notFound();
     return present(record);
   }
@@ -262,12 +326,14 @@ export function createTransactionService(deps = {}) {
    * @param {string} id
    * @param {{ amount?: number, description?: string, type?: 'ingreso'|'gasto', date?: string, category?: string|null }} changes
    * @returns {Promise<object>}
-   * @throws {AppError} 404 si no existe o es de otro usuario.
+   * @throws {AppError} 404 si no existe o es de otro usuario; 409 `LINKED_MOVEMENT` si cambia la plata
+   *   de un movimiento vinculado.
    */
   async function update(userId, id, changes) {
     if (!UUID_RE.test(id)) throw notFound();
     const current = await repo.findTransaction(id, userId);
     if (!current) throw notFound();
+    if (current.link && changesMoney(current, changes)) throw linkedMovement(current.link);
     // Solo si la cambian: un movimiento viejo con fecha futura se puede seguir corrigiendo.
     if (changes.date && changes.date !== current.date) await assertNotFuture(changes.date, userId);
 
@@ -315,17 +381,24 @@ export function createTransactionService(deps = {}) {
 
   /**
    * Borrado lógico de una transacción del usuario. Sus soportes de pago sí se borran del todo
-   * (FT-0044). La sincronización offline también borra por aquí.
+   * (FT-0044). La sincronización offline también borra por aquí. Un movimiento vinculado solo lo
+   * borra la función que lo creó (`fromOrigin`), dentro de su transacción SQL (`client`).
    * @param {string} userId
    * @param {string} id
+   * @param {{ client?: import('pg').PoolClient, fromOrigin?: boolean }} [options]
    * @returns {Promise<void>}
-   * @throws {AppError} 404 si no existe o es de otro usuario.
+   * @throws {AppError} 404 si no existe o es de otro usuario; 409 `LINKED_MOVEMENT` si es vinculado.
    */
-  async function remove(userId, id) {
-    if (!UUID_RE.test(id) || !(await repo.softDeleteTransaction(id, userId))) {
-      throw notFound();
+  async function remove(userId, id, { client = undefined, fromOrigin = false } = {}) {
+    if (!UUID_RE.test(id)) throw notFound();
+    if (!fromOrigin) {
+      const current = await repo.findTransaction(id, userId);
+      if (!current) throw notFound();
+      if (current.link) throw linkedMovement(current.link);
     }
-    await removeAttachments(userId, id);
+    if (!(await repo.softDeleteTransaction(id, userId, client))) throw notFound();
+    // Dentro de una transacción SQL los soportes los borra quien la abrió, después del COMMIT.
+    if (!client) await removeAttachments(userId, id);
   }
 
   /**
@@ -380,10 +453,10 @@ export function createTransactionService(deps = {}) {
     };
   }
 
-  return { create, list, get, update, remove, summary };
+  return { create, prepare, insertPrepared, list, get, update, remove, summary, removeAttachments };
 }
 
 const service = createTransactionService();
 
 /** Servicio con las dependencias reales (BD e IA). */
-export const { create, list, get, update, remove, summary } = service;
+export const { create, prepare, insertPrepared, list, get, update, remove, summary, removeAttachments } = service;

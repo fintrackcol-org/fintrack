@@ -1,12 +1,25 @@
 import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { findUserById } from '../repositories/users.repository.js';
-import { asUser } from './users.service.js';
+import { asUser, assertSameCurrency } from './users.service.js';
 import * as repo from '../repositories/negocios.repository.js';
 import { sendBusinessInvitationEmail } from './mail.service.js';
 import { pushService } from './push.service.js';
 import { displayName, generateCode } from './vacas.service.js';
 import { t } from '../i18n/index.js';
+
+/**
+ * Los montos de un negocio van en su moneda; un socio con otra moneda principal no entra ni retira
+ * (RIN-012). Ver `assertSameCurrency`.
+ * @param {{ currency?: string|null }} business
+ * @param {{ currency?: string }|null} user
+ * @returns {void}
+ */
+export function assertBusinessCurrency(business, user) {
+  assertSameCurrency(business, user, (currency) =>
+    t('Este negocio lleva sus cuentas en {currency} y tu moneda principal es otra: por ahora no se pueden mezclar', { currency }),
+  );
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PARTNERS = 20;
@@ -81,6 +94,7 @@ export function buildDetail({ business, partners, userId }) {
     name: business.name,
     description: business.description,
     nit: business.nit,
+    currency: business.currency ?? null,
     code: isOwner ? business.code : null,
     role: business.role,
     myShare: me?.share ?? null,
@@ -163,6 +177,7 @@ export async function list(userId) {
     name: b.name,
     description: b.description,
     nit: b.nit,
+    currency: b.currency ?? null,
     role: b.role,
     myShare: b.share,
     membersCount: b.membersCount,
@@ -268,6 +283,7 @@ export async function join(userId, code) {
       throw new AppError(409, 'BUSINESS_FULL', t('El negocio ya tiene {MAX_PARTNERS} socios', { MAX_PARTNERS }));
     }
     const user = await findUserById(userId);
+    assertBusinessCurrency(business, user);
     const invitation = user ? await repo.findInvitation(business.id, user.email) : null;
     joined = await repo.addPartner(business.id, userId, invitation?.role ?? DEFAULT_ROLE);
     if (invitation) await repo.deleteInvitation(business.id, user.email);

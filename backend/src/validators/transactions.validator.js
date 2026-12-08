@@ -10,6 +10,8 @@ const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Lo más que un movimiento puede esperar en la cola del dispositivo (180 días). */
+const MAX_PENDING_MS = 180 * 24 * 60 * 60 * 1000;
 const TYPES = ['ingreso', 'gasto'];
 const PERIODS = ['week', 'month', 'year'];
 const MAX_INSTALLMENTS = 48;
@@ -196,6 +198,16 @@ export function parseCreateTransaction(body) {
       values.localId = localId;
     } else {
       details.push({ field: 'localId', problem: t('Debe ser un texto de 1 a 64 caracteres') });
+    }
+  }
+  // `pendingMs` opcional (RIN-011): cuánto esperó en la cola sin conexión del dispositivo. Mi plata lo
+  // usa para no descontar otra vez lo que ya estaba en un saldo corregido mientras tanto.
+  if ('pendingMs' in source) {
+    const { pendingMs } = source;
+    if (Number.isInteger(pendingMs) && pendingMs >= 0 && pendingMs <= MAX_PENDING_MS) {
+      values.pendingMs = pendingMs;
+    } else {
+      details.push({ field: 'pendingMs', problem: t('Debe ser un entero de 0 a 180 días en milisegundos') });
     }
   }
   throwIfInvalid(details);

@@ -2,7 +2,7 @@ import { isAdminEmail } from '../config/env.js';
 import { LEGAL_VERSION } from '../config/legal.js';
 import { AppError } from '../errors/app-error.js';
 import { deleteInsights } from '../repositories/insights.repository.js';
-import { acceptTerms, findUserById, hasTransactions, updateUserProfile } from '../repositories/users.repository.js';
+import { acceptTerms, findUserById, hasMoneyData, updateUserProfile } from '../repositories/users.repository.js';
 import { t, withRegion } from '../i18n/index.js';
 
 /**
@@ -16,6 +16,21 @@ import { t, withRegion } from '../i18n/index.js';
  * @property {string} currency Moneda principal (ISO 4217): la de todos sus montos y totales.
  * @property {string} language Idioma de la app.
  */
+
+/**
+ * Una vaca o un negocio lleva todos sus montos en una moneda (RIN-012). Mientras no se conviertan,
+ * alguien con otra moneda principal no entra ni registra plata ahí: se sumarían pesos con dólares.
+ * @param {{ currency?: string|null }} group Vaca o negocio (`currency` nulo: sin moneda fija aún).
+ * @param {{ currency?: string }|null} user
+ * @param {(currency: string) => string} message Texto para quien no puede entrar.
+ * @returns {void}
+ * @throws {AppError} 409 `CURRENCY_MISMATCH`.
+ */
+export function assertSameCurrency(group, user, message) {
+  if (group.currency && user?.currency && user.currency !== group.currency) {
+    throw new AppError(409, 'CURRENCY_MISMATCH', message(group.currency));
+  }
+}
 
 /**
  * Perfil público a partir del registro de la base (sin el hash de la contraseña).
@@ -67,8 +82,8 @@ export async function getProfile(userId) {
 
 /**
  * Cambia el nombre visible, el país, la moneda principal o el idioma del usuario autenticado. La
- * moneda principal solo cambia mientras no haya movimientos: si no, sus montos se leerían en otra
- * moneda. Quien viaja cambia el país, no la moneda.
+ * moneda principal solo cambia mientras no haya ningún monto guardado (`hasMoneyData`): si no, se
+ * leería en otra moneda. Nada histórico se convierte. Quien viaja cambia el país, no la moneda.
  * @param {string} userId
  * @param {{ name?: string|null, country?: string, currency?: string, language?: string }} changes Datos ya validados.
  * @returns {Promise<Profile>}
@@ -77,8 +92,8 @@ export async function updateProfile(userId, changes) {
   if (changes.currency) {
     const current = await findUserById(userId);
     if (!current) throw accountGone();
-    if (current.currency !== changes.currency && (await hasTransactions(userId))) {
-      throw new AppError(409, 'CURRENCY_LOCKED', t('Ya tienes movimientos en {currency}: tu moneda principal no se puede cambiar', { currency: current.currency }));
+    if (current.currency !== changes.currency && (await hasMoneyData(userId))) {
+      throw new AppError(409, 'CURRENCY_LOCKED', t('Ya tienes datos en {currency}: tu moneda principal no se puede cambiar', { currency: current.currency }));
     }
   }
   const user = await updateUserProfile(userId, changes);

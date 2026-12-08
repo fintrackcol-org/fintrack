@@ -1,8 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { withTransaction } from '../config/db.js';
 import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { findUserById } from '../repositories/users.repository.js';
-import { asUser } from './users.service.js';
+import { asUser, assertSameCurrency } from './users.service.js';
 import * as repo from '../repositories/vacas.repository.js';
 import { completeText } from './ai-client.service.js';
 import { todayIso } from './insights.service.js';
@@ -48,6 +49,17 @@ const money = { format: (n) => formatMoney(n, { digits: currencyDigits() }) };
  * @property {number|null} neededPerWeek Lo mismo, por semana.
  * @property {boolean|null} onTrack Si a este ritmo llega a tiempo (`null` sin fecha límite).
  */
+
+/**
+ * La vaca y quien entra o aporta llevan la misma moneda (ver `assertSameCurrency`).
+ * @param {object} vaca
+ * @param {object|null} user
+ * @returns {void}
+ */
+const assertVacaCurrency = (vaca, user) =>
+  assertSameCurrency(vaca, user, (currency) =>
+    t('Esta vaca es en {currency} y tu moneda principal es otra: por ahora no se pueden mezclar', { currency }),
+  );
 
 /** @returns {AppError} 404: no existe o el usuario no es miembro (no se revela cuál). */
 function notFound() {
@@ -394,6 +406,7 @@ export function buildDetail({ vaca, members, contributions, userId, today }) {
     id: vaca.id,
     name: vaca.name,
     description: vaca.description,
+    currency: vaca.currency ?? null,
     goal: vaca.goal,
     deadline: vaca.deadline,
     split: vaca.split,
@@ -584,13 +597,18 @@ export async function update(userId, id, changes) {
 
 /**
  * Elimina una vaca (solo administradores). Los gastos de los aportes siguen en los movimientos
- * de cada miembro.
+ * de cada miembro. Si otros ya aportaron, no se borra: se perdería el registro de lo que puso cada
+ * uno (decisión del 8-dic-2026); el administrador puede salirse o pedirles que borren sus aportes.
  * @param {string} userId
  * @param {string} id
  * @returns {Promise<void>}
+ * @throws {AppError} 409 `HAS_CONTRIBUTIONS`.
  */
 export async function remove(userId, id) {
   await requireAdmin(userId, id);
+  if (await repo.hasContributionsFromOthers(id, userId)) {
+    throw new AppError(409, 'HAS_CONTRIBUTIONS', t('Otros miembros ya aportaron: la vaca no se puede borrar sin perder su historial'));
+  }
   await repo.deleteVaca(id);
 }
 
@@ -610,6 +628,7 @@ export async function preview(userId, code) {
     id: vaca.id,
     name: vaca.name,
     description: vaca.description,
+    currency: vaca.currency ?? null,
     goal: vaca.goal,
     total: vaca.total,
     deadline: vaca.deadline,
@@ -632,6 +651,7 @@ export async function join(userId, code) {
   }
   let joined = false;
   if (!(await repo.findVacaForMember(vaca.id, userId))) {
+    assertVacaCurrency(vaca, await findUserById(userId));
     if (vaca.membersCount >= MAX_MEMBERS) {
       throw new AppError(409, 'VACA_FULL', t('La vaca ya tiene {MAX_MEMBERS} miembros', { MAX_MEMBERS }));
     }
@@ -798,6 +818,7 @@ export async function removeMember(userId, id, memberId) {
  */
 export async function contribute(userId, id, input) {
   const vaca = await requireMember(userId, id);
+  assertVacaCurrency(vaca, await findUserById(userId));
   const today = await todayFor(userId);
   if (input.date > today) {
     throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
@@ -814,8 +835,10 @@ export async function contribute(userId, id, input) {
     return { contribution: existing, transaction, vaca: await loadDetail(userId, vaca, today) };
   }
 
-  // Primero el gasto (también idempotente por localId) y después el aporte que lo enlaza.
-  const transaction = await transactions.create(userId, {
+  // El gasto (idempotente por localId) y el aporte que lo enlaza, en una sola transacción SQL: o
+  // quedan los dos o ninguno (RIN-008). Si falla, el reintento con el mismo localId los crea.
+  // Validar y decidir la categoría va antes de abrir la transacción: no se espera con ella abierta.
+  const expense = await transactions.prepare(userId, {
     amount: input.amount,
     description: (vaca.personal ? `Aporte a la meta "${vaca.name}"` : `Aporte a la vaca "${vaca.name}"`).slice(0, 200),
     type: 'gasto',
@@ -823,15 +846,16 @@ export async function contribute(userId, id, input) {
     category: input.category ?? DEFAULT_CATEGORY,
     localId: `vaca-${localId}`,
   });
-  await repo.insertContribution({
-    vacaId: id,
-    userId,
-    amount: input.amount,
-    note: input.note,
-    date: input.date,
-    transactionId: transaction.id,
-    localId,
+  const transactionId = await withTransaction(async (client) => {
+    const created = await transactions.insertPrepared(expense, client);
+    await repo.insertContribution(
+      { vacaId: id, userId, amount: input.amount, note: input.note, date: input.date, transactionId: created.id, localId },
+      client,
+    );
+    return created.id;
   });
+  // Ya con el aporte guardado: así el movimiento sale con su vínculo (`link`).
+  const transaction = await transactions.get(userId, transactionId).catch(() => null);
 
   const contribution = await repo.findContributionByLocalId(userId, localId);
   const updated = await repo.findVacaForMember(id, userId);
@@ -878,13 +902,18 @@ export async function removeContribution(userId, id, contributionId) {
   if (contribution.userId !== userId) {
     throw new AppError(403, 'FORBIDDEN', t('Solo quien hizo el aporte puede borrarlo'));
   }
-  await repo.softDeleteContribution(contributionId);
-  if (contribution.transactionId) {
-    // Si el usuario ya había borrado el gasto en Movimientos, no hay nada más que hacer.
-    await transactions.remove(userId, contribution.transactionId).catch((err) => {
-      if (err.statusCode !== 404) throw err;
-    });
-  }
+  // El aporte y su gasto se borran juntos (RIN-008).
+  await withTransaction(async (client) => {
+    await repo.softDeleteContribution(contributionId, client);
+    if (!contribution.transactionId) return;
+    // Un gasto que ya no está (aportes viejos, antes de RIN-009) no impide borrar el aporte.
+    await transactions
+      .remove(userId, contribution.transactionId, { client, fromOrigin: true })
+      .catch((err) => {
+        if (err.statusCode !== 404) throw err;
+      });
+  });
+  if (contribution.transactionId) await transactions.removeAttachments(userId, contribution.transactionId);
   return { transactionId: contribution.transactionId };
 }
 

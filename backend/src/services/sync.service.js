@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { findCard } from '../repositories/cards.repository.js';
 import { listCategories } from '../repositories/categories.repository.js';
 import * as repo from '../repositories/sync.repository.js';
+import { insertTransaction } from '../repositories/transactions.repository.js';
 import { resolveCategory } from './categorization.service.js';
 import * as transactions from './transactions.service.js';
 import { t } from '../i18n/index.js';
@@ -17,7 +18,7 @@ import { t } from '../i18n/index.js';
  * @property {Array<{ localId: string, serverId: string, transaction?: TransactionRecord }>} synced
  *   Operaciones aplicadas sin conflicto. Los `create` y `update` traen la transacción guardada,
  *   porque no vuelven en `serverChanges` y el dispositivo necesita la categoría que le quedó.
- * @property {Array<{ localId: string, serverId: string, resolution: 'server_wins'|'client_wins', serverVersion: TransactionRecord|null }>} conflicts Operaciones que chocaron con un cambio del servidor.
+ * @property {Array<{ localId: string, serverId: string, resolution: 'server_wins', serverVersion: TransactionRecord|null }>} conflicts Operaciones que chocaron con un cambio del servidor.
  * @property {Array<{ localId: string, code: 'cardDropped' }>} notices Cosas que el servidor ajustó para no perder lo digitado offline (p. ej. una tarjeta que ya no vale).
  * @property {TransactionRecord[]} serverChanges Lo que cambió en el servidor desde `lastSyncedAt`.
  * @property {Date} syncedAt Hora del servidor para la próxima sincronización.
@@ -128,15 +129,18 @@ async function applyCreate(userId, { localId, transaction: raw }, aiQuota, notic
     decided = await resolveCategory({ ...transaction, userId });
   }
 
-  const inserted = await repo.insertFromDevice({ ...transaction, ...decided, userId, localId });
-  // `null` solo si otra petición insertó ese localId al mismo tiempo: se devuelve esa.
+  // La misma inserción que POST /transactions: guarda también la moneda original y la tasa.
+  const inserted = await insertTransaction({ ...transaction, ...decided, userId, localId });
+  // `undefined` solo si otra petición insertó ese localId al mismo tiempo: se devuelve esa.
   return inserted ?? repo.findByLocalId(userId, localId);
 }
 
 /**
- * Aplica un `update` o `delete` con last-write-wins (RN-07).
- * Hay conflicto si la transacción cambió en el servidor después de `lastSyncedAt`;
- * entonces gana el `updatedAt` más reciente. Un borrado en el servidor no se revierte.
+ * Aplica un `update` o `delete` hecho sin conexión (RN-07). Hay conflicto si la transacción cambió en
+ * el servidor después de `lastSyncedAt` (la versión que vio el dispositivo); entonces gana la del
+ * servidor y el dispositivo muestra el conflicto. No se decide con `updatedAt` del dispositivo: un
+ * celular con la hora adelantada pisaría en silencio un cambio más nuevo. Un borrado en el servidor
+ * no se revierte.
  * @param {string} userId
  * @param {SyncOperation} operation
  * @param {TransactionRecord|null} current Versión actual en el servidor.
@@ -165,7 +169,7 @@ async function applyChange(userId, operation, current, lastSyncedAt, touched, no
 
   const changedOnServer =
     !touched.has(serverId) && (lastSyncedAt === null || current.updatedAt > lastSyncedAt);
-  if (changedOnServer && current.updatedAt >= operation.updatedAt) {
+  if (changedOnServer) {
     return {
       conflict: { localId, serverId, resolution: 'server_wins', serverVersion: current },
       touched: serverId,
@@ -191,16 +195,7 @@ async function applyChange(userId, operation, current, lastSyncedAt, touched, no
     await transactions.remove(userId, serverId);
   }
 
-  if (!changedOnServer) return { synced: { localId, serverId, transaction }, touched: serverId };
-  return {
-    conflict: {
-      localId,
-      serverId,
-      resolution: 'client_wins',
-      serverVersion: await repo.findForSync(serverId, userId),
-    },
-    touched: serverId,
-  };
+  return { synced: { localId, serverId, transaction }, touched: serverId };
 }
 
 /**

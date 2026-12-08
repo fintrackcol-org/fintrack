@@ -489,7 +489,7 @@ test(
 );
 
 test(
-  'eliminar la vaca: solo administradores; el gasto del aporte se conserva',
+  'eliminar la vaca: solo administradores, y no mientras tenga aportes de otros (RIN-009, D4)',
   options,
   async () => {
     await withApi(async (api) => {
@@ -503,15 +503,24 @@ test(
         (await api(`/vacas/${vaca.id}`, { method: 'DELETE', token: member.token })).status,
         403,
       );
+      // Con el aporte de otro miembro no se borra: se perdería su historial.
+      const blocked = await api(`/vacas/${vaca.id}`, { method: 'DELETE', token: owner.token });
+      assert.equal(blocked.status, 409);
+      assert.equal(blocked.body.error.code, 'HAS_CONTRIBUTIONS');
+      assert.equal(
+        (await api(`/transactions/${body.transaction.id}`, { token: member.token })).status,
+        200,
+      );
+      // Si quien aportó lo deshace, ya se puede borrar.
+      await api(`/vacas/${vaca.id}/contributions/${body.contribution.id}`, {
+        method: 'DELETE',
+        token: member.token,
+      });
       assert.equal(
         (await api(`/vacas/${vaca.id}`, { method: 'DELETE', token: owner.token })).status,
         204,
       );
       assert.equal((await api(`/vacas/${vaca.id}`, { token: owner.token })).status, 404);
-      assert.equal(
-        (await api(`/transactions/${body.transaction.id}`, { token: member.token })).status,
-        200,
-      );
     });
   },
 );

@@ -51,7 +51,7 @@ import { pool } from '../config/db.js';
  */
 
 /** Vaca con su total, cantidad de miembros y primer aporte. */
-const SELECT_VACA = `SELECT v.id, v.nombre AS name, v.descripcion AS description,
+const SELECT_VACA = `SELECT v.id, v.nombre AS name, v.descripcion AS description, v.moneda AS currency,
   v.meta::float8 AS goal, to_char(v.fecha_limite, 'YYYY-MM-DD') AS deadline, v.reparto AS split,
   v.codigo AS code, v.personal, v.creador_id AS "creatorId",
   COALESCE(a.total, 0)::float8 AS total, to_char(a.primero, 'YYYY-MM-DD') AS "firstContributionDate",
@@ -83,8 +83,8 @@ export async function insertVaca(data) {
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `INSERT INTO vacas (nombre, descripcion, meta, fecha_limite, reparto, codigo, creador_id, personal)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      `INSERT INTO vacas (nombre, descripcion, meta, fecha_limite, reparto, codigo, creador_id, personal, moneda)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT moneda FROM usuarios WHERE id = $7)) RETURNING id`,
       [
         data.name,
         data.description,
@@ -249,10 +249,11 @@ export async function updateCode(id, code) {
 /**
  * Marca que la vaca cambió (aporte nuevo o borrado), para ordenar la lista y avisar a los demás.
  * @param {string} id
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] Cliente de una transacción SQL.
  * @returns {Promise<void>}
  */
-export async function touchVaca(id) {
-  await pool.query('UPDATE vacas SET updated_at = now() WHERE id = $1', [id]);
+export async function touchVaca(id, client = pool) {
+  await client.query('UPDATE vacas SET updated_at = now() WHERE id = $1', [id]);
 }
 
 /**
@@ -393,17 +394,19 @@ export async function deleteInvitation(vacaId, email) {
 /**
  * Inserta un aporte. Si ese `localId` ya existe para el usuario, no inserta nada.
  * @param {{ vacaId: string, userId: string, amount: number, note: string|null, date: string, transactionId: string|null, localId: string }} data
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] Cliente de la transacción SQL que también
+ *   guarda el gasto del aporte (RIN-008).
  * @returns {Promise<string|null>} Id del aporte, o `null` si ya existía.
  */
-export async function insertContribution(data) {
-  const { rows } = await pool.query(
+export async function insertContribution(data, client = pool) {
+  const { rows } = await client.query(
     `INSERT INTO vaca_aportes (vaca_id, usuario_id, monto, nota, fecha, transaccion_id, local_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (usuario_id, local_id) WHERE local_id IS NOT NULL DO NOTHING
      RETURNING id`,
     [data.vacaId, data.userId, data.amount, data.note, data.date, data.transactionId, data.localId],
   );
-  if (rows[0]) await touchVaca(data.vacaId);
+  if (rows[0]) await touchVaca(data.vacaId, client);
   return rows[0]?.id ?? null;
 }
 
@@ -438,14 +441,16 @@ export async function findContribution(id, vacaId) {
 /**
  * Borrado lógico de un aporte.
  * @param {string} id
- * @returns {Promise<void>}
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] Cliente de una transacción SQL.
+ * @returns {Promise<boolean>} `true` si se borró ahora.
  */
-export async function softDeleteContribution(id) {
-  const { rows } = await pool.query(
+export async function softDeleteContribution(id, client = pool) {
+  const { rows } = await client.query(
     'UPDATE vaca_aportes SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING vaca_id',
     [id],
   );
-  if (rows[0]) await touchVaca(rows[0].vaca_id);
+  if (rows[0]) await touchVaca(rows[0].vaca_id, client);
+  return Boolean(rows[0]);
 }
 
 /**

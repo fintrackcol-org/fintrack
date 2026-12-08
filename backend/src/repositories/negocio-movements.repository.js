@@ -43,10 +43,11 @@ export async function listMovements(businessId, from, to) {
 /**
  * Registra un movimiento. Si ya hay uno con el mismo `localId` en el negocio no hace nada.
  * @param {{ businessId: string, userId: string, kindDb: string, category: string, amount: number, description: string, date: string, localId?: string|null, transactionId?: string|null }} data
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] Cliente de una transacción SQL.
  * @returns {Promise<BusinessMovementRecord|undefined>} `undefined` si el `localId` ya existía.
  */
-export async function insertMovement(data) {
-  const { rows } = await pool.query(
+export async function insertMovement(data, client = pool) {
+  const { rows } = await client.query(
     `WITH ins AS (
        INSERT INTO negocio_movimientos
          (negocio_id, usuario_id, tipo, categoria, monto, descripcion, fecha, local_id, transaccion_id)
@@ -101,10 +102,11 @@ export async function findMovement(businessId, id) {
 /**
  * @param {string} businessId
  * @param {string} id
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] Cliente de una transacción SQL.
  * @returns {Promise<boolean>}
  */
-export async function deleteMovement(businessId, id) {
-  const { rowCount } = await pool.query(
+export async function deleteMovement(businessId, id, client = pool) {
+  const { rowCount } = await client.query(
     'DELETE FROM negocio_movimientos WHERE negocio_id = $1 AND id = $2',
     [businessId, id],
   );
