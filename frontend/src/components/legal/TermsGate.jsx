@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/auth/AuthContext';
 import { LEGAL_VERSION } from '@/pages/legal/legalContent';
 import { acceptTerms, getProfile } from '@/services/userService';
+import { reloadToLatestVersion } from '@/lib/appUpdate';
 import { t } from '@/lib/i18n';
 
 /** Usuario cuyo perfil ya se consultó en esta carga (si entra otra persona, se consulta de nuevo). */
@@ -21,6 +22,7 @@ export default function TermsGate() {
   const { user, updateUser, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [updating, setUpdating] = useState(false);
   const buttonRef = useRef(null);
   const open = user?.termsAccepted === false;
   const userId = user?.id;
@@ -55,6 +57,13 @@ export default function TermsGate() {
       await acceptTerms(LEGAL_VERSION);
       updateUser({ termsAccepted: true });
     } catch (err) {
+      // Esta copia de la app tiene un texto anterior al vigente: se carga la versión nueva para que
+      // la persona lea y acepte el texto actual. Si ya se intentó y sigue vieja, se explica qué hacer.
+      if (err.code === 'TERMS_OUTDATED') {
+        setUpdating(true);
+        if (await reloadToLatestVersion()) return;
+        setUpdating(false);
+      }
       setError(err.message);
       setBusy(false);
     }
@@ -90,6 +99,11 @@ export default function TermsGate() {
             </Link>
           </li>
         </ul>
+        {updating && (
+          <p role="status" className="mt-4 text-sm text-ink/70">
+            {t('Hay una versión más reciente de los términos. Cargándola…')}
+          </p>
+        )}
         {error && (
           <p role="alert" className="mt-4 text-sm text-negative">
             {error}

@@ -105,16 +105,20 @@ export async function updateProfile(userId, changes) {
 
 /**
  * Guarda que el usuario aceptó los términos y la política de privacidad (FT-0017). Solo vale la
- * versión vigente: si la app trae una vieja (estaba abierta cuando se publicó otra), se rechaza y
- * la persona ve el texto nuevo antes de aceptar.
+ * versión vigente: si la app trae una vieja (su service worker sigue sirviendo el código de antes
+ * de publicarse otra), responde 409 `TERMS_OUTDATED`. La app se actualiza sola al recibirlo y la persona ve el texto nuevo antes de aceptar. El
+ * `problem` lo muestran tal cual las apps viejas, que no saben actualizarse: les dice cómo salir.
  * @param {string} userId
  * @param {string} version Ya validada como texto.
  * @returns {Promise<Profile>}
  */
 export async function acceptCurrentTerms(userId, version) {
   if (version !== LEGAL_VERSION) {
-    throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
-      { field: 'version', problem: t('No es la versión vigente de los términos; recarga la página') },
+    throw new AppError(409, 'TERMS_OUTDATED', t('Hay una versión más reciente de los términos'), [
+      {
+        field: 'version',
+        problem: t('Hay una versión más reciente de los términos. Cierra Rinde por completo y vuelve a abrirla para verla.'),
+      },
     ]);
   }
   const user = await acceptTerms(userId, version);
