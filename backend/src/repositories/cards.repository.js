@@ -96,13 +96,14 @@ export async function listCards(userId) {
  * Busca una tarjeta de un usuario (RN-01: nunca la de otro).
  * @param {string} id
  * @param {string} userId
- * @param {{ includeDeleted?: boolean }} [options]
+ * @param {{ includeDeleted?: boolean, client?: import('pg').Pool|import('pg').PoolClient, lock?: boolean }} [options]
+ *   `lock`: dentro de la transacción de `client`, la bloquea hasta el COMMIT.
  * @returns {Promise<CardRecord|null>}
  */
-export async function findCard(id, userId, { includeDeleted = false } = {}) {
-  const { rows } = await pool.query(
+export async function findCard(id, userId, { includeDeleted = false, client = pool, lock = false } = {}) {
+  const { rows } = await client.query(
     `SELECT ${COLUMNS} FROM tarjetas
-     WHERE id = $1 AND usuario_id = $2 AND ($3::boolean OR deleted_at IS NULL)`,
+     WHERE id = $1 AND usuario_id = $2 AND ($3::boolean OR deleted_at IS NULL)${lock ? ' FOR UPDATE' : ''}`,
     [id, userId, includeDeleted],
   );
   return rows[0] ?? null;
@@ -182,14 +183,14 @@ export async function rebaseCard(id, userId, data, client = pool) {
  * @param {string} userId
  * @returns {Promise<number>}
  */
-export async function purchasesSince(cardId, userId) {
-  const { rows } = await pool.query(
+export async function purchasesSince(cardId, userId, client = pool) {
+  const { rows } = await client.query(
     `SELECT COALESCE(SUM(t.monto), 0)::float8 AS total
      FROM tarjetas k
      JOIN usuarios u ON u.id = k.usuario_id
      JOIN transacciones t ON t.tarjeta_id = k.id AND t.usuario_id = k.usuario_id
      WHERE k.id = $1 AND k.usuario_id = $2 AND t.tipo = 'gasto' AND t.deleted_at IS NULL
-       AND t.created_at > k.base_at AND t.fecha >= (k.base_at AT TIME ZONE u.timezone)::date`,
+       AND COALESCE(t.registrado_at, t.created_at) > k.base_at AND t.fecha >= (k.base_at AT TIME ZONE u.timezone)::date`,
     [cardId, userId],
   );
   return rows[0].total;
@@ -202,8 +203,8 @@ export async function purchasesSince(cardId, userId) {
  * @param {string} userId
  * @returns {Promise<Array<{ id: string, date: string, amount: number, afterBase: boolean }>>}
  */
-export async function listPayments(cardId, userId) {
-  const { rows } = await pool.query(
+export async function listPayments(cardId, userId, client = pool) {
+  const { rows } = await client.query(
     `SELECT p.id, to_char(p.fecha, 'YYYY-MM-DD') AS date, p.monto::float8 AS amount,
             (p.created_at > k.base_at AND p.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
               AS "afterBase"
@@ -281,7 +282,7 @@ export async function listMovements(cardId, userId) {
        JOIN usuarios u ON u.id = k.usuario_id
        JOIN transacciones t ON t.tarjeta_id = k.id AND t.usuario_id = k.usuario_id
        WHERE k.id = $1 AND k.usuario_id = $2 AND t.tipo = 'gasto' AND t.deleted_at IS NULL
-         AND ((t.created_at > k.base_at AND t.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
+         AND ((COALESCE(t.registrado_at, t.created_at) > k.base_at AND t.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
            OR t.id IN (SELECT a.transaccion_id FROM ajustes_tarjeta a WHERE a.tarjeta_id = k.id))
        UNION ALL
        SELECT 'payment', p.id, to_char(p.fecha, 'YYYY-MM-DD'), p.monto::float8, NULL, NULL, p.created_at

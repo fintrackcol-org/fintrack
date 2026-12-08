@@ -105,7 +105,9 @@ export async function findProfile(userId) {
 
 /**
  * Lo registrado después de que el usuario dijo cuánta plata tenía. Un movimiento nuevo con fecha
- * anterior a ese día ya estaba incluido en el saldo: no se cuenta. Las compras con tarjeta no
+ * anterior a ese día ya estaba incluido en el saldo: no se cuenta. «Después» es cuando la persona lo
+ * anotó (`registrado_at`, RIN-011), no cuando llegó al servidor: lo anotado sin conexión antes de
+ * corregir el saldo ya estaba en el saldo que dio. Sin `registrado_at` (apps viejas), `created_at`. Las compras con tarjeta no
  * restan (todavía no salió la plata); los pagos de tarjeta sí.
  * @param {string} userId
  * @returns {Promise<{ income: number, expense: number }>}
@@ -123,7 +125,7 @@ export async function changesSinceBalance(userId) {
      FROM perfiles_financieros p
      JOIN usuarios u ON u.id = p.usuario_id
      JOIN transacciones t ON t.usuario_id = p.usuario_id
-     WHERE p.usuario_id = $1 AND t.deleted_at IS NULL AND t.created_at > p.saldo_at
+     WHERE p.usuario_id = $1 AND t.deleted_at IS NULL AND COALESCE(t.registrado_at, t.created_at) > p.saldo_at
        AND t.fecha >= (p.saldo_at AT TIME ZONE u.timezone)::date`,
     [userId],
   );
@@ -147,7 +149,7 @@ export async function movementTotals(userId) {
 }
 
 /**
- * Gastos de un día, con la hora en que se registraron. `debtPayment`: salió de abonar o saldar una
+ * Gastos de un día, con la hora en que la persona los anotó (la misma regla de `changesSinceBalance`). `debtPayment`: salió de abonar o saldar una
  * cuenta personal.
  * @param {string} userId
  * @param {string} date AAAA-MM-DD
@@ -155,7 +157,8 @@ export async function movementTotals(userId) {
  */
 export async function expensesOfDay(userId, date) {
   const { rows } = await pool.query(
-    `SELECT t.descripcion AS description, t.monto::float8 AS amount, t.created_at AS "createdAt",
+    `SELECT t.descripcion AS description, t.monto::float8 AS amount,
+            COALESCE(t.registrado_at, t.created_at) AS "createdAt",
             (d.id IS NOT NULL) AS "debtPayment"
      FROM transacciones t LEFT JOIN (${DEBT_PAYMENT_IDS}) d ON d.id = t.id
      WHERE t.usuario_id = $1 AND t.deleted_at IS NULL AND t.tipo = 'gasto' AND t.fecha = $2`,

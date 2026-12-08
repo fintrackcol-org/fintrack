@@ -134,7 +134,14 @@ async function vacaWith(api, owner, others = [], body = {}) {
   return created.body.id;
 }
 
-/** @returns {Promise<string>} Id de una deuda nueva. */
+/**
+ * Crea una deuda por la API.
+ * @param {Function} api
+ * @param {{token: string}} user
+ * @param {number} [amount]
+ * @param {string} [kind]
+ * @returns {Promise<string>} Id de una deuda nueva.
+ */
 async function newDebt(api, user, amount = 100_000, kind = 'payable') {
   const res = await api('/debts', {
     method: 'POST',
@@ -301,7 +308,7 @@ test('FI-04 el gasto de un aporte no cambia de monto ni se borra desde Movimient
       method: 'DELETE',
       token: owner.token,
     });
-    assert.equal(undo.status, 204);
+    assert.equal(undo.status, 200, JSON.stringify(undo.body));
     assert.equal((await api(`/transactions/${txId}`, { token: owner.token })).status, 404);
   });
 });
@@ -648,5 +655,120 @@ test('FI-10c sync: un gasto en otra moneda creado sin conexión conserva lo paga
     const tx = res.body.synced[0].transaction;
     assert.deepEqual(tx.original, { currency: 'USD', amount: 20, rate: 4000 });
     assert.equal(tx.amount, 80_000);
+  });
+});
+
+test('FI-25 quien sale de la vaca puede corregir el gasto de su aporte; la vaca conserva el aporte', options, async () => {
+  await withApi(async (api) => {
+    const owner = await newUser();
+    const member = await newUser();
+    const vacaId = await vacaWith(api, owner, [member]);
+    const made = await api(`/vacas/${vacaId}/contributions`, {
+      method: 'POST',
+      token: member.token,
+      body: { amount: 40_000, date: today(), localId: randomUUID() },
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const txId = made.body.transaction.id;
+
+    const left = await api(`/vacas/${vacaId}/members/${member.id}`, { method: 'DELETE', token: member.token });
+    assert.equal(left.status, 204, JSON.stringify(left.body));
+    // Ya no es miembro: el gasto deja de estar vinculado y se corrige en Movimientos.
+    const tx = await api(`/transactions/${txId}`, { token: member.token });
+    assert.equal(tx.body.link, null);
+    const edit = await api(`/transactions/${txId}`, { method: 'PUT', token: member.token, body: { amount: 30_000 } });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    assert.equal((await api(`/transactions/${txId}`, { method: 'DELETE', token: member.token })).status, 204);
+    // El registro del grupo no se toca.
+    const { rows } = await pool.query(
+      'SELECT monto::float8 AS amount FROM vaca_aportes WHERE id = $1 AND deleted_at IS NULL',
+      [made.body.contribution.id],
+    );
+    assert.deepEqual(rows, [{ amount: 40_000 }]);
+  });
+});
+
+test('FI-26 una compra con tarjeta anotada sin conexión antes de ajustar con el banco no se suma otra vez', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const created = await api('/cards', {
+      method: 'POST',
+      token: me.token,
+      body: { network: 'amex', tier: 'blue', last4: '1234', limit: 1_000_000, available: 600_000, paymentDay: 15 },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const cardId = created.body.id;
+    // El banco ya muestra la compra de 300.000 que sigue en la cola del teléfono.
+    const synced = await api(`/cards/${cardId}/sync-with-bank`, { method: 'POST', token: me.token, body: { available: 300_000 } });
+    assert.equal(synced.status, 200, JSON.stringify(synced.body));
+    assert.equal(synced.body.card.used, 700_000);
+    // La cola sube la compra: se anotó hace un minuto, antes del ajuste.
+    const late = await api('/transactions', {
+      method: 'POST',
+      token: me.token,
+      body: { amount: 300_000, description: 'Mercado', type: 'gasto', date: today(), category: 'alimentacion', card: cardId, pendingMs: 60_000 },
+    });
+    assert.equal(late.status, 201, JSON.stringify(late.body));
+    const card = await api(`/cards/${cardId}`, { token: me.token });
+    assert.equal(card.body.used, 700_000, 'la compra ya estaba en lo que dijo el banco');
+  });
+});
+
+test('FI-27 confirmar un pago por confirmar después de corregir el saldo no lo descuenta otra vez', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    // El pago llegó hace una hora; después la persona corrigió el saldo con lo que dice el banco.
+    const { rows } = await pool.query(
+      `INSERT INTO pagos_por_confirmar (usuario_id, comercio, monto, fecha, llave, created_at)
+       VALUES ($1, 'Tienda', 60000, $2, $3, now() - interval '1 hour') RETURNING id`,
+      [me.id, today(), randomUUID().replaceAll('-', '').padEnd(64, '0')],
+    );
+    const set = await api('/money-profile', {
+      method: 'PUT',
+      token: me.token,
+      body: { incomeType: 'sin_fecha', balance: 500_000, resetBalance: true },
+    });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    const before = (await api('/money-profile', { token: me.token })).body.money;
+    const ok = await api(`/pending-payments/${rows[0].id}/confirm`, {
+      method: 'POST',
+      token: me.token,
+      body: { category: 'alimentacion' },
+    });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal((await api('/money-profile', { token: me.token })).body.money, before, 'se descontó dos veces');
+  });
+});
+
+test('FI-28 dos «Actualizar con el banco» a la vez dejan un solo «Cargos del banco»', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const created = await api('/cards', {
+      method: 'POST',
+      token: me.token,
+      body: { network: 'amex', tier: 'blue', last4: '4321', limit: 1_000_000, available: 600_000, paymentDay: 15 },
+    });
+    const cardId = created.body.id;
+    // Otra petición tiene la tarjeta tomada mientras llegan los dos ajustes (celular y web).
+    const other = await pool.connect();
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT 1 FROM tarjetas WHERE id = $1 FOR UPDATE', [cardId]);
+      const sync = () =>
+        api(`/cards/${cardId}/sync-with-bank`, { method: 'POST', token: me.token, body: { available: 400_000 } });
+      const both = Promise.all([sync(), sync()]);
+      await new Promise((r) => setTimeout(r, 300));
+      await other.query('COMMIT');
+      const results = await both;
+      for (const r of results) assert.equal(r.status, 200, JSON.stringify(r.body));
+    } finally {
+      other.release();
+    }
+    const { rows } = await pool.query(
+      'SELECT count(*)::int AS n FROM transacciones WHERE usuario_id = $1 AND deleted_at IS NULL',
+      [me.id],
+    );
+    assert.equal(rows[0].n, 1, 'un solo gasto de cargos');
+    assert.equal((await api(`/cards/${cardId}`, { token: me.token })).body.used, 600_000);
   });
 });

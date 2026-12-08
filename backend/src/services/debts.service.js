@@ -1,9 +1,9 @@
-import { pool } from '../config/db.js';
+import { pool, withTransaction } from '../config/db.js';
 import { AppError } from '../errors/app-error.js';
 import * as repo from '../repositories/debts.repository.js';
-import { buildClaim, claimKey, keyReused } from '../repositories/idempotency.repository.js';
+import { buildClaim, claimKey, findResult, keyReused, rememberResult } from '../repositories/idempotency.repository.js';
 import * as reminders from '../repositories/reminder-configs.repository.js';
-import { insertTransaction } from '../repositories/transactions.repository.js';
+import { findTransaction, insertTransaction } from '../repositories/transactions.repository.js';
 import { deleteCommitment } from '../repositories/money-profile.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { todayIso } from './insights.service.js';
@@ -135,29 +135,37 @@ const COMMITMENT_REMINDER_TYPE = 'compromiso';
  * Crea la cuenta. Con `replacesCommitmentId` (una cuota que el usuario tenía como pago fijo), en la
  * misma transacción borra ese compromiso y su "Avisarme", solo si es suyo: así la cuota no se resta
  * dos veces en Mi plata. Si ya no existe (un reintento), se ignora.
+ *
+ * Con `Idempotency-Key`, repetirla (doble toque, respuesta perdida) no crea otra cuenta: responde la
+ * que creó la primera, con `replayed: true`.
  * @param {string} userId
  * @param {ReturnType<import('../validators/debts.validator.js').parseNewDebt>} input
+ * @param {string|null} [idempotencyKey]
  * @returns {Promise<object>} La cuenta, con `replacedCommitmentId` (el compromiso borrado o `null`).
+ * @throws {AppError} 409 `IDEMPOTENCY_KEY_REUSED` si la llave ya se usó con otros datos.
  */
-export async function create(userId, { reminder, replacesCommitmentId = null, ...input }) {
-  const client = await pool.connect();
-  let debt;
-  let replacedCommitmentId = null;
-  try {
-    await client.query('BEGIN');
-    debt = await repo.insertDebt({ userId, ...withFirstDueDate(input) }, client);
+export async function create(userId, { reminder, replacesCommitmentId = null, ...input }, idempotencyKey = null) {
+  const claim = buildClaim('debts.create', idempotencyKey, { reminder, replacesCommitmentId, ...input });
+  const { debt, replacedCommitmentId, replayed } = await withTransaction(async (client) => {
+    const outcome = claim ? await claimKey(client, userId, claim) : 'applied';
+    if (outcome === 'reused') throw keyReused();
+    if (outcome === 'replayed') {
+      const first = await findResult(client, userId, claim);
+      const found = first && (await repo.findDebt(first, userId, client));
+      if (!found) throw notFound(); // la primera cuenta ya se borró
+      return { debt: found, replacedCommitmentId: null, replayed: true };
+    }
+    const inserted = await repo.insertDebt({ userId, ...withFirstDueDate(input) }, client);
+    if (claim) await rememberResult(client, userId, claim, inserted.id);
+    let replaced = null;
     if (replacesCommitmentId && (await deleteCommitment(replacesCommitmentId, userId, client))) {
       await reminders.deleteReminderConfig(COMMITMENT_REMINDER_TYPE, replacesCommitmentId, client);
-      replacedCommitmentId = replacesCommitmentId;
+      replaced = replacesCommitmentId;
     }
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-  return { ...(await withReminder(userId, debt, reminder)), replacedCommitmentId };
+    return { debt: inserted, replacedCommitmentId: replaced, replayed: false };
+  });
+  if (replayed) return { ...(await withReminder(userId, debt)), replacedCommitmentId, replayed };
+  return { ...(await withReminder(userId, debt, reminder)), replacedCommitmentId, replayed };
 }
 
 /**
@@ -170,17 +178,23 @@ export async function create(userId, { reminder, replacesCommitmentId = null, ..
  */
 export async function update(userId, id, { reminder, ...changes }) {
   if (!UUID_RE.test(id)) throw notFound();
-  // Un monto que no pasa de lo abonado deja la cuenta sin nada pendiente y sin poder saldarse.
-  if (changes.amount !== undefined) {
-    const paid = (await repo.findDebt(id, userId))?.paid ?? 0;
-    if (paid > 0 && changes.amount <= paid) {
-      throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
-        { field: 'amount', problem: t('Tiene que ser mayor que lo que ya se abonó ({paid})', { paid }) },
-      ]);
+  const updated = await withTransaction(async (client) => {
+    // Con la cuenta bloqueada, como en `addPayment`: un abono que entra a la vez no puede dejar el
+    // monto nuevo por debajo de lo abonado (RIN-010).
+    await client.query('SELECT 1 FROM cuentas_personales WHERE id = $1 AND usuario_id = $2 FOR UPDATE', [id, userId]);
+    // Un monto que no pasa de lo abonado deja la cuenta sin nada pendiente y sin poder saldarse.
+    if (changes.amount !== undefined) {
+      const paid = (await repo.findDebt(id, userId, client))?.paid ?? 0;
+      if (paid > 0 && changes.amount <= paid) {
+        throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
+          { field: 'amount', problem: t('Tiene que ser mayor que lo que ya se abonó ({paid})', { paid }) },
+        ]);
+      }
     }
-  }
-  const updated = await repo.updateDebt(id, userId, withFirstDueDate(changes));
-  if (updated) return withReminder(userId, await syncNextDueDate(userId, updated), reminder);
+    const row = await repo.updateDebt(id, userId, withFirstDueDate(changes), client);
+    return row && syncNextDueDate(userId, row, client);
+  });
+  if (updated) return withReminder(userId, updated, reminder);
   throw (await repo.findDebt(id, userId)) ? alreadySettled() : notFound();
 }
 
@@ -214,35 +228,32 @@ export async function settle(userId, id, input) {
     ]);
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const transaction = input.createTransaction
+  return withTransaction(async (client) => {
+    // Bloquea la cuenta y la vuelve a leer: lo abonado se mide con la cuenta quieta. Si entra un abono
+    // a la vez, el movimiento al saldar es solo lo que de verdad faltaba (RIN-010).
+    await client.query('SELECT 1 FROM cuentas_personales WHERE id = $1 FOR UPDATE', [id]);
+    const locked = await repo.findDebt(id, userId, client);
+    if (!locked) throw notFound();
+    if (locked.settledAt) throw alreadySettled(); // otra petición la saldó mientras tanto
+    const inserted = input.createTransaction
       ? await insertTransaction(
           {
             userId,
             // Lo que falta: los abonos ya quedaron registrados (FT-0064).
-            amount: Math.round((debt.amount - (debt.paid ?? 0)) * 100) / 100,
+            amount: Math.round((locked.amount - (locked.paid ?? 0)) * 100) / 100,
             date: input.date ?? today,
             source: 'manual',
-            ...settlementMovement(debt),
+            ...settlementMovement(locked),
           },
           client,
         )
       : null;
-    const settled = await repo.markSettled(
-      { id, userId, transactionId: transaction?.id ?? null },
-      client,
-    );
-    if (!settled) throw alreadySettled(); // otra petición la saldó mientras tanto
-    await client.query('COMMIT');
+    const settled = await repo.markSettled({ id, userId, transactionId: inserted?.id ?? null }, client);
+    if (!settled) throw alreadySettled();
+    // Se lee otra vez para que salga con su vínculo (`link`): ya no se edita desde Movimientos.
+    const transaction = inserted ? await findTransaction(inserted.id, userId, client) : null;
     return { debt: present(settled), transaction };
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 const futureDate = () =>
@@ -294,13 +305,15 @@ export async function addPayment(userId, id, input, idempotencyKey = null) {
     }
     if (input.date && input.date > today) throw futureDate();
     const date = input.date ?? today;
-    const transaction = input.createTransaction
+    let transaction = input.createTransaction
       ? await insertTransaction({ userId, amount: input.amount, date, source: 'manual', ...paymentMovement(debt) }, client)
       : null;
     const payment = await repo.insertPayment(
       { debtId: id, userId, amount: input.amount, date, transactionId: transaction?.id ?? null },
       client,
     );
+    // Con su vínculo (`link`): el movimiento de un abono ya no se edita desde Movimientos (RIN-009).
+    if (transaction) transaction = await findTransaction(transaction.id, userId, client);
     let current = await repo.findDebt(id, userId, client);
     if (current.paid > current.amount + 0.004) throw alreadySettled();
     current =

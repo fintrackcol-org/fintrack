@@ -248,6 +248,9 @@ export function createPendingPaymentsService(deps = {}) {
             category,
             source,
             card: input.card ?? null,
+            // Cuenta desde que llegó el pago, no desde que se confirmó: si el saldo se corrigió en
+            // medio, ya lo incluía (misma regla que la cola sin conexión, RIN-011).
+            pendingMs: Math.max(0, Date.now() - new Date(payment.createdAt).getTime()),
           },
           client,
         );

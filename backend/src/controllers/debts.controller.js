@@ -19,7 +19,10 @@ export async function getDebts(req, res) {
  * @returns {Promise<void>}
  */
 export async function postDebt(req, res) {
-  res.status(201).json(await debts.create(req.userId, parseNewDebt(req.body)));
+  const key = parseIdempotencyKey(req.get('Idempotency-Key'));
+  const { replayed, ...debt } = await debts.create(req.userId, parseNewDebt(req.body), key);
+  if (replayed) res.set('Idempotent-Replayed', 'true');
+  res.status(201).json(debt);
 }
 
 /**
