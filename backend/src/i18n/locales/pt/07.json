@@ -1,0 +1,10 @@
+{
+  "Debe ser un entero de 0 a 180 días en milisegundos": "Deve ser um número inteiro de 0 a 180 dias em milissegundos",
+  "Esta vaca es en {currency} y tu moneda principal es otra: por ahora no se pueden mezclar": "Esta vaquinha é em {currency} e sua moeda principal é outra: por enquanto não dá para misturar",
+  "Este movimiento es un abono a una cuenta: corrígelo desde la cuenta": "Esta movimentação é um pagamento de uma dívida: corrija pela dívida",
+  "Este movimiento es un aporte a una meta: cambia el monto o bórralo desde la meta": "Esta movimentação é um aporte a uma meta: mude o valor ou apague pela meta",
+  "Este movimiento es un retiro de un negocio: corrígelo desde el negocio": "Esta movimentação é uma retirada de um negócio: corrija pelo negócio",
+  "Este movimiento salió de saldar una cuenta: corrígelo desde la cuenta": "Esta movimentação veio de quitar uma dívida: corrija pela dívida",
+  "Este negocio lleva sus cuentas en {currency} y tu moneda principal es otra: por ahora no se pueden mezclar": "Este negócio faz as contas em {currency} e sua moeda principal é outra: por enquanto não dá para misturar",
+  "Otros miembros ya aportaron: la vaca no se puede borrar sin perder su historial": "Outros membros já contribuíram: a vaquinha não pode ser apagada sem perder o histórico"
+}

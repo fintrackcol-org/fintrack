@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { pool } from './config/db.js';
-import { occursInMonth, pendingCommitments } from './services/money-plan.service.js';
+import { commitmentOccurrences, pendingCommitments } from './services/money-plan.service.js';
 import { subscriptionsSummary } from './services/money-profile.service.js';
 import { commitmentReminderPayload, dueCommitments } from './services/reminder-scheduler.service.js';
 import { parseCommitment } from './validators/money-profile.validator.js';
@@ -19,6 +19,8 @@ test('validación: pago fijo por defecto; anual exige el mes; "Avisarme" opciona
     kind: 'fixed',
     frequency: 'monthly',
     month: null,
+    startDate: null,
+    secondDay: null,
   });
   const yearly = parseCommitment({
     name: 'Spotify anual',
@@ -40,10 +42,10 @@ test('validación: pago fijo por defecto; anual exige el mes; "Avisarme" opciona
 });
 
 test('los anuales solo cuentan en su mes; el resumen de suscripciones suma la doceava parte', () => {
-  const anual = { frequency: 'yearly', month: 2 };
-  assert.equal(occursInMonth(anual, '2027-02'), true);
-  assert.equal(occursInMonth(anual, '2026-11'), false);
-  assert.equal(occursInMonth({ frequency: 'monthly' }, '2026-11'), true);
+  const anual = { frequency: 'yearly', month: 2, dayOfMonth: 1 };
+  assert.deepEqual(commitmentOccurrences(anual, '2027-02-01', '2027-02-28'), ['2027-02-01']);
+  assert.deepEqual(commitmentOccurrences(anual, '2026-11-01', '2026-11-30'), []);
+  assert.deepEqual(commitmentOccurrences({ frequency: 'monthly', dayOfMonth: 1 }, '2026-11-01', '2026-11-30'), ['2026-11-01']);
 
   const commitments = [
     { id: 'a', name: 'Netflix', amount: 38900, dayOfMonth: 20, frequency: 'monthly' },
@@ -89,6 +91,75 @@ test('avisos: salen con la anticipación elegida y solo cuando hay cobro', () =>
   assert.equal(
     commitmentReminderPayload({ name: 'Arriendo', amount: 900000, kind: 'fixed', daysBefore: 0 }).body,
     'Hoy vence Arriendo: $\u00a0900.000.',
+  );
+});
+
+test('validación de las frecuencias nuevas: fechas reales y campos que solo van con la suya', () => {
+  const weekly = parseCommitment({ name: 'Gym', amount: 30000, frequency: 'weekly', startDate: '2026-12-04' });
+  assert.equal(weekly.dayOfMonth, 4, 'el día sale de startDate');
+  assert.equal(weekly.startDate, '2026-12-04');
+  assert.equal(parseCommitment({ name: 'X', amount: 1, dayOfMonth: 9, frequency: 'once', startDate: '2028-02-29' }).dayOfMonth, 29);
+  const twice = parseCommitment({ name: 'Q', amount: 1, dayOfMonth: 15, secondDay: 30, frequency: 'twice_monthly' });
+  assert.deepEqual([twice.secondDay, twice.startDate, twice.month], [30, null, null]);
+  // startDate con una frecuencia que no la usa: se valida pero no se guarda.
+  assert.equal(parseCommitment({ name: 'X', amount: 1, dayOfMonth: 1, startDate: '2026-12-01' }).startDate, null);
+
+  const fails = (body, field) =>
+    assert.throws(() => parseCommitment({ name: 'X', amount: 1, ...body }), (err) => err.details.some((d) => d.field === field), field);
+  fails({ frequency: 'weekly' }, 'startDate');
+  fails({ frequency: 'biweekly', startDate: '2027-02-29' }, 'startDate'); // 2027 no es bisiesto
+  fails({ frequency: 'once', startDate: '2026-13-01' }, 'startDate');
+  fails({ frequency: 'weekly', startDate: '04/12/2026' }, 'startDate');
+  fails({ frequency: 'once', startDate: '0000-01-01' }, 'startDate'); // PostgreSQL no tiene año 0: sería un 500
+  fails({ dayOfMonth: 15, frequency: 'twice_monthly' }, 'secondDay');
+  fails({ dayOfMonth: 15, secondDay: 15, frequency: 'twice_monthly' }, 'secondDay');
+  fails({ dayOfMonth: 15, secondDay: 32, frequency: 'twice_monthly' }, 'secondDay');
+  fails({ dayOfMonth: 15, secondDay: 30 }, 'secondDay');
+  fails({ dayOfMonth: 15, month: 3 }, 'month');
+  fails({ frequency: 'weekly', startDate: '2026-12-04', month: 3 }, 'month');
+  fails({ frequency: 'daily', dayOfMonth: 1 }, 'frequency');
+  fails({ frequency: 'twice_monthly', secondDay: 30 }, 'dayOfMonth');
+});
+
+test('avisos de las frecuencias nuevas y título: «Pago del mes» solo si es mensual', () => {
+  const now = new Date('2027-02-25T15:00:00Z'); // 25 de febrero de 2027 en Bogotá
+  const base = { userId: 'u1', timezone: 'America/Bogota', name: 'X', amount: 1, kind: 'fixed', month: null };
+  const items = dueCommitments(
+    [
+      { ...base, id: 'semanal', frequency: 'weekly', startDate: '2027-02-05', dayOfMonth: 5, daysBefore: [0, 1] },
+      { ...base, id: 'quince', frequency: 'biweekly', startDate: '2027-02-13', dayOfMonth: 13, daysBefore: [3] },
+      { ...base, id: 'dos', frequency: 'twice_monthly', dayOfMonth: 15, secondDay: 30, daysBefore: [3] },
+      { ...base, id: 'unico', frequency: 'once', startDate: '2027-03-01', dayOfMonth: 1, daysBefore: [4] },
+      { ...base, id: 'unico-pasado', frequency: 'once', startDate: '2027-02-24', dayOfMonth: 24, daysBefore: [0, 1] },
+    ],
+    now,
+  );
+  assert.deepEqual(
+    items.map((i) => [i.id, i.dueDate, i.daysBefore]),
+    [
+      ['semanal', '2027-02-26', 1],
+      ['quince', '2027-02-28', 3],
+      ['dos', '2027-02-28', 3],
+      ['unico', '2027-03-01', 4],
+    ],
+    'el 30 de la quincena cae el 28 de febrero; el único que ya pasó no avisa',
+  );
+  assert.equal(commitmentReminderPayload({ name: 'Arriendo', amount: 1, kind: 'fixed', frequency: 'monthly' }).title, 'Pago del mes');
+  assert.equal(commitmentReminderPayload({ name: 'Arriendo', amount: 1, kind: 'fixed' }).title, 'Pago del mes');
+  for (const frequency of ['weekly', 'biweekly', 'twice_monthly', 'yearly', 'once']) {
+    assert.equal(commitmentReminderPayload({ name: 'Gym', amount: 1, kind: 'fixed', frequency }).title, 'Pago fijo', frequency);
+  }
+  assert.equal(commitmentReminderPayload({ name: 'Netflix', amount: 1, kind: 'subscription', frequency: 'weekly' }).title, 'Suscripción');
+});
+
+test('el resumen de suscripciones normaliza cada frecuencia al mes', () => {
+  assert.deepEqual(
+    subscriptionsSummary([
+      { kind: 'subscription', frequency: 'weekly', amount: 12000 },
+      { kind: 'subscription', frequency: 'twice_monthly', amount: 10000 },
+      { kind: 'subscription', frequency: 'once', amount: 99000 },
+    ]),
+    { count: 3, monthly: 72000 },
   );
 });
 
@@ -176,5 +247,50 @@ test('crear suscripciones con "Avisarme", verlas en Mi plata y en el calendario'
     });
     assert.equal(off.body.reminder, null);
     assert.equal((await api(`/money-profile/commitments/${yearly.body.id}`, { method: 'DELETE', token })).status, 204);
+  });
+});
+
+test('los pagos fijos de cada frecuencia se guardan, se leen y se editan por la API', options, async () => {
+  await withApi(async (api) => {
+    const session = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+    const token = session.accessToken;
+    const post = (body) => api('/money-profile/commitments', { method: 'POST', token, body });
+
+    const gym = await post({ name: 'Gimnasio', amount: 30000, frequency: 'weekly', startDate: '2026-12-04' });
+    assert.equal(gym.status, 201);
+    assert.deepEqual(
+      [gym.body.frequency, gym.body.dayOfMonth, gym.body.startDate, gym.body.secondDay, gym.body.month],
+      ['weekly', 4, '2026-12-04', null, null],
+    );
+    const quincena = await post({ name: 'Ahorro', amount: 50000, dayOfMonth: 15, secondDay: 30, frequency: 'twice_monthly' });
+    assert.deepEqual([quincena.body.frequency, quincena.body.secondDay, quincena.body.startDate], ['twice_monthly', 30, null]);
+    const cada15 = await post({ name: 'Cuota moto', amount: 100000, frequency: 'biweekly', startDate: '2028-02-29' });
+    assert.deepEqual([cada15.body.frequency, cada15.body.dayOfMonth], ['biweekly', 29]);
+    const unico = await post({ name: 'SOAT', amount: 500000, frequency: 'once', startDate: '2027-01-15', kind: 'subscription' });
+    assert.equal(unico.body.frequency, 'once');
+    assert.equal((await post({ name: 'Mal', amount: 1, dayOfMonth: 15, secondDay: 15, frequency: 'twice_monthly' })).status, 422);
+    assert.equal((await post({ name: 'Mal', amount: 1, frequency: 'weekly' })).status, 422);
+
+    const put = (id, body) => api(`/money-profile/commitments/${id}`, { method: 'PUT', token, body });
+    // La app vieja edita con el cuerpo de siempre (lee todo como mensual): se conservan la frecuencia y las fechas.
+    const oldApp = await put(gym.body.id, { name: 'Gimnasio', amount: 35000, dayOfMonth: 4, kind: 'fixed', frequency: 'monthly', month: null });
+    assert.deepEqual(
+      [oldApp.status, oldApp.body.frequency, oldApp.body.startDate, oldApp.body.dayOfMonth, oldApp.body.amount],
+      [200, 'weekly', '2026-12-04', 4, 35000],
+    );
+    const oldTwice = await put(quincena.body.id, { name: 'Ahorro', amount: 60000, dayOfMonth: 10, kind: 'fixed', frequency: 'monthly', month: null });
+    assert.deepEqual([oldTwice.body.frequency, oldTwice.body.dayOfMonth, oldTwice.body.secondDay], ['twice_monthly', 10, 30]);
+    // La web reenvía la frecuencia guardada, también sin fechas.
+    const web = await put(cada15.body.id, { name: 'Cuota moto', amount: 110000, dayOfMonth: 29, kind: 'fixed', frequency: 'biweekly', month: null });
+    assert.deepEqual([web.status, web.body.frequency, web.body.startDate], [200, 'biweekly', '2028-02-29']);
+    // Un cliente nuevo manda las claves: pasar de semanal a mensual borra la fecha de inicio.
+    const edited = await put(gym.body.id, { name: 'Gimnasio', amount: 90000, dayOfMonth: 5, startDate: null, secondDay: null });
+    assert.deepEqual([edited.status, edited.body.frequency, edited.body.startDate, edited.body.dayOfMonth], [200, 'monthly', null, 5]);
+
+    const profile = await api('/money-profile', { token });
+    const byName = Object.fromEntries(profile.body.commitments.map((c) => [c.name, c]));
+    assert.equal(byName['Cuota moto'].startDate, '2028-02-29');
+    assert.equal(byName.Ahorro.secondDay, 30);
+    assert.deepEqual(profile.body.subscriptions, { count: 1, monthly: 0 }, 'un pago único no pesa al mes');
   });
 });

@@ -260,3 +260,39 @@ test('con cuotas y abonos sale cada cuota con lo que le falta, no el total (FT-0
     [['2026-12-08', 100000]],
   );
 });
+
+test('un pago semanal sale cada semana del mes; con un gasto con su nombre, la primera queda pagada', () => {
+  const gym = { id: 'gym', name: 'Gimnasio', amount: 30000, dayOfMonth: 30, frequency: 'weekly', startDate: '2026-10-30' };
+  const calendar = buildPaymentCalendar({
+    ...base,
+    commitments: [gym],
+    currentExpenses: [{ description: 'Gimnasio' }],
+  });
+  const weeks = calendar.events.filter((e) => e.kind === 'compromiso').map((e) => [e.date, e.status]);
+  assert.deepEqual(weeks, [
+    ['2026-11-06', 'pagado'],
+    ['2026-11-13', 'pendiente'],
+    ['2026-11-20', 'pendiente'],
+    ['2026-11-27', 'pendiente'],
+  ]);
+  // Hasta el pago del 15 solo resta la semana del 13 (la del 6 ya está pagada).
+  assert.equal(calendar.events.find((e) => e.date === '2026-11-13').balanceAfter, 970000);
+  assert.equal(calendar.events.find((e) => e.date === '2026-11-20').balanceAfter, null);
+});
+
+test('meses pasados: con un pago de dos, el segundo cobro del mes queda sin registro', () => {
+  const quincena = { id: 'q', name: 'Ahorro', amount: 50000, dayOfMonth: 15, secondDay: 30, frequency: 'twice_monthly' };
+  const calendar = buildPaymentCalendar({
+    ...base,
+    month: '2026-10',
+    commitments: [quincena],
+    monthExpenses: [{ description: 'Ahorro' }],
+  });
+  assert.deepEqual(
+    calendar.events.filter((e) => e.kind === 'compromiso').map((e) => [e.date, e.status]),
+    [
+      ['2026-10-15', 'pagado'],
+      ['2026-10-30', 'sin_registro'],
+    ],
+  );
+});

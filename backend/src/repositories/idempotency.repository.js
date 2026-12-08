@@ -48,3 +48,33 @@ export async function claimKey(client, userId, { scope, key, fingerprint }) {
   );
   return rows[0]?.huella === fingerprint ? 'replayed' : 'reused';
 }
+
+/**
+ * Guarda el id de lo que creó la petición que reclamó la llave, en su misma transacción: el reintento
+ * responde eso mismo (POST /debts).
+ * @param {import('pg').PoolClient} client
+ * @param {string} userId
+ * @param {{ scope: string, key: string }} claim
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function rememberResult(client, userId, { scope, key }, id) {
+  await client.query(
+    'UPDATE idempotency_keys SET resultado_id = $4 WHERE usuario_id = $1 AND scope = $2 AND clave = $3',
+    [userId, scope, key, id],
+  );
+}
+
+/**
+ * @param {import('pg').PoolClient} client
+ * @param {string} userId
+ * @param {{ scope: string, key: string }} claim
+ * @returns {Promise<string|null>} Lo que guardó `rememberResult`.
+ */
+export async function findResult(client, userId, { scope, key }) {
+  const { rows } = await client.query(
+    'SELECT resultado_id AS id FROM idempotency_keys WHERE usuario_id = $1 AND scope = $2 AND clave = $3',
+    [userId, scope, key],
+  );
+  return rows[0]?.id ?? null;
+}

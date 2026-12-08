@@ -6,7 +6,7 @@ import { list as listDebts } from './debts.service.js';
 import { remaining } from './debt-schedule.js';
 import { todayIso } from './insights.service.js';
 import { addDays, monthlyOutflows, projectLiquidity } from './liquidity.logic.js';
-import { getPlan, isPaymentOf } from './money-plan.service.js';
+import { getPlan, paymentsOf } from './money-plan.service.js';
 import { listSources } from '../repositories/income-sources.repository.js';
 import { expectedIncome } from './income.service.js';
 import { list as listVacas } from './vacas.service.js';
@@ -118,7 +118,7 @@ export function createLiquidityService(deps = {}) {
     const outflows = [
       ...monthlyOutflows({
         commitments,
-        paidThisMonth: (c) => expenses.some((e) => isPaymentOf(c, e)),
+        paidThisMonth: (c) => paymentsOf(c, expenses),
         today,
         until,
       }),

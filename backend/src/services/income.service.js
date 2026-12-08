@@ -17,7 +17,7 @@ import {
   workDayGoal,
 } from './income.logic.js';
 import { todayIso } from './insights.service.js';
-import { getPlan, pendingCommitments } from './money-plan.service.js';
+import { commitmentOccurrences, dateInMonth, getPlan, monthlyAmount, pendingCommitments } from './money-plan.service.js';
 import { profileChanged } from './money-profile.service.js';
 import { list as listVacas } from './vacas.service.js';
 
@@ -54,7 +54,8 @@ export function createIncomeService(deps = {}) {
     ]);
     const income = monthlyIncome({ sources, history });
     const variable = hasVariableIncome(sources);
-    const commitmentsTotal = sum(commitments.map((c) => c.amount));
+    // Lo que pesan en un mes normal: un anual no se cuenta completo cada mes.
+    const commitmentsTotal = sum(commitments.map(monthlyAmount));
     const pace = plan.ready ? plan.pace : null;
     const meta = metas.find(isCushion);
     const goal = cushionGoal({ commitments: commitmentsTotal, pace, variable });
@@ -122,7 +123,12 @@ export function createIncomeService(deps = {}) {
     );
     // Lo que ya había entrado este mes (sin este ingreso) cubre primero los pagos y luego el sueldo.
     const before = Math.max(0, data.monthIncome - amount);
-    const remainingNeed = Math.max(0, data.commitmentsTotal + (data.salary ?? 0) - before);
+    // Lo que se cobra de verdad este mes (el anual en su mes, el único, 5 semanales), no el promedio:
+    // si no, `pending` le gana y el sueldo se queda sin apartar.
+    const monthDue = sum(
+      data.commitments.map((c) => c.amount * commitmentOccurrences(c, `${data.month}-01`, dateInMonth(data.month, 31)).length),
+    );
+    const remainingNeed = Math.max(0, monthDue + (data.salary ?? 0) - before);
     const salaryLeft = data.salary === null ? 0 : Math.max(0, remainingNeed - pending);
     return {
       amount,

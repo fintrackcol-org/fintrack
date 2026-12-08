@@ -17,6 +17,7 @@ import { pool } from '../config/db.js';
  * @property {'weekly'|'biweekly'|'monthly'|null} frequency Cada cuánto es una cuota.
  * @property {string|null} firstDueDate Fecha de la primera cuota.
  * @property {number} paid Suma de los abonos.
+ * @property {string} currency Moneda del usuario (ISO 4217): en COP las cuotas van sin centavos.
  */
 
 /** `kind` de la API → `tipo` en la base. */
@@ -31,7 +32,8 @@ const COLUMNS = `id, CASE tipo WHEN 'por_cobrar' THEN 'receivable' ELSE 'payable
                   WHEN 'mensual' THEN 'monthly' END AS frequency,
   to_char(primera_cuota, 'YYYY-MM-DD') AS "firstDueDate",
   (SELECT COALESCE(sum(a.monto), 0)::float8 FROM abonos_cuenta a
-    WHERE a.cuenta_id = cuentas_personales.id) AS paid`;
+    WHERE a.cuenta_id = cuentas_personales.id) AS paid,
+  (SELECT u.moneda FROM usuarios u WHERE u.id = cuentas_personales.usuario_id) AS currency`;
 
 /** `frequency` de la API → `frecuencia` en la base (FT-0064). */
 const FREQUENCY_TO_DB = { weekly: 'semanal', biweekly: 'quincenal', monthly: 'mensual' };
@@ -51,10 +53,11 @@ const UPDATABLE = {
 /**
  * Inserta una cuenta.
  * @param {{ userId: string, kind: 'receivable'|'payable', person: string, amount: number, dueDate?: string|null, note?: string|null, loanDate?: string|null, installments?: number|null, frequency?: string|null, firstDueDate?: string|null }} data
+ * @param {import('pg').Pool|import('pg').PoolClient} [client]
  * @returns {Promise<DebtRecord>}
  */
-export async function insertDebt(data) {
-  const { rows } = await pool.query(
+export async function insertDebt(data, client = pool) {
+  const { rows } = await client.query(
     `INSERT INTO cuentas_personales
        (usuario_id, tipo, persona, monto, fecha_limite, nota, fecha_prestamo, cuotas, frecuencia, primera_cuota)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${COLUMNS}`,
@@ -164,7 +167,7 @@ export async function markSettled({ id, userId, transactionId }, client = pool) 
  * Cuentas pendientes cuyo aviso toca hoy (hora local de su dueño) y aún no salió (FT-0063).
  * Cada cuenta avisa con la anticipación, la hora y el canal que eligió el usuario; sin configuración,
  * un día antes, por notificación y a la primera hora de su recordatorio diario (o 09:00).
- * @returns {Promise<{ id: string, userId: string, timezone: string, time: string, kind: 'receivable'|'payable', person: string, amount: number, dueDate: string, daysBefore: number, channel: 'push'|'whatsapp'|'both', installments: number|null, frequency: string|null, firstDueDate: string|null, paid: number }[]>}
+ * @returns {Promise<{ id: string, userId: string, timezone: string, time: string, kind: 'receivable'|'payable', person: string, amount: number, dueDate: string, daysBefore: number, channel: 'push'|'whatsapp'|'both', installments: number|null, frequency: string|null, firstDueDate: string|null, paid: number, currency: string }[]>}
  */
 export async function listDebtsDueTomorrow() {
   const { rows } = await pool.query(
@@ -180,7 +183,8 @@ export async function listDebtsDueTomorrow() {
             CASE c.frecuencia WHEN 'semanal' THEN 'weekly' WHEN 'quincenal' THEN 'biweekly'
                               WHEN 'mensual' THEN 'monthly' END AS frequency,
             to_char(c.primera_cuota, 'YYYY-MM-DD') AS "firstDueDate",
-            (SELECT COALESCE(sum(ab.monto), 0)::float8 FROM abonos_cuenta ab WHERE ab.cuenta_id = c.id) AS paid
+            (SELECT COALESCE(sum(ab.monto), 0)::float8 FROM abonos_cuenta ab WHERE ab.cuenta_id = c.id) AS paid,
+            u.moneda AS currency
      FROM cuentas_personales c
      JOIN usuarios u ON u.id = c.usuario_id
      LEFT JOIN avisos a ON a.origen_tipo = 'cuenta' AND a.origen_id = c.id
@@ -253,6 +257,15 @@ export async function deletePayment({ id, debtId, userId }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // El mismo bloqueo que saldar y abonar (RIN-010): si se salda a la vez, uno espera al otro.
+    const open = await client.query(
+      'SELECT 1 FROM cuentas_personales WHERE id = $1 AND usuario_id = $2 AND saldada_at IS NULL FOR UPDATE',
+      [debtId, userId],
+    );
+    if (open.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
     const { rows } = await client.query(
       `DELETE FROM abonos_cuenta a USING cuentas_personales c
        WHERE a.id = $1 AND a.cuenta_id = $2 AND a.usuario_id = $3

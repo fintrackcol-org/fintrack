@@ -310,6 +310,21 @@ test('validaciones y cálculos sin base', () => {
   );
 });
 
+// Puntos 2 y 3 (dic-2026): hasta 360 cuotas y, en pesos, sin centavos.
+test('a cuotas en pesos: hasta 360 cuotas y la cuota sin centavos', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const body = { kind: 'payable', person: 'Banco', amount: 20000000, installments: 360, frequency: 'monthly', dueDate: '2026-12-15' };
+    const created = await api('/debts', { method: 'POST', token: me.token, body });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.installments, 360);
+    assert.equal(created.body.currency, 'COP');
+    assert.deepEqual(created.body.nextInstallment, { number: 1, date: '2026-12-15', amount: 55555 });
+    const tooMany = await api('/debts', { method: 'POST', token: me.token, body: { ...body, installments: 361 } });
+    assert.equal(tooMany.status, 422);
+  });
+});
+
 // FT-0064: cuotas y abonos, con la base real.
 test(
   'a cuotas: abonos parciales mueven la próxima cuota y el último salda la cuenta',
@@ -429,6 +444,14 @@ test('valida cuotas y abonos', () => {
     (err) => err.details.some((d) => d.field === 'installments'),
   );
   assert.throws(
+    () => parseNewDebt({ kind: 'receivable', person: 'A', amount: 100, installments: 361, frequency: 'monthly', dueDate: '2026-11-01' }),
+    (err) => err.details.some((d) => d.field === 'installments'),
+  );
+  assert.equal(
+    parseNewDebt({ kind: 'payable', person: 'A', amount: 100, installments: 360, frequency: 'monthly', dueDate: '2026-11-01' }).installments,
+    360,
+  );
+  assert.throws(
     () => parseNewDebt({ kind: 'receivable', person: 'A', amount: 100, loanDate: '2026-12-01', dueDate: '2026-11-01' }),
     (err) => err.details.some((d) => d.field === 'loanDate'),
   );
@@ -505,5 +528,54 @@ test('abono con Idempotency-Key: repetirlo no abona ni anota otra vez; sin llave
     }
     const listed = await api('/debts', { token: me.token });
     assert.equal(listed.body.items.find((d) => d.id === open.body.id).payments.length, 3);
+  });
+});
+
+test('replacesCommitmentId borra el pago fijo propio que era la cuota, y nunca el de otro', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const other = await newUser();
+    const commitment = (user, name) =>
+      api('/money-profile/commitments', {
+        method: 'POST',
+        token: user.token,
+        body: { name, amount: 100000, dayOfMonth: 10, reminder: { daysBefore: [1], channel: 'push' } },
+      });
+    const mine = await commitment(me, 'Cuota celular');
+    const theirs = await commitment(other, 'Cuota moto');
+    assert.equal(mine.status, 201);
+    const cuotas = { kind: 'payable', person: 'Claro', amount: 300000, installments: 3, frequency: 'monthly', dueDate: '2027-01-10' };
+
+    const created = await api('/debts', { method: 'POST', token: me.token, body: { ...cuotas, replacesCommitmentId: mine.body.id } });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.replacedCommitmentId, mine.body.id);
+    const profile = await api('/money-profile', { token: me.token });
+    assert.deepEqual(profile.body.commitments, []);
+    const { rows: avisos } = await pool.query("SELECT 1 FROM avisos WHERE origen_tipo = 'compromiso' AND origen_id = $1", [mine.body.id]);
+    assert.equal(avisos.length, 0, 'su "Avisarme" también se borra');
+
+    // Reintento: el compromiso ya no existe y se ignora.
+    const again = await api('/debts', { method: 'POST', token: me.token, body: { ...cuotas, replacesCommitmentId: mine.body.id } });
+    assert.equal(again.status, 201);
+    assert.equal(again.body.replacedCommitmentId, null);
+
+    // El de otro usuario no se toca.
+    const foreign = await api('/debts', { method: 'POST', token: me.token, body: { ...cuotas, replacesCommitmentId: theirs.body.id } });
+    assert.equal(foreign.status, 201);
+    assert.equal(foreign.body.replacedCommitmentId, null);
+    assert.equal((await api('/money-profile', { token: other.token })).body.commitments.length, 1);
+
+    // Sin el campo, la respuesta dice null.
+    assert.equal((await api('/debts', { method: 'POST', token: me.token, body: cuotas })).body.replacedCommitmentId, null);
+
+    for (const body of [
+      { ...cuotas, replacesCommitmentId: 'no-es-uuid' },
+      { ...cuotas, kind: 'receivable', replacesCommitmentId: theirs.body.id },
+      { kind: 'payable', person: 'Claro', amount: 300000, dueDate: '2027-01-10', replacesCommitmentId: theirs.body.id },
+    ]) {
+      const res = await api('/debts', { method: 'POST', token: me.token, body });
+      assert.equal(res.status, 422);
+      assert.equal(res.body.error.details[0].field, 'replacesCommitmentId');
+    }
   });
 });

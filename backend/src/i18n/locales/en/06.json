@@ -26,5 +26,12 @@
   " por: {causes}": " because of: {causes}",
   " y ": " and ",
   " e ": " and ",
-  "hoy": "today"
+  "hoy": "today",
+  "Debe ser distinto del primer día": "Must be different from the first day",
+  "Es obligatoria: la fecha del primer pago": "Required: the date of the first payment",
+  "Pago fijo": "Fixed payment",
+  "Solo va con un pago anual": "Only for a yearly payment",
+  "Solo va con un pago dos veces al mes": "Only for a twice-a-month payment",
+  "Solo va con una cuenta por pagar a cuotas": "Only for a payable debt in installments",
+  "Un pago dos veces al mes necesita el segundo día (1 a 31)": "A twice-a-month payment needs the second day (1 to 31)"
 }

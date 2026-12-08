@@ -1,6 +1,6 @@
 import { shiftMonth } from './analytics.service.js';
 import { RISK_DAYS } from './payment-calendar.service.js';
-import { dateInMonth, occursInMonth } from './money-plan.service.js';
+import { commitmentOccurrences, unpaidInMonth } from './money-plan.service.js';
 import { currencyDigits, dateLocale, formatMoney, t } from '../i18n/index.js';
 
 /**
@@ -40,22 +40,24 @@ export function addDays(date, days) {
 }
 
 /**
- * Compromisos mensuales repetidos en cada mes hasta `until` (sin incluirlo). El del mes actual no
- * se cuenta si ya se pagó; si ya pasó y no se pagó, queda con su fecha y la proyección lo resta hoy.
- * Un día 31 cae el último día de los meses más cortos.
- * @param {{ commitments: Array<{ id: string, name: string, amount: number, dayOfMonth: number }>, paidThisMonth: (c: object) => boolean, today: string, until: string }} data
+ * Cada cobro de los compromisos hasta `until` (sin incluirlo), según su frecuencia
+ * (`commitmentOccurrences`). En el mes actual, con N pagos registrados, los N primeros cobros no se
+ * cuentan; uno que ya pasó y no se pagó queda con su fecha y la proyección lo resta hoy.
+ * @param {{ commitments: Array<{ id: string, name: string, amount: number, dayOfMonth: number, frequency?: string }>, paidThisMonth: (c: object) => number|boolean, today: string, until: string }} data
+ *   `paidThisMonth`: cuántos gastos del mes llevan su nombre (`true` cuenta como uno).
  * @returns {Flow[]} Por fecha.
  */
 export function monthlyOutflows({ commitments, paidThisMonth, today, until }) {
   const current = today.slice(0, 7);
+  const last = addDays(until, -1);
   const out = [];
   for (const c of commitments) {
-    for (let month = current; `${month}-01` < until; month = shiftMonth(month, 1)) {
-      const date = dateInMonth(month, c.dayOfMonth);
-      if (date >= until) break;
-      if (!occursInMonth(c, month)) continue; // un pago anual solo sale en su mes (FT-0067)
-      if (month === current && paidThisMonth(c)) continue;
-      out.push({ date, amount: c.amount, kind: 'compromiso', name: c.name, id: c.id });
+    const dates = [
+      ...unpaidInMonth(c, current, Number(paidThisMonth(c))),
+      ...commitmentOccurrences(c, `${shiftMonth(current, 1)}-01`, last),
+    ];
+    for (const date of dates) {
+      if (date < until) out.push({ date, amount: c.amount, kind: 'compromiso', name: c.name, id: c.id });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));

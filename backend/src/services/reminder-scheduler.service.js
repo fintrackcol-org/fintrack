@@ -17,7 +17,7 @@ import { notifications } from './notifications.service.js';
 import { pushService } from './push.service.js';
 import * as cardsService from './cards.service.js';
 import { addDays, liquidityAlertDue, liquidityAlertPayload } from './liquidity.logic.js';
-import { dateInMonth, occursInMonth } from './money-plan.service.js';
+import { commitmentOccurrences } from './money-plan.service.js';
 import { getLiquidity } from './liquidity.service.js';
 import { money, notify as notifyWhatsapp } from './whatsapp.service.js';
 import { todayIso } from './insights.service.js';
@@ -133,21 +133,24 @@ export function debtReminderPayload(debt) {
 }
 
 /**
- * Aviso de un pago fijo o una suscripción de Mi plata (FT-0067).
- * @param {{ name: string, amount: number, kind: 'fixed'|'subscription', daysBefore?: number }} commitment
+ * Aviso de un pago fijo o una suscripción de Mi plata (FT-0067). «Pago del mes» solo si es mensual;
+ * uno semanal o de una sola vez no es del mes.
+ * @param {{ name: string, amount: number, kind: 'fixed'|'subscription', frequency?: string, daysBefore?: number }} commitment
  * @returns {{ title: string, body: string, url: string }}
  */
-export function commitmentReminderPayload({ name, amount, kind, daysBefore = 1 }) {
+export function commitmentReminderPayload({ name, amount, kind, frequency = 'monthly', daysBefore = 1 }) {
   const vars = { when: whenText(daysBefore), name, amount: money(amount) };
-  return kind === 'subscription'
-    ? { title: t('Suscripción'), body: t('{when} se cobra {name}: {amount}.', vars), url: '/app/mi-plata/pagos' }
-    : { title: t('Pago del mes'), body: t('{when} vence {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
+  if (kind === 'subscription') {
+    return { title: t('Suscripción'), body: t('{when} se cobra {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
+  }
+  const title = frequency === 'monthly' ? t('Pago del mes') : t('Pago fijo');
+  return { title, body: t('{when} vence {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
 }
 
 /**
  * Compromisos que hoy tocan avisar (FT-0067): para cada anticipación elegida, si la fecha de hoy más
- * esos días es un cobro del compromiso (los anuales, solo en su mes), sale un aviso con esa fecha.
- * @param {Array<{ dayOfMonth: number, frequency: string, month: number|null, timezone: string, daysBefore: number[] }>} commitments
+ * esos días es un cobro del compromiso (`commitmentOccurrences`), sale un aviso con esa fecha.
+ * @param {Array<{ dayOfMonth: number, frequency: string, month: number|null, startDate?: string|null, secondDay?: number|null, timezone: string, daysBefore: number[] }>} commitments
  * @param {Date} now
  * @returns {Array<object>} Cada uno con `dueDate` y `daysBefore` (un número).
  */
@@ -157,8 +160,7 @@ export function dueCommitments(commitments, now) {
     const today = localClock(now, c.timezone).localDate;
     for (const days of c.daysBefore) {
       const date = addDays(today, days);
-      const month = date.slice(0, 7);
-      if (occursInMonth(c, month) && dateInMonth(month, c.dayOfMonth) === date) {
+      if (commitmentOccurrences(c, date, date).length > 0) {
         items.push({ ...c, dueDate: date, daysBefore: days });
       }
     }

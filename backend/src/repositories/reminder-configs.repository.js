@@ -47,11 +47,12 @@ export async function findReminderConfigs(type, ids, fallback = DEFAULT_REMINDER
  * Borra la configuración y las marcas de envío de algo que ya no existe.
  * @param {string} type
  * @param {string} id
+ * @param {import('pg').Pool|import('pg').PoolClient} [client] Para hacerlo dentro de otra transacción.
  * @returns {Promise<void>}
  */
-export async function deleteReminderConfig(type, id) {
-  await pool.query('DELETE FROM avisos WHERE origen_tipo = $1 AND origen_id = $2', [type, id]);
-  await pool.query('DELETE FROM avisos_enviados WHERE origen_tipo = $1 AND origen_id = $2', [type, id]);
+export async function deleteReminderConfig(type, id, client = pool) {
+  await client.query('DELETE FROM avisos WHERE origen_tipo = $1 AND origen_id = $2', [type, id]);
+  await client.query('DELETE FROM avisos_enviados WHERE origen_tipo = $1 AND origen_id = $2', [type, id]);
 }
 
 /**

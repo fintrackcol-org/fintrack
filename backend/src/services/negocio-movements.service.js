@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { withTransaction } from '../config/db.js';
 import { AppError } from '../errors/app-error.js';
 import * as businesses from '../repositories/negocios.repository.js';
 import * as repo from '../repositories/negocio-movements.repository.js';
@@ -13,6 +14,7 @@ import {
   previousMonth,
 } from './negocio-panel.logic.js';
 import * as transactions from './transactions.service.js';
+import { assertBusinessCurrency } from './negocios.service.js';
 import { CUSTOM_CATEGORY_RE } from '../validators/negocio-movements.validator.js';
 import { t } from '../i18n/index.js';
 
@@ -199,12 +201,15 @@ export async function withdraw(userId, id, input) {
     return { movement: existing, transaction, created: false };
   }
   const user = await findUserById(userId);
+  assertBusinessCurrency(business, user);
   const now = todayIso(new Date(), user?.timezone);
   const date = input.date ?? now;
   if (date > now) throw futureDate();
 
-  // Primero el ingreso personal (idempotente por localId) y después el retiro que lo enlaza.
-  const transaction = await transactions.create(userId, {
+  // El ingreso personal (idempotente por localId) y el retiro que lo enlaza, en una sola
+  // transacción SQL: o quedan los dos o ninguno (RIN-008).
+  // Validar y decidir la categoría va antes de abrir la transacción: no se espera con ella abierta.
+  const prepared = await transactions.prepare(userId, {
     amount: input.amount,
     description: `Retiro de "${business.name}"`.slice(0, 200),
     type: 'ingreso',
@@ -212,20 +217,28 @@ export async function withdraw(userId, id, input) {
     category: 'otros_ingresos',
     localId: `retiro-${localId}`,
   });
-  const movement = await repo.insertMovement({
-    businessId: business.id,
-    userId,
-    kindDb: KIND_TO_DB.withdrawal,
-    category: WITHDRAWAL_CATEGORY,
-    amount: input.amount,
-    description: input.note ?? `Retiro de ${user?.name || 'un socio'}`.slice(0, 120),
-    date,
-    localId,
-    transactionId: transaction.id,
+  const { movement, transactionId } = await withTransaction(async (client) => {
+    const income = await transactions.insertPrepared(prepared, client);
+    const inserted = await repo.insertMovement(
+      {
+        businessId: business.id,
+        userId,
+        kindDb: KIND_TO_DB.withdrawal,
+        category: WITHDRAWAL_CATEGORY,
+        amount: input.amount,
+        description: input.note ?? `Retiro de ${user?.name || 'un socio'}`.slice(0, 120),
+        date,
+        localId,
+        transactionId: income.id,
+      },
+      client,
+    );
+    return { movement: inserted, transactionId: income.id };
   });
   return {
     movement: movement ?? (await repo.findByLocalId(business.id, localId)),
-    transaction,
+    // Ya con el retiro guardado: así el ingreso sale con su vínculo (`link`).
+    transaction: await transactions.get(userId, transactionId).catch(() => null),
     created: Boolean(movement),
   };
 }
@@ -250,13 +263,17 @@ export async function remove(userId, id, movementId) {
   } else if (business.role !== 'dueno' && movement.authorId !== userId) {
     throw new AppError(403, 'FORBIDDEN', t('Solo quien lo registró o un dueño puede borrarlo'));
   }
-  await repo.deleteMovement(business.id, movementId);
-  if (movement.kind === 'withdrawal' && movement.transactionId) {
-    // Si ya lo había borrado en Movimientos, no hay nada más que hacer.
-    await transactions.remove(userId, movement.transactionId).catch((err) => {
+  const income = movement.kind === 'withdrawal' ? movement.transactionId : null;
+  // El retiro y su ingreso se borran juntos (RIN-008).
+  await withTransaction(async (client) => {
+    await repo.deleteMovement(business.id, movementId, client);
+    if (!income) return;
+    // Un ingreso que ya no está (retiros viejos, antes de RIN-009) no impide borrar el retiro.
+    await transactions.remove(userId, income, { client, fromOrigin: true }).catch((err) => {
       if (err.statusCode !== 404) throw err;
     });
-  }
+  });
+  if (income) await transactions.removeAttachments(userId, income);
 }
 
 /* ---------- Categorías propias del negocio (FT-0058) ---------- */

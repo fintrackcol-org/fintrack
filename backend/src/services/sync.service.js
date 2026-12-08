@@ -3,6 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { findCard } from '../repositories/cards.repository.js';
 import { listCategories } from '../repositories/categories.repository.js';
 import * as repo from '../repositories/sync.repository.js';
+import { insertTransaction } from '../repositories/transactions.repository.js';
 import { resolveCategory } from './categorization.service.js';
 import * as transactions from './transactions.service.js';
 import { t } from '../i18n/index.js';
@@ -18,7 +19,7 @@ import { t } from '../i18n/index.js';
  *   Operaciones aplicadas sin conflicto. Los `create` y `update` traen la transacción guardada,
  *   porque no vuelven en `serverChanges` y el dispositivo necesita la categoría que le quedó.
  * @property {Array<{ localId: string, serverId: string, resolution: 'server_wins'|'client_wins', serverVersion: TransactionRecord|null }>} conflicts Operaciones que chocaron con un cambio del servidor.
- * @property {Array<{ localId: string, code: 'cardDropped' }>} notices Cosas que el servidor ajustó para no perder lo digitado offline (p. ej. una tarjeta que ya no vale).
+ * @property {Array<{ localId: string, code: 'cardDropped'|'dateClamped'|'linkedMovement' }>} notices Cosas que el servidor ajustó para no perder lo digitado offline (p. ej. una tarjeta que ya no vale).
  * @property {TransactionRecord[]} serverChanges Lo que cambió en el servidor desde `lastSyncedAt`.
  * @property {Date} syncedAt Hora del servidor para la próxima sincronización.
  */
@@ -128,15 +129,23 @@ async function applyCreate(userId, { localId, transaction: raw }, aiQuota, notic
     decided = await resolveCategory({ ...transaction, userId });
   }
 
-  const inserted = await repo.insertFromDevice({ ...transaction, ...decided, userId, localId });
-  // `null` solo si otra petición insertó ese localId al mismo tiempo: se devuelve esa.
+  // La misma inserción que POST /transactions: guarda también la moneda original y la tasa.
+  const inserted = await insertTransaction({ ...transaction, ...decided, userId, localId });
+  // `undefined` solo si otra petición insertó ese localId al mismo tiempo: se devuelve esa.
   return inserted ?? repo.findByLocalId(userId, localId);
 }
 
+/** Margen para relojes de dispositivo un poco adelantados: más que esto, su hora no decide un conflicto. */
+const CLOCK_TOLERANCE_MS = 2 * 60 * 1000;
+
 /**
- * Aplica un `update` o `delete` con last-write-wins (RN-07).
- * Hay conflicto si la transacción cambió en el servidor después de `lastSyncedAt`;
- * entonces gana el `updatedAt` más reciente. Un borrado en el servidor no se revierte.
+ * Aplica un `update` o `delete` hecho sin conexión (RN-07). Hay conflicto si la transacción cambió en
+ * el servidor después de `lastSyncedAt` (la versión que vio el dispositivo); entonces gana el
+ * `updatedAt` más reciente, pero la hora del dispositivo solo cuenta si no está en el futuro según el
+ * reloj del servidor: un celular con la hora adelantada no pisa un cambio más nuevo. No se exige más:
+ * la web manda un solo `lastSyncedAt` por lote que no avanza con lo que guarda con conexión, y con
+ * «siempre gana el servidor» perdería sus propios borrados y ediciones sin conexión. Un borrado en el
+ * servidor no se revierte.
  * @param {string} userId
  * @param {SyncOperation} operation
  * @param {TransactionRecord|null} current Versión actual en el servidor.
@@ -144,9 +153,10 @@ async function applyCreate(userId, { localId, transaction: raw }, aiQuota, notic
  * @param {Set<string>} touched Ids ya modificados por este mismo lote: no cuentan como cambio del servidor.
  * @param {Array<{ localId: string, code: string }>} notices
  * @param {string} today Hoy del usuario, AAAA-MM-DD.
+ * @param {Date} serverNow Hora del servidor al recibir el lote.
  * @returns {Promise<{ synced?: { localId: string, serverId: string, transaction?: TransactionRecord }, conflict?: object, touched?: string }>}
  */
-async function applyChange(userId, operation, current, lastSyncedAt, touched, notices, today) {
+async function applyChange(userId, operation, current, lastSyncedAt, touched, notices, today, serverNow) {
   const { localId, serverId } = operation;
 
   // No existe o es de otro usuario (RN-01): se le pide al dispositivo descartar el cambio.
@@ -165,7 +175,18 @@ async function applyChange(userId, operation, current, lastSyncedAt, touched, no
 
   const changedOnServer =
     !touched.has(serverId) && (lastSyncedAt === null || current.updatedAt > lastSyncedAt);
-  if (changedOnServer && current.updatedAt >= operation.updatedAt) {
+  const deviceTimeCredible = operation.updatedAt <= new Date(serverNow.getTime() + CLOCK_TOLERANCE_MS);
+  if (changedOnServer && (!deviceTimeCredible || current.updatedAt >= operation.updatedAt)) {
+    return {
+      conflict: { localId, serverId, resolution: 'server_wins', serverVersion: current },
+      touched: serverId,
+    };
+  }
+
+  // Un vinculado (RIN-009) no cambia su plata ni se borra desde aquí: es un choque de esta operación,
+  // no un error de todo el lote (la cola de la web lo reintentaría sin fin).
+  if (current.link && (operation.op === 'delete' || transactions.changesMoney(current, operation.transaction))) {
+    notices.push({ localId, code: 'linkedMovement' });
     return {
       conflict: { localId, serverId, resolution: 'server_wins', serverVersion: current },
       touched: serverId,
@@ -228,6 +249,7 @@ export async function syncBatch(userId, { lastSyncedAt, operations }) {
   const touched = new Set();
   const aiQuota = { left: env.syncAiMax };
   const today = await transactions.userToday(userId);
+  const serverNow = await repo.getServerTime();
 
   for (const operation of operations) {
     if (operation.op === 'create') {
@@ -245,6 +267,7 @@ export async function syncBatch(userId, { lastSyncedAt, operations }) {
         touched,
         notices,
         today,
+        serverNow,
       );
       if (result.synced) synced.push(result.synced);
       if (result.conflict) conflicts.push(result.conflict);

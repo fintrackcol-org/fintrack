@@ -599,9 +599,8 @@ export const MIGRATIONS = [
       'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS mes SMALLINT NULL',
       'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_tipo_check',
       "ALTER TABLE compromisos ADD CONSTRAINT compromisos_tipo_check CHECK (tipo IN ('pago_fijo', 'suscripcion'))",
-      'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check',
-      `ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check
-         CHECK ((frecuencia = 'mensual' AND mes IS NULL) OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12))`,
+      // El CHECK de frecuencia de este parche lo rehace el 041: volver a ponerlo aquí en cada arranque
+      // fallaría con los compromisos semanales, quincenales, de dos al mes o de una sola vez.
     ],
   },
   {
@@ -658,10 +657,8 @@ export const MIGRATIONS = [
       'ALTER TABLE cuentas_personales ADD COLUMN IF NOT EXISTS cuotas SMALLINT NULL',
       'ALTER TABLE cuentas_personales ADD COLUMN IF NOT EXISTS frecuencia VARCHAR(10) NULL',
       'ALTER TABLE cuentas_personales ADD COLUMN IF NOT EXISTS primera_cuota DATE NULL',
-      'ALTER TABLE cuentas_personales DROP CONSTRAINT IF EXISTS cuentas_personales_cuotas_check',
-      `ALTER TABLE cuentas_personales ADD CONSTRAINT cuentas_personales_cuotas_check CHECK (
-         (cuotas IS NULL AND frecuencia IS NULL AND primera_cuota IS NULL)
-         OR (cuotas BETWEEN 2 AND 60 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL))`,
+      // El CHECK de cuotas de este parche lo rehace el 042 (de 2 a 360): volver a ponerlo aquí en cada
+      // arranque fallaría con las cuentas de más de 60 cuotas.
       `CREATE TABLE IF NOT EXISTS abonos_cuenta (
          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
          cuenta_id UUID NOT NULL REFERENCES cuentas_personales(id) ON DELETE CASCADE,
@@ -742,6 +739,54 @@ export const MIGRATIONS = [
          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
        )`,
       'CREATE INDEX IF NOT EXISTS idx_push_devices_usuario ON push_devices(usuario_id)',
+    ],
+  },
+  {
+    id: '041_compromisos_frecuencias',
+    statements: [
+      'ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12)',
+      'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS fecha_inicio DATE NULL',
+      'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS dia_mes_2 SMALLINT NULL CHECK (dia_mes_2 BETWEEN 1 AND 31)',
+      'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check',
+      `ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check CHECK (
+         (frecuencia = 'mensual' AND mes IS NULL)
+         OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12)
+         OR (frecuencia IN ('semanal', 'quincenal', 'unico') AND mes IS NULL AND fecha_inicio IS NOT NULL)
+         OR (frecuencia = 'dos_al_mes' AND mes IS NULL AND dia_mes_2 IS NOT NULL AND dia_mes_2 <> dia_mes))`,
+    ],
+  },
+  {
+    id: '042_cuotas_hasta_360',
+    statements: [
+      'ALTER TABLE cuentas_personales DROP CONSTRAINT IF EXISTS cuentas_personales_cuotas_check',
+      `ALTER TABLE cuentas_personales ADD CONSTRAINT cuentas_personales_cuotas_check CHECK (
+         (cuotas IS NULL AND frecuencia IS NULL AND primera_cuota IS NULL)
+         OR (cuotas BETWEEN 2 AND 360 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL))`,
+    ],
+  },
+  {
+    id: '043_integridad_financiera',
+    statements: [
+      'ALTER TABLE transacciones ADD COLUMN IF NOT EXISTS registrado_at TIMESTAMPTZ NULL',
+      'ALTER TABLE vacas ADD COLUMN IF NOT EXISTS moneda CHAR(3) NULL',
+      `UPDATE vacas v SET moneda = u.moneda
+       FROM usuarios u
+       WHERE v.moneda IS NULL
+         AND u.id = COALESCE(v.creador_id, (SELECT m.usuario_id FROM vaca_miembros m WHERE m.vaca_id = v.id
+                                            ORDER BY (m.rol = 'admin') DESC, m.created_at LIMIT 1))`,
+      'ALTER TABLE negocios ADD COLUMN IF NOT EXISTS moneda CHAR(3) NULL',
+      `UPDATE negocios n SET moneda = u.moneda
+       FROM usuarios u
+       WHERE n.moneda IS NULL
+         AND u.id = COALESCE(n.creador_id, (SELECT s.usuario_id FROM negocio_socios s WHERE s.negocio_id = n.id
+                                            ORDER BY (s.rol = 'dueno') DESC, s.created_at LIMIT 1))`,
+      'ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS resultado_id UUID NULL',
+      'CREATE INDEX IF NOT EXISTS idx_vaca_aportes_transaccion ON vaca_aportes(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_abonos_cuenta_transaccion ON abonos_cuenta(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_cuentas_personales_transaccion ON cuentas_personales(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_negocio_movimientos_transaccion ON negocio_movimientos(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_ajustes_tarjeta_transaccion ON ajustes_tarjeta(transaccion_id) WHERE transaccion_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS idx_pagos_por_confirmar_transaccion ON pagos_por_confirmar(transaccion_id) WHERE transaccion_id IS NOT NULL',
     ],
   },
 ];

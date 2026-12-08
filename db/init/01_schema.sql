@@ -689,3 +689,46 @@ CREATE TABLE IF NOT EXISTS push_devices (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_push_devices_usuario ON push_devices(usuario_id);
+
+-- Más frecuencias para los pagos fijos y suscripciones (parche 041): dos al mes (dia_mes y
+-- dia_mes_2), cada 15 días y semanal desde fecha_inicio, y una sola vez (fecha_inicio).
+ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12);
+ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS fecha_inicio DATE NULL;
+ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS dia_mes_2 SMALLINT NULL CHECK (dia_mes_2 BETWEEN 1 AND 31);
+ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check;
+ALTER TABLE compromisos ADD CONSTRAINT compromisos_frecuencia_check CHECK (
+  (frecuencia = 'mensual' AND mes IS NULL)
+  OR (frecuencia = 'anual' AND mes BETWEEN 1 AND 12)
+  OR (frecuencia IN ('semanal', 'quincenal', 'unico') AND mes IS NULL AND fecha_inicio IS NOT NULL)
+  OR (frecuencia = 'dos_al_mes' AND mes IS NULL AND dia_mes_2 IS NOT NULL AND dia_mes_2 <> dia_mes));
+
+-- Hasta 360 cuotas en las cuentas con personas (parche 042): un crédito de vivienda a 30 años.
+ALTER TABLE cuentas_personales DROP CONSTRAINT IF EXISTS cuentas_personales_cuotas_check;
+ALTER TABLE cuentas_personales ADD CONSTRAINT cuentas_personales_cuotas_check CHECK (
+  (cuotas IS NULL AND frecuencia IS NULL AND primera_cuota IS NULL)
+  OR (cuotas BETWEEN 2 AND 360 AND frecuencia IN ('semanal', 'quincenal', 'mensual') AND primera_cuota IS NOT NULL));
+
+-- Integridad financiera (parche 043): hora en que se anotó en el dispositivo, moneda de vacas y
+-- negocios, e índices de los movimientos vinculados.
+ALTER TABLE transacciones ADD COLUMN IF NOT EXISTS registrado_at TIMESTAMPTZ NULL;
+
+ALTER TABLE vacas ADD COLUMN IF NOT EXISTS moneda CHAR(3) NULL;
+UPDATE vacas v SET moneda = u.moneda
+FROM usuarios u
+WHERE v.moneda IS NULL
+  AND u.id = COALESCE(v.creador_id, (SELECT m.usuario_id FROM vaca_miembros m WHERE m.vaca_id = v.id
+                                     ORDER BY (m.rol = 'admin') DESC, m.created_at LIMIT 1));
+ALTER TABLE negocios ADD COLUMN IF NOT EXISTS moneda CHAR(3) NULL;
+UPDATE negocios n SET moneda = u.moneda
+FROM usuarios u
+WHERE n.moneda IS NULL
+  AND u.id = COALESCE(n.creador_id, (SELECT s.usuario_id FROM negocio_socios s WHERE s.negocio_id = n.id
+                                     ORDER BY (s.rol = 'dueno') DESC, s.created_at LIMIT 1));
+ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS resultado_id UUID NULL;
+
+CREATE INDEX IF NOT EXISTS idx_vaca_aportes_transaccion ON vaca_aportes(transaccion_id) WHERE transaccion_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_abonos_cuenta_transaccion ON abonos_cuenta(transaccion_id) WHERE transaccion_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_cuentas_personales_transaccion ON cuentas_personales(transaccion_id) WHERE transaccion_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_negocio_movimientos_transaccion ON negocio_movimientos(transaccion_id) WHERE transaccion_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ajustes_tarjeta_transaccion ON ajustes_tarjeta(transaccion_id) WHERE transaccion_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_pagos_por_confirmar_transaccion ON pagos_por_confirmar(transaccion_id) WHERE transaccion_id IS NOT NULL;

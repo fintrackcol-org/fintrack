@@ -19,3 +19,28 @@ export const pool = new pg.Pool({
 pool.on('error', (err) => {
   console.error('Error en una conexión inactiva de PostgreSQL:', err.message);
 });
+
+/**
+ * Ejecuta `fn` dentro de una transacción SQL con un solo cliente: o se guarda todo o nada. Si el
+ * ROLLBACK también falla (la conexión se cayó), el cliente se descarta en vez de volver al pool.
+ * @template T
+ * @param {(client: import('pg').PoolClient) => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export async function withTransaction(fn) {
+  const client = await pool.connect();
+  let broken = false;
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {
+      broken = true;
+    });
+    throw err;
+  } finally {
+    client.release(broken);
+  }
+}
