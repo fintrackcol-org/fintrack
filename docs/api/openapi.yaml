@@ -67,6 +67,8 @@ tags:
     description: Centro de notificaciones dentro de la app (FT-0045)
   - name: Debts
     description: Cuentas personales por cobrar y por pagar (FT-0046)
+  - name: Vacas
+    description: Vacas y metas compartidas — entrar, aportar y borrar (solo lo de la moneda y el borrado está documentado)
   - name: Businesses
     description: Emprendimientos — movimientos, panel del mes (FT-0017), retiros, reparto y exportación (FT-0018)
   - name: PendingPayments
@@ -409,7 +411,10 @@ paths:
         Se envía al menos uno de los campos. El nombre es opcional y solo se usa para saludar en la
         app; se recorta y los espacios repetidos quedan en uno, y `null` o un texto vacío lo borran.
         El país es donde está la persona ahora (cambia si viaja). La moneda principal es la de todos
-        sus montos y solo se puede cambiar mientras no tenga movimientos (si no, 409 `CURRENCY_LOCKED`).
+        sus montos y solo se puede cambiar mientras no tenga ningún dato de plata: movimientos, saldo
+        de Mi plata, compromisos, presupuestos, fuentes de ingreso, tarjetas, cuentas con personas,
+        pagos por confirmar, o ser miembro de una vaca o de un negocio (si no, 409 `CURRENCY_LOCKED`).
+        Nada histórico se convierte; quien viaja cambia el país, no la moneda.
       requestBody:
         required: true
         content:
@@ -424,7 +429,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409":
-          description: "`CURRENCY_LOCKED`: ya tiene movimientos, la moneda principal no cambia"
+          description: "`CURRENCY_LOCKED`: ya tiene datos de plata (movimientos, Mi plata, presupuestos, tarjetas, cuentas, vacas, negocios...), la moneda principal no cambia"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -560,6 +565,8 @@ paths:
         Si `category` viene vacío, la descripción se envía a categorización IA (REQ-010).
         Si la IA no responde, la transacción se guarda con `category: null` y
         `source: sin_clasificar` (REQ-011). La respuesta incluye la alerta de presupuesto.
+        Si el movimiento esperó en la cola sin conexión del dispositivo, `pendingMs` dice cuánto:
+        Mi plata y la tarjeta lo cuentan desde que se anotó, no desde que llegó al servidor.
       requestBody:
         required: true
         content:
@@ -686,7 +693,13 @@ paths:
     put:
       tags: [Transactions]
       summary: Edita una transacción (REQ-008, REQ-012)
-      description: Si se envía `category`, `source` pasa a `manual` (corrección manual, REQ-012).
+      description: |
+        Si se envía `category`, `source` pasa a `manual` (corrección manual, REQ-012).
+        Un movimiento vinculado (`link` no nulo: lo creó una vaca, una cuenta, un negocio o una
+        tarjeta) no cambia su plata desde aquí: si cambia `amount`, `type`, `date`, `card`,
+        `installments` u `original`, responde 409 `LINKED_MOVEMENT` y se corrige desde la sección
+        que lo creó. Reenviar el mismo valor no cuenta como cambio. Descripción, categoría, emoción
+        y Kakeibo sí se pueden editar.
       requestBody:
         required: true
         content:
@@ -701,17 +714,28 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "LINKED_MOVEMENT — movimiento vinculado: su plata se corrige desde la sección que lo creó"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [Transactions]
       summary: Elimina una transacción (borrado lógico, RN-06)
       description: |
         Marca `deletedAt`; la fila se conserva para reportarla en `/sync/batch`. Sus soportes de pago
-        sí se borran del todo (fila y archivo, FT-0044).
+        sí se borran del todo (fila y archivo, FT-0044). Un movimiento vinculado (`link` no nulo)
+        solo se borra desde la sección que lo creó (p. ej. borrando el aporte o el retiro).
       responses:
         "204": { description: Eliminada }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "LINKED_MOVEMENT — movimiento vinculado: se borra desde la sección que lo creó"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /transactions/{id}/attachments:
     parameters:
@@ -2142,11 +2166,14 @@ paths:
         - Primero se valida todo el lote: si alguna operación es inválida responde 422
           (`details[].field` indica la operación, p. ej. `operations[3].serverId`) y no aplica nada.
         - Las operaciones se aplican en orden. `create` no duplica: si ese `localId` ya
-          existe para el usuario, se devuelve el mismo `serverId` en `synced`.
-        - Hay conflicto en `update`/`delete` cuando la transacción cambió en el servidor
-          después de `lastSyncedAt`. Gana el `updatedAt` más reciente (last-write-wins, RN-07):
-          `client_wins` aplica el cambio; `server_wins` lo descarta. Ambos casos van en
-          `conflicts` con la `serverVersion` final. Sin conflicto, va en `synced`.
+          existe para el usuario, se devuelve el mismo `serverId` en `synced`. Guarda lo mismo que
+          `POST /transactions`, incluida la moneda original (`original`) y la tasa.
+        - Un conflicto lo decide la versión, no el reloj (RN-07): hay conflicto en `update`/`delete`
+          cuando la transacción cambió en el servidor después de `lastSyncedAt` (la versión que vio
+          el dispositivo). Entonces gana el servidor (`server_wins`): el cambio se descarta y va en
+          `conflicts` con la `serverVersion`, sin importar el `updatedAt` del dispositivo (un celular
+          con la hora adelantada no pisa un cambio más nuevo). Un borrado en el servidor no se
+          revierte. Sin conflicto, va en `synced`.
         - Una transacción creada offline sin categoría se categoriza con IA al sincronizar,
           solo para las primeras `SYNC_AI_MAX` del lote (por defecto 20); las demás y las que
           la IA no logra clasificar quedan con `source: sin_clasificar`.
@@ -2245,6 +2272,14 @@ paths:
     post:
       tags: [Debts]
       summary: Crea una cuenta
+      description: >
+        Con `Idempotency-Key` (opcional) un doble toque o una respuesta perdida no crea otra cuenta:
+        repetir la llave con los mismos datos responde 201 con la misma cuenta y la cabecera
+        `Idempotent-Replayed: true` (sin volver a borrar el compromiso: `replacedCommitmentId` es
+        null). Con otros datos responde 409 `IDEMPOTENCY_KEY_REUSED`; si la cuenta creada con esa
+        llave ya se borró, 404.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
         required: true
         content:
@@ -2269,7 +2304,11 @@ paths:
                     UUID mal formado o sin cuotas: 422 en `replacesCommitmentId`.
       responses:
         "201":
-          description: Cuenta creada
+          description: Cuenta creada (o la misma de antes, si se repitió la `Idempotency-Key`)
+          headers:
+            Idempotent-Replayed:
+              description: "`true` si la llave ya se había usado y se devolvió la cuenta de la primera vez."
+              schema: { type: string, enum: ["true"] }
           content:
             application/json:
               schema:
@@ -2279,8 +2318,10 @@ paths:
                     required: [replacedCommitmentId]
                     properties:
                       replacedCommitmentId: { type: string, format: uuid, nullable: true, description: "El compromiso borrado, o null" }
-        "400": { $ref: "#/components/responses/BadRequest" }
+        "400": { $ref: "#/components/responses/IdempotencyKeyInvalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "NOT_FOUND: la cuenta creada con esa `Idempotency-Key` ya se borró" }
+        "409": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
   /debts/{id}:
@@ -2592,6 +2633,128 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { description: "RATE_LIMITED o TOO_MANY_PENDING" }
 
+  # ---------------------------------------------------------------- Vacas
+  # Solo lo relacionado con la moneda y el borrado; las demás rutas de /vacas no están aquí aún.
+  /vacas/join:
+    post:
+      tags: [Vacas]
+      summary: Entra a una vaca con su código
+      description: >
+        Las respuestas de vacas (lista, detalle, vista previa de la invitación) traen `currency`: la
+        moneda del creador, en la que van todos sus montos (`null` si aún no tiene una fija). Si la
+        moneda principal de quien entra es otra, 409 `CURRENCY_MISMATCH`. Si ya era miembro responde 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "201": { description: "Entró; detalle de la vaca (con `currency`)" }
+        "200": { description: "Ya era miembro; detalle de la vaca (con `currency`)" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "CURRENCY_MISMATCH — la vaca es en otra moneda; VACA_FULL — ya no caben más miembros"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /vacas/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    delete:
+      tags: [Vacas]
+      summary: Elimina una vaca (administradores)
+      description: >
+        Si otros miembros ya aportaron, no se borra (se perdería lo que puso cada uno): 409
+        `HAS_CONTRIBUTIONS`. El administrador puede salirse o pedirles que borren sus aportes.
+      responses:
+        "204": { description: Eliminada }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "FORBIDDEN: solo un administrador la elimina" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "HAS_CONTRIBUTIONS — otros miembros ya aportaron"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /vacas/{id}/contributions:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+    post:
+      tags: [Vacas]
+      summary: Registra un aporte propio
+      description: >
+        Crea el aporte y su gasto en Movimientos en una sola transacción (o quedan los dos o
+        ninguno). El gasto sale con `link.kind: vaca_contribution`: su plata se corrige o se borra
+        desde la vaca. Idempotente por `localId`. Si la moneda principal de quien aporta no es la de
+        la vaca (`currency`), 409 `CURRENCY_MISMATCH`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, date]
+              properties:
+                amount: { $ref: "#/components/schemas/Amount" }
+                date: { type: string, format: date, description: "No puede ser futura (422 en `date`)" }
+                note: { type: string, maxLength: 120, nullable: true }
+                category: { type: string, nullable: true, description: Clave de una categoría de gasto }
+                localId: { type: string, maxLength: 56, nullable: true }
+      responses:
+        "201":
+          description: Aporte registrado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  contribution: { type: object }
+                  transaction:
+                    allOf: [{ $ref: "#/components/schemas/Transaction" }]
+                    nullable: true
+                  vaca: { type: object, description: "Detalle de la vaca (con `currency`)" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CurrencyMismatch" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /businesses/join:
+    post:
+      tags: [Businesses]
+      summary: Entra a un negocio con su código
+      description: >
+        Las respuestas de negocios (lista y detalle) traen `currency`: la moneda del creador, en la
+        que van todos sus montos (`null` si aún no tiene una fija). Si la moneda principal de quien
+        entra es otra, 409 `CURRENCY_MISMATCH`. Si ya era socio responde 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "201": { description: "Entró; detalle del negocio (con `currency`)" }
+        "200": { description: "Ya era socio; detalle del negocio (con `currency`)" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "CURRENCY_MISMATCH — el negocio es en otra moneda; BUSINESS_FULL — ya no caben más socios"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /businesses/{id}/movements:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -2677,7 +2840,8 @@ paths:
         Sale del negocio como movimiento `withdrawal` y entra como ingreso "Retiro de {negocio}" en
         Otros ingresos de las finanzas personales de quien lo hace. No baja la utilidad del negocio.
         Solo ese socio lo puede deshacer (DELETE del movimiento), y al deshacerlo se borra también el
-        ingreso. Con el mismo `localId` responde 200 con el que ya estaba.
+        ingreso. Con el mismo `localId` responde 200 con el que ya estaba. Si la moneda principal de
+        quien retira no es la del negocio (`currency`), 409 `CURRENCY_MISMATCH`.
       requestBody:
         required: true
         content:
@@ -2705,6 +2869,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "FORBIDDEN: el lector no retira" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CurrencyMismatch" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
   /businesses/{id}/export:
@@ -3393,6 +3558,13 @@ components:
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
 
   responses:
+    CurrencyMismatch:
+      description: >-
+        CURRENCY_MISMATCH — la vaca o el negocio lleva sus montos en otra moneda (`currency`, la de
+        quien lo creó) y la moneda principal de la persona es otra: por ahora no se mezclan
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     IdempotencyKeyInvalid:
       description: "VALIDATION_ERROR — `Idempotency-Key` mal formada (detalle en el campo `Idempotency-Key`)"
       content:
@@ -3988,7 +4160,7 @@ components:
           description: Cómo se asignó la categoría; sin_clasificar cuando la IA falló.
         date: { type: string, format: date }
         createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time, description: Usado para last-write-wins (RN-07) }
+        updatedAt: { type: string, format: date-time, description: "Última modificación en el servidor; con `lastSyncedAt` decide los conflictos de `/sync/batch` (RN-07)" }
         deletedAt: { type: string, format: date-time, nullable: true }
         card:
           type: object
@@ -4009,6 +4181,21 @@ components:
         emotion: { $ref: "#/components/schemas/NullableEmotion" }
         kakeibo: { $ref: "#/components/schemas/NullableKakeibo" }
         original: { $ref: "#/components/schemas/OriginalAmount" }
+        link:
+          type: object
+          nullable: true
+          required: [kind, id, parentId]
+          description: >
+            De dónde salió el movimiento si lo creó otra sección: un aporte a una vaca, un abono o el
+            saldo de una cuenta, un retiro de un negocio o un ajuste de tarjeta. Su plata solo se
+            corrige desde allá (PUT y DELETE responden 409 `LINKED_MOVEMENT`). `null` si lo anotó la
+            persona, o si quien hizo el aporte o el retiro ya salió de la vaca o del negocio.
+          properties:
+            kind:
+              type: string
+              enum: [vaca_contribution, debt_payment, debt_settlement, business_withdrawal, card_adjustment]
+            id: { type: string, format: uuid, description: "El registro que lo creó (aporte, abono, cuenta, retiro o ajuste)" }
+            parentId: { type: string, format: uuid, description: "Dónde vive ese registro (vaca, cuenta, negocio o tarjeta)" }
     OriginalAmount:
       type: object
       nullable: true
@@ -4082,6 +4269,14 @@ components:
           description: |
             Opcional. Id que genera el cliente antes de enviar. Si llega de nuevo (la respuesta
             anterior se perdió), se devuelve la transacción ya guardada en lugar de crear otra.
+        pendingMs:
+          type: integer
+          minimum: 0
+          maximum: 15552000000
+          description: |
+            Opcional. Cuántos milisegundos esperó el movimiento en la cola del dispositivo antes de
+            enviarse (máximo 180 días). Mi plata y la tarjeta lo cuentan desde que se anotó.
+            Fuera de rango o no entero: 422 en el campo `pendingMs`.
     TransactionUpdate:
       type: object
       minProperties: 1
@@ -4357,7 +4552,7 @@ components:
           format: date-time
           description: |
             Hora en que se hizo el cambio en el dispositivo. Obligatoria en `update` y
-            `delete`; se compara con el `updatedAt` del servidor (last-write-wins, RN-07).
+            `delete`, pero no decide los conflictos: los decide `lastSyncedAt` (RN-07).
         transaction:
           type: object
           description: |
@@ -4401,13 +4596,13 @@ components:
             properties:
               localId: { type: string }
               serverId: { type: string, format: uuid }
-              resolution: { type: string, enum: [server_wins, client_wins] }
+              resolution: { type: string, enum: [server_wins], description: Siempre gana el servidor. }
               serverVersion:
                 type: object
                 nullable: true
                 allOf: [{ $ref: "#/components/schemas/Transaction" }]
                 description: |
-                  Versión que queda en el servidor (la del cliente si ganó). `null` si el
+                  Versión que queda en el servidor. `null` si el
                   `serverId` no existe o es de otro usuario: el cliente debe descartar el cambio.
         serverChanges:
           type: array
