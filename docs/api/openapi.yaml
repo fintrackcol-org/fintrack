@@ -695,8 +695,7 @@ paths:
       summary: Edita una transacción (REQ-008, REQ-012)
       description: |
         Si se envía `category`, `source` pasa a `manual` (corrección manual, REQ-012).
-        Un movimiento vinculado (`link` no nulo: lo creó una vaca, una cuenta, un negocio o una
-        tarjeta) no cambia su plata desde aquí: si cambia `amount`, `type`, `date`, `card`,
+        Un movimiento vinculado (`link` no nulo: lo creó una vaca, una cuenta o un negocio) no cambia su plata desde aquí: si cambia `amount`, `type`, `date`, `card`,
         `installments` u `original`, responde 409 `LINKED_MOVEMENT` y se corrige desde la sección
         que lo creó. Reenviar el mismo valor no cuenta como cambio. Descripción, categoría, emoción
         y Kakeibo sí se pueden editar.
@@ -2174,6 +2173,9 @@ paths:
           `conflicts` con la `serverVersion`, sin importar el `updatedAt` del dispositivo (un celular
           con la hora adelantada no pisa un cambio más nuevo). Un borrado en el servidor no se
           revierte. Sin conflicto, va en `synced`.
+        - Un movimiento vinculado (`link` no nulo) tampoco cambia su plata ni se borra por aquí: esa
+          operación vuelve en `conflicts` como `server_wins`, con el aviso `linkedMovement` en
+          `notices`, y el resto del lote se aplica normal (antes respondía 409 a todo el lote).
         - Una transacción creada offline sin categoría se categoriza con IA al sincronizar,
           solo para las primeras `SYNC_AI_MAX` del lote (por defecto 20); las demás y las que
           la IA no logra clasificar quedan con `source: sin_clasificar`.
@@ -4187,15 +4189,15 @@ components:
           required: [kind, id, parentId]
           description: >
             De dónde salió el movimiento si lo creó otra sección: un aporte a una vaca, un abono o el
-            saldo de una cuenta, un retiro de un negocio o un ajuste de tarjeta. Su plata solo se
+            saldo de una cuenta o un retiro de un negocio. Su plata solo se
             corrige desde allá (PUT y DELETE responden 409 `LINKED_MOVEMENT`). `null` si lo anotó la
             persona, o si quien hizo el aporte o el retiro ya salió de la vaca o del negocio.
           properties:
             kind:
               type: string
-              enum: [vaca_contribution, debt_payment, debt_settlement, business_withdrawal, card_adjustment]
-            id: { type: string, format: uuid, description: "El registro que lo creó (aporte, abono, cuenta, retiro o ajuste)" }
-            parentId: { type: string, format: uuid, description: "Dónde vive ese registro (vaca, cuenta, negocio o tarjeta)" }
+              enum: [vaca_contribution, debt_payment, debt_settlement, business_withdrawal]
+            id: { type: string, format: uuid, description: "El registro que lo creó (aporte, abono, cuenta o retiro)" }
+            parentId: { type: string, format: uuid, description: "Dónde vive ese registro (vaca, cuenta o negocio)" }
     OriginalAmount:
       type: object
       nullable: true
@@ -4612,13 +4614,14 @@ components:
           description: |
             Avisos de cosas que el servidor ajustó para no perder lo digitado offline. `cardDropped`:
             la tarjeta ya no es válida (borrada, ajena, inexistente o el movimiento no es un gasto);
-            el gasto se guardó sin tarjeta.
+            el gasto se guardó sin tarjeta. `dateClamped`: la fecha era futura y quedó con la de hoy.
+            `linkedMovement`: la operación tocaba la plata de un movimiento vinculado y no se aplicó.
           items:
             type: object
             required: [localId, code]
             properties:
               localId: { type: string }
-              code: { type: string, enum: [cardDropped] }
+              code: { type: string, enum: [cardDropped, dateClamped, linkedMovement] }
         syncedAt:
           type: string
           format: date-time

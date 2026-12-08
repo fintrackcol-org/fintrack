@@ -125,7 +125,6 @@ const LINK_MESSAGES = {
   debt_payment: () => t('Este movimiento es un abono a una cuenta: corrígelo desde la cuenta'),
   debt_settlement: () => t('Este movimiento salió de saldar una cuenta: corrígelo desde la cuenta'),
   business_withdrawal: () => t('Este movimiento es un retiro de un negocio: corrígelo desde el negocio'),
-  card_adjustment: () => t('Este movimiento es un ajuste de tu tarjeta: corrígelo desde la tarjeta'),
 };
 
 /**

@@ -19,7 +19,7 @@ import { t } from '../i18n/index.js';
  *   Operaciones aplicadas sin conflicto. Los `create` y `update` traen la transacción guardada,
  *   porque no vuelven en `serverChanges` y el dispositivo necesita la categoría que le quedó.
  * @property {Array<{ localId: string, serverId: string, resolution: 'server_wins', serverVersion: TransactionRecord|null }>} conflicts Operaciones que chocaron con un cambio del servidor.
- * @property {Array<{ localId: string, code: 'cardDropped' }>} notices Cosas que el servidor ajustó para no perder lo digitado offline (p. ej. una tarjeta que ya no vale).
+ * @property {Array<{ localId: string, code: 'cardDropped'|'dateClamped'|'linkedMovement' }>} notices Cosas que el servidor ajustó para no perder lo digitado offline (p. ej. una tarjeta que ya no vale).
  * @property {TransactionRecord[]} serverChanges Lo que cambió en el servidor desde `lastSyncedAt`.
  * @property {Date} syncedAt Hora del servidor para la próxima sincronización.
  */
@@ -170,6 +170,16 @@ async function applyChange(userId, operation, current, lastSyncedAt, touched, no
   const changedOnServer =
     !touched.has(serverId) && (lastSyncedAt === null || current.updatedAt > lastSyncedAt);
   if (changedOnServer) {
+    return {
+      conflict: { localId, serverId, resolution: 'server_wins', serverVersion: current },
+      touched: serverId,
+    };
+  }
+
+  // Un vinculado (RIN-009) no cambia su plata ni se borra desde aquí: es un choque de esta operación,
+  // no un error de todo el lote (la cola de la web lo reintentaría sin fin).
+  if (current.link && (operation.op === 'delete' || transactions.changesMoney(current, operation.transaction))) {
+    notices.push({ localId, code: 'linkedMovement' });
     return {
       conflict: { localId, serverId, resolution: 'server_wins', serverVersion: current },
       touched: serverId,

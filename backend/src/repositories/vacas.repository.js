@@ -230,10 +230,11 @@ export async function updateVaca(id, changes) {
  * Elimina una vaca con sus miembros, invitaciones y aportes (ON DELETE CASCADE). Los gastos que
  * dejaron los aportes en los movimientos de cada miembro se conservan.
  * @param {string} id
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] El de la transacción que bloqueó la vaca.
  * @returns {Promise<void>}
  */
-export async function deleteVaca(id) {
-  await pool.query('DELETE FROM vacas WHERE id = $1', [id]);
+export async function deleteVaca(id, client = pool) {
+  await client.query('DELETE FROM vacas WHERE id = $1', [id]);
 }
 
 /**
@@ -488,10 +489,11 @@ export async function claimReminder(id, hours) {
  * se puede pasar a meta personal).
  * @param {string} vacaId
  * @param {string} userId
+ * @param {import('pg').PoolClient|import('pg').Pool} [client]
  * @returns {Promise<boolean>}
  */
-export async function hasContributionsFromOthers(vacaId, userId) {
-  const { rows } = await pool.query(
+export async function hasContributionsFromOthers(vacaId, userId, client = pool) {
+  const { rows } = await client.query(
     `SELECT EXISTS (
        SELECT 1 FROM vaca_aportes
        WHERE vaca_id = $1 AND usuario_id IS DISTINCT FROM $2 AND deleted_at IS NULL

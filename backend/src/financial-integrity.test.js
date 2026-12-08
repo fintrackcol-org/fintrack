@@ -350,7 +350,7 @@ test('FI-05 el movimiento de un abono y el de saldar no se editan ni se borran p
   });
 });
 
-test('FI-05b la sincronización sin conexión tampoco cambia el monto de un movimiento vinculado', options, async () => {
+test('FI-05b la sincronización sin conexión tampoco cambia el monto de un movimiento vinculado, y el resto del lote sí entra', options, async () => {
   await withApi(async (api) => {
     const me = await newUser();
     const debtId = await newDebt(api, me, 80_000);
@@ -360,19 +360,38 @@ test('FI-05b la sincronización sin conexión tampoco cambia el monto de un movi
       body: { amount: 20_000, createTransaction: true },
     });
     const tx = paid.body.transaction;
+    const [changeId, deleteId, createId] = [randomUUID(), randomUUID(), randomUUID()];
     const res = await api('/sync/batch', {
       method: 'POST',
       token: me.token,
       body: {
         lastSyncedAt: new Date(Date.now() + 60_000).toISOString(),
         operations: [
-          { op: 'update', localId: randomUUID(), serverId: tx.id, updatedAt: new Date().toISOString(), transaction: { amount: 1 } },
+          { op: 'update', localId: changeId, serverId: tx.id, updatedAt: new Date().toISOString(), transaction: { amount: 1 } },
+          { op: 'delete', localId: deleteId, serverId: tx.id, updatedAt: new Date().toISOString() },
+          {
+            op: 'create',
+            localId: createId,
+            updatedAt: new Date().toISOString(),
+            transaction: { amount: 5_000, type: 'gasto', description: 'Almuerzo', date: today() },
+          },
         ],
       },
     });
-    assert.equal(res.status, 409, JSON.stringify(res.body));
-    assert.equal(res.body.error.code, 'LINKED_MOVEMENT');
-    assert.equal((await api(`/transactions/${tx.id}`, { token: me.token })).body.amount, 20_000);
+    // Un 409 de todo el lote dejaba trabada para siempre la cola de la web, que no conoce `link`.
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(
+      res.body.conflicts.map((c) => [c.localId, c.resolution]),
+      [[changeId, 'server_wins'], [deleteId, 'server_wins']],
+    );
+    assert.deepEqual(
+      res.body.notices.filter((n) => n.code === 'linkedMovement').map((n) => n.localId),
+      [changeId, deleteId],
+    );
+    assert.deepEqual(res.body.synced.map((s) => s.localId), [createId]);
+    const after = await api(`/transactions/${tx.id}`, { token: me.token });
+    assert.equal(after.body.amount, 20_000);
+    assert.equal(after.body.deletedAt, null);
   });
 });
 
@@ -770,5 +789,91 @@ test('FI-28 dos «Actualizar con el banco» a la vez dejan un solo «Cargos del 
     );
     assert.equal(rows[0].n, 1, 'un solo gasto de cargos');
     assert.equal((await api(`/cards/${cardId}`, { token: me.token })).body.used, 600_000);
+  });
+});
+
+/* ---------- Revisión independiente (8-dic-2026) ---------- */
+
+test('FI-29 borrar un abono mientras se salda la cuenta: espera y no lo saca de una cuenta ya saldada', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const debtId = await newDebt(api, me, 100_000);
+    const paid = await api(`/debts/${debtId}/payments`, {
+      method: 'POST',
+      token: me.token,
+      body: { amount: 40_000, createTransaction: true },
+    });
+    const paymentId = paid.body.payment.id;
+    // Otra petición está saldando: tiene la cuenta bloqueada y ya contó el abono de 40.000.
+    const other = await pool.connect();
+    let removing;
+    try {
+      await other.query('BEGIN');
+      await other.query('SELECT 1 FROM cuentas_personales WHERE id = $1 FOR UPDATE', [debtId]);
+      removing = api(`/debts/${debtId}/payments/${paymentId}`, { method: 'DELETE', token: me.token });
+      await new Promise((r) => setTimeout(r, 300));
+      await other.query('UPDATE cuentas_personales SET saldada_at = now() WHERE id = $1', [debtId]);
+      await other.query('COMMIT');
+    } finally {
+      other.release();
+    }
+    const removed = await removing;
+    assert.equal(removed.status, 404, JSON.stringify(removed.body));
+    const { rows } = await pool.query('SELECT count(*)::int AS n FROM abonos_cuenta WHERE id = $1', [paymentId]);
+    assert.equal(rows[0].n, 1, 'el abono sigue: la cuenta saldada lo contó');
+    const { rows: tx } = await pool.query('SELECT deleted_at FROM transacciones WHERE id = $1', [
+      paid.body.transaction.id,
+    ]);
+    assert.equal(tx[0].deleted_at, null, 'su movimiento también sigue');
+  });
+});
+
+test('FI-30 el «Cargos del banco» de un ajuste de tarjeta se puede borrar desde Movimientos', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const created = await api('/cards', {
+      method: 'POST',
+      token: me.token,
+      body: { network: 'amex', tier: 'blue', last4: '4321', limit: 1_000_000, available: 600_000, paymentDay: 15 },
+    });
+    // Un error de digitación: 100.000 en vez de 1.000.000 deja un cargo grande que nadie más deshace.
+    await api(`/cards/${created.body.id}/sync-with-bank`, { method: 'POST', token: me.token, body: { available: 100_000 } });
+    const { rows } = await pool.query(
+      'SELECT id FROM transacciones WHERE usuario_id = $1 AND deleted_at IS NULL',
+      [me.id],
+    );
+    assert.equal(rows.length, 1);
+    const charge = await api(`/transactions/${rows[0].id}`, { token: me.token });
+    assert.equal(charge.body.link, null);
+    const res = await api(`/transactions/${rows[0].id}`, { method: 'DELETE', token: me.token });
+    assert.equal(res.status, 204, JSON.stringify(res.body));
+  });
+});
+
+test('FI-31 borrar una vaca mientras otro miembro aporta: el aporte no se pierde en cascada', options, async () => {
+  await withApi(async (api) => {
+    const owner = await newUser();
+    const member = await newUser();
+    const vacaId = await vacaWith(api, owner, [member]);
+    // El aporte del otro miembro va a mitad de su transacción (todavía sin confirmar).
+    const other = await pool.connect();
+    let deleting;
+    try {
+      await other.query('BEGIN');
+      await other.query(
+        'INSERT INTO vaca_aportes (vaca_id, usuario_id, monto, fecha) VALUES ($1, $2, 10000, $3)',
+        [vacaId, member.id, today()],
+      );
+      deleting = api(`/vacas/${vacaId}`, { method: 'DELETE', token: owner.token });
+      await new Promise((r) => setTimeout(r, 300));
+      await other.query('COMMIT');
+    } finally {
+      other.release();
+    }
+    const res = await deleting;
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'HAS_CONTRIBUTIONS');
+    const { rows } = await pool.query('SELECT count(*)::int AS n FROM vaca_aportes WHERE vaca_id = $1', [vacaId]);
+    assert.equal(rows[0].n, 1);
   });
 });

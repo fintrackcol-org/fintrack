@@ -24,17 +24,18 @@ import { pool } from '../config/db.js';
  */
 
 /**
- * @typedef {'vaca_contribution'|'debt_payment'|'debt_settlement'|'business_withdrawal'|'card_adjustment'} LinkKind
+ * @typedef {'vaca_contribution'|'debt_payment'|'debt_settlement'|'business_withdrawal'} LinkKind
  *   Aporte a una meta o vaca (`parentId` = la vaca), abono o saldo de una cuenta con personas
- *   (`parentId` = la cuenta), retiro de un negocio (`parentId` = el negocio) o ajuste con el banco de
- *   una tarjeta (`parentId` = la tarjeta).
+ *   (`parentId` = la cuenta) o retiro de un negocio (`parentId` = el negocio).
  */
 
 /**
  * El vínculo de `t` con la función que lo creó. Uno confirmado desde Pagos por confirmar no cuenta:
  * ese registro solo dice que ya se confirmó, y el movimiento es la verdad. El aporte o el retiro de
  * quien ya salió de la vaca o del negocio tampoco: desde allá ya no lo puede corregir, así que su
- * movimiento vuelve a ser solo suyo (el registro del grupo se conserva).
+ * movimiento vuelve a ser solo suyo (el registro del grupo se conserva). El «Cargos del banco» de un
+ * ajuste de tarjeta tampoco: ningún lado deshace un ajuste, así que bloquearlo dejaría un error de
+ * digitación sin arreglo; se corrige desde Movimientos, como antes.
  */
 const LINK = `(SELECT json_build_object('kind', l.kind, 'id', l.id, 'parentId', l.parent_id) FROM (
     SELECT 'vaca_contribution' AS kind, a.id, a.vaca_id AS parent_id FROM vaca_aportes a
@@ -44,7 +45,6 @@ const LINK = `(SELECT json_build_object('kind', l.kind, 'id', l.id, 'parentId', 
     UNION ALL SELECT 'debt_settlement', d.id, d.id FROM cuentas_personales d WHERE d.transaccion_id = t.id
     UNION ALL SELECT 'business_withdrawal', m.id, m.negocio_id FROM negocio_movimientos m WHERE m.transaccion_id = t.id
         AND EXISTS (SELECT 1 FROM negocio_socios ns WHERE ns.negocio_id = m.negocio_id AND ns.usuario_id = t.usuario_id)
-    UNION ALL SELECT 'card_adjustment', j.id, j.tarjeta_id FROM ajustes_tarjeta j WHERE j.transaccion_id = t.id
   ) l LIMIT 1)`;
 
 export const COLUMNS = `t.id, t.usuario_id AS "userId", t.monto::float8 AS amount,

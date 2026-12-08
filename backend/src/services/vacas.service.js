@@ -606,10 +606,15 @@ export async function update(userId, id, changes) {
  */
 export async function remove(userId, id) {
   await requireAdmin(userId, id);
-  if (await repo.hasContributionsFromOthers(id, userId)) {
-    throw new AppError(409, 'HAS_CONTRIBUTIONS', t('Otros miembros ya aportaron: la vaca no se puede borrar sin perder su historial'));
-  }
-  await repo.deleteVaca(id);
+  // Con la vaca bloqueada, un aporte que entra a la vez espera (su llave foránea pide la fila) y
+  // falla al ver la vaca borrada, o termina antes y este borrado lo ve.
+  await withTransaction(async (client) => {
+    await client.query('SELECT 1 FROM vacas WHERE id = $1 FOR UPDATE', [id]);
+    if (await repo.hasContributionsFromOthers(id, userId, client)) {
+      throw new AppError(409, 'HAS_CONTRIBUTIONS', t('Otros miembros ya aportaron: la vaca no se puede borrar sin perder su historial'));
+    }
+    await repo.deleteVaca(id, client);
+  });
 }
 
 /**
