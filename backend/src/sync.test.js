@@ -188,10 +188,10 @@ test('creado sin categoría y sin IA disponible queda sin_clasificar', options, 
   }
 });
 
-// Regla aprobada el 8-dic-2026 (auditoría, sincronización): si alguien cambió el movimiento después de
-// la versión que vio el dispositivo, gana el servidor sin importar la hora que diga el celular. Antes
-// ganaba el `updatedAt` más reciente, y un celular con la hora adelantada pisaba cambios más nuevos.
-test('conflicto: gana el servidor si cambió después de lo que vio el dispositivo (RN-07)', options, async () => {
+// RN-07 (8-dic-2026): si el movimiento cambió en el servidor después de lo que vio el dispositivo, gana
+// el `updatedAt` más reciente, pero una hora del dispositivo en el futuro no cuenta: un celular con la
+// hora adelantada no pisa un cambio más nuevo.
+test('conflicto: gana el servidor si es más nuevo o si la hora del celular está en el futuro (RN-07)', options, async () => {
   await withApi(async (api) => {
     const token = await newUserToken();
     const first = await sync(api, token, null, [
@@ -227,6 +227,32 @@ test('conflicto: gana el servidor si cambió después de lo que vio el dispositi
     assert.equal(newer.body.conflicts[0].resolution, 'server_wins', 'la hora del celular no decide');
     assert.equal(newer.body.conflicts[0].serverVersion.amount, 15000);
     assert.equal((await api(`/transactions/${serverId}`, { token })).body.amount, 15000);
+  });
+});
+
+// La web manda un solo `lastSyncedAt` por lote y no lo avanza con lo que guarda con conexión: su propio
+// borrado sin conexión de algo que editó antes con conexión debe aplicarse (revisión del paso a producción).
+test('conflicto: un cambio sin conexión más nuevo y con hora creíble se aplica (client_wins)', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const first = await sync(api, token, null, [
+      { op: 'create', localId: 'loc-1', transaction: expense() },
+    ]);
+    const serverId = first.body.synced[0].serverId;
+    const lastSyncedAt = first.body.syncedAt;
+
+    // Con conexión la corrige (updated_at sube); luego, sin señal, la borra por duplicada.
+    await api(`/transactions/${serverId}`, { method: 'PUT', token, body: { amount: 15000 } });
+    await new Promise((r) => setTimeout(r, 20));
+    const deletedAt = new Date().toISOString();
+
+    const res = await sync(api, token, lastSyncedAt, [
+      { op: 'delete', localId: 'loc-1', serverId, updatedAt: deletedAt },
+    ]);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.conflicts.length, 1);
+    assert.equal(res.body.conflicts[0].resolution, 'client_wins');
+    assert.equal((await api(`/transactions/${serverId}`, { token })).status, 404);
   });
 });
 

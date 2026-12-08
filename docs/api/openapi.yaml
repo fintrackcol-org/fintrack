@@ -2180,12 +2180,13 @@ paths:
         - Las operaciones se aplican en orden. `create` no duplica: si ese `localId` ya
           existe para el usuario, se devuelve el mismo `serverId` en `synced`. Guarda lo mismo que
           `POST /transactions`, incluida la moneda original (`original`) y la tasa.
-        - Un conflicto lo decide la versión, no el reloj (RN-07): hay conflicto en `update`/`delete`
-          cuando la transacción cambió en el servidor después de `lastSyncedAt` (la versión que vio
-          el dispositivo). Entonces gana el servidor (`server_wins`): el cambio se descarta y va en
-          `conflicts` con la `serverVersion`, sin importar el `updatedAt` del dispositivo (un celular
-          con la hora adelantada no pisa un cambio más nuevo). Un borrado en el servidor no se
-          revierte. Sin conflicto, va en `synced`.
+        - Conflictos (RN-07): hay conflicto en `update`/`delete` cuando la transacción cambió en el
+          servidor después de `lastSyncedAt` (la versión que vio el dispositivo). Gana el `updatedAt`
+          más reciente (`server_wins`: el cambio se descarta; `client_wins`: se aplica encima), pero un
+          `updatedAt` del dispositivo más de 2 minutos en el futuro según el servidor no cuenta y gana
+          el servidor (un celular con la hora adelantada no pisa un cambio más nuevo). Los dos van en
+          `conflicts` con la `serverVersion`. Un borrado en el servidor no se revierte. Sin
+          conflicto, va en `synced`.
         - Un movimiento vinculado (`link` no nulo) tampoco cambia su plata ni se borra por aquí: esa
           operación vuelve en `conflicts` como `server_wins`, con el aviso `linkedMovement` en
           `notices`, y el resto del lote se aplica normal (antes respondía 409 a todo el lote).
@@ -4612,7 +4613,7 @@ components:
             properties:
               localId: { type: string }
               serverId: { type: string, format: uuid }
-              resolution: { type: string, enum: [server_wins], description: Siempre gana el servidor. }
+              resolution: { type: string, enum: [server_wins, client_wins], description: 'server_wins: no se aplicó; client_wins: se aplicó encima de un cambio del servidor.' }
               serverVersion:
                 type: object
                 nullable: true
