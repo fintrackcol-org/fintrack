@@ -42,12 +42,15 @@ ORDER BY mes;
 
 -- Consulta 2 · personas por franja de cobertura en los últimos 30 días (solo quienes anotaron
 -- al menos un gasto propio). Devuelve solo la etiqueta, la franja y cuántas personas caen ahí.
+-- Si se corre antes del 13-dic-2026 la ventana es más corta: nunca cuenta gastos de antes del
+-- 13-nov, que no podían tener etiquetas y bajarían el % sin ser real.
 WITH g AS (
   SELECT t.usuario_id, t.kakeibo, t.emocion
   FROM transacciones t
   WHERE t.tipo = 'gasto'
     AND t.deleted_at IS NULL
     AND t.created_at >= now() - interval '30 days'
+    AND t.created_at AT TIME ZONE 'America/Bogota' >= '2026-11-13'
     AND NOT EXISTS (SELECT 1 FROM abonos_cuenta x      WHERE x.transaccion_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM cuentas_personales x WHERE x.transaccion_id = t.id)
     AND NOT EXISTS (SELECT 1 FROM vaca_aportes x       WHERE x.transaccion_id = t.id)
