@@ -22,3 +22,6 @@ lighthouse-reports/
 
 # Soportes de pago guardados en el disco en desarrollo (FT-0044)
 backend/uploads/
+
+# Resultados de consultas a producción: nunca se suben (B18-1)
+db/consultas/*.csv
