@@ -11,7 +11,7 @@ Métodos, Deuda, Agente y Comercial.
 
 > **Fuentes.** «Contratos y catálogos Rinde 1.0 v3.3 (6-dic-2026)», §7 *Eventos, privacidad y metas
 > de la beta* (Drive › 01 Gestión de sprints › 00 Plan maestro Rinde 1.0): nombres, grupos, dueños y
-> metas. **E0-15 V1.1** (permiso de datos, decidido el 11-dic): qué pasa antes del permiso (PD5) y el
+> metas. **E0-15 V1.1** (permiso de datos, decidido el 11-dic; Drive › 03 Desarrollo tecnológico › Arquitectura de software › «E0-15 — Contrato del permiso de datos — V1.1»): qué pasa antes del permiso (PD5) y el
 > ciclo de vida de la capa (§5.5, PE5). Este documento agrega cuándo se dispara cada evento, sus
 > parámetros y cómo no contarlo dos veces.
 
@@ -196,6 +196,10 @@ quedó guardado:
    - `_signOut()` (cerrar sesión), antes de `pushControllerProvider.unregister()`.
    - `leaveDeleted()` (cuenta eliminada), antes de `_holder.clear()`.
    - El aviso de sesión vencida (`_holder.onExpired` en `build()`), antes de cambiar el estado.
+
+   Va al principio de cada salida y no en `_forget()`, porque `_forget()` tiene un retorno temprano
+   para las cuentas reales. `shutdown()` también sube un número de sesión de la capa, para que se
+   descarte un evento que estuviera en camino de la sesión anterior (E0-15 V1.1, N18).
 4. **Al retirar el permiso** en Cuenta (`PUT /api/v1/users/me/data-consent`, E0-15 V1.1):
    `shutdown()` antes de mandar la petición.
 
@@ -253,8 +257,8 @@ Estos sí salen, con la regla de la sección 4:
 
 | Evento | Cuándo | Parámetros | Métrica (§7) | Sin duplicar |
 |---|---|---|---|---|
-| `account_created` | El servidor confirma una cuenta nueva **y** la capa ya estaba encendida en ese momento (cuenta creada después del permiso) | `metodo` (`google`, `correo`) | Embudo cuenta → plan. La cifra oficial de cuentas nuevas es la del servidor | Solo si el servidor responde que la cuenta es nueva. Si la capa estaba apagada, no se envía nunca |
-| `financial_plan_created` | El servidor confirma el primer plan de la cuenta, con la capa encendida | `pantalla` | Primer plan: la meta (≥65 % en 7 días) se mide en el servidor, porque su denominador («nuevos que iniciaron») es de antes del permiso. Firebase solo lo usa para embudos | Una vez por cuenta: solo si el servidor confirma que es el primero |
+| `account_created` | El servidor creó la cuenta **en esta sesión** (registro con correo o con Google) y el permiso se confirmó **a continuación en la misma sesión**: se envía en cuanto llega el 200 que trae `dataConsent: true` (subida de «Guarda tu plan» o `PUT /api/v1/users/me/data-consent`) y la capa queda encendida | `metodo` (`google`, `correo`) | Embudo cuenta → plan. La cifra oficial de cuentas nuevas es la del servidor | Una sola vez por cuenta (E0-15 V1.1 §7, N30). La app recuerda en memoria «cuenta nueva en esta sesión»; si la sesión cambia o se cierra antes del permiso, se descarta y no se envía nunca. Los reintentos no lo duplican |
+| `financial_plan_created` | El servidor guardó el primer plan de la cuenta en esta sesión y el permiso se confirmó en la misma sesión (misma regla que `account_created`), o el primer plan se guarda más tarde con la capa ya encendida | `pantalla` | Primer plan: la meta (≥65 % en 7 días) se mide en el servidor, porque su denominador («nuevos que iniciaron») es de antes del permiso. Firebase solo lo usa para embudos | Una vez por cuenta: solo si el servidor confirma que es el primero |
 | `first_transaction_created` | El servidor confirma el **primer** movimiento de la cuenta | `metodo` (`texto`, `voz`, `rapido`) | Primer movimiento (meta ≥60 % en 7 días; la cifra oficial es la del servidor) | Una sola vez por cuenta. Ese movimiento **no** envía también `transaction_created` |
 | `transaction_created` | El servidor confirma un movimiento nuevo hecho desde la app, del **segundo** en adelante (no WhatsApp) | `metodo` (`texto`, `voz`, `rapido`) | Cómo anotan (texto o voz). D1, D7 y D30 se calculan en la base, no aquí | Uno por movimiento |
 
@@ -361,6 +365,10 @@ de Firebase solo para QA.
   se enciende hasta leer `/users/me`; en las tres salidas de `session_controller.dart`, `shutdown()`
   ocurre antes del primer `await`.
 - `git grep FirebaseAnalytics.instance` solo aparece en `rinde-mobile/lib/core/analytics`.
+- **Arranque en frío** (E0-15 V1.1 §5.5, N19): con `true` guardado en el teléfono, después de un
+  cierre forzado, un fallo, la sesión vencida, sin conexión y con cambio de cuenta, no sale ningún
+  evento antes de leer `/users/me`. **Si E0-9 no lo puede demostrar, la analítica no se activa en
+  producción** (PE5).
 - Antes de la beta (S9), Julián o César revisan en DebugView un recorrido completo y confirman que
   ningún evento lleva montos, textos, emociones, Kakeibo, perfil ni respuestas, que nada sale antes
   del permiso, que `ambiente` llega bien y que los eventos «una sola vez» no se repiten.
