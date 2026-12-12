@@ -1,13 +1,13 @@
 # Contrato · Motor de deuda (B20-1)
 
-**Versión 2.1** · **Estado:** propuesta para revisión del equipo · **Dueño:** David (servidor) · **Aprueban:** Nicolás (app), Felipe (motor parte 2 y diagnóstico) y Julián (casos de referencia y recomendador)
+**Versión 2.2** · **Estado:** aprobado por David el 12-dic-2026 (decisión 6: tarjetas después de la beta) · **Dueño:** David (servidor) · **Aprueba:** David (desde el 12-dic-2026 los contratos los aprueba solo él)
 **Tareas que dependen de este contrato:** B20-4, B20-5 y B20-7 (David) · B20-4b, B20-15 y B21-2 (Felipe) · B20-3 y B21-1 (Julián) · B20-3b (César) · B20-6 (Nicolás)
 
 Este documento fija, antes de programar, qué recibe y qué devuelve el motor que simula cómo salir de las deudas. Es la única fuente de verdad: si un ejemplo y una regla no coinciden, manda la regla y el ejemplo es un error que se reporta.
 
 El motor **solo calcula**. No usa IA, no promete ahorros, no mueve plata, no registra pagos y no toca saldos. Lo que devuelve es una **simulación con supuestos**, nunca el estado real de un crédito ni una obligación.
 
-Base aprobada: §1 de `CONTRATOS_Y_CATALOGOS_V3.3.md`. Donde este contrato cambia o precisa algo de esa sección, lo dice. Los cambios frente a las versiones 1 y 2 están en §14.
+Base aprobada: §1 de `CONTRATOS_Y_CATALOGOS_V3.3.md`. Donde este contrato cambia o precisa algo de esa sección, lo dice. Los cambios frente a las versiones 1, 2 y 2.1 están en §14.
 
 ## 1. Qué es y dónde vive
 
@@ -44,7 +44,7 @@ Base aprobada: §1 de `CONTRATOS_Y_CATALOGOS_V3.3.md`. Donde este contrato cambi
 | Campo | Tipo | Obligatorio | Regla |
 |---|---|---|---|
 | `today` | fecha `AAAA-MM-DD` | sí | La pone el endpoint con la zona horaria de la persona. Solo decide qué está en mora |
-| `start` | mes `AAAA-MM` | no | Por defecto el mes de `today`. Es el mes 1 de la simulación |
+| `start` | mes `AAAA-MM` | no | Por defecto el mes de `today`. Es el mes 1 de la simulación. Va de `2000-01` a `9970-01`, para que el mes 360 quepa en `AAAA-MM` |
 | `currency` | ISO 4217 | sí | Se devuelve tal cual. El motor no convierte ni mezcla monedas |
 | `extra` | número ≥ 0 con 2 decimales como máximo, al mes | no | Por defecto `0` |
 | `debts` | lista de 0 a 50 | sí | Lista vacía es válida |
@@ -53,13 +53,13 @@ Base aprobada: §1 de `CONTRATOS_Y_CATALOGOS_V3.3.md`. Donde este contrato cambi
 | `debts[].rate.type` | `ea`, `monthly`, `unknown` | sí | — |
 | `debts[].rate.value` | fracción ≥ 0 (`0.2682` = 26,82 %) | según el tipo | Con `ea` o `monthly`: obligatorio. Con `unknown`: debe ser `null` |
 | `debts[].minimumPayment` | número > 0 con 2 decimales como máximo, o `null` | sí | Lo que se paga en cada `frequency`. Con `null` la deuda queda excluida (§3.7) |
-| `debts[].frequency` | `weekly`, `biweekly`, `monthly` | sí | Cada cuánto se paga `minimumPayment`. El motor nunca la supone |
+| `debts[].frequency` | `weekly`, `biweekly`, `monthly` o `null` | sí | Cada cuánto se paga `minimumPayment`. El motor nunca la supone. Solo puede ser `null` si `minimumPayment` es `null` (C38, C39) |
 | `debts[].dueDate` | fecha o `null` | no | Próximo pago. Solo ordena las obligaciones (§3.9) |
 | `debts[].createdAt` | fecha o `null` | no | Solo desempata |
 
 **Tope de valores:** montos hasta 9.999.999.999,99 (`numeric(12,2)`); `monthly` hasta `1` (100 % mensual) y `ea` hasta `100` (10.000 % E.A.); la tasa admite 6 decimales. Son dos **topes de captura distintos**, no equivalentes: 10.000 % E.A. es cerca de 46,9 % mensual. Solo evitan valores absurdos y caben en la columna `NUMERIC(9,6)`.
 
-**Validación del motor.** Lanza un error que nombra el campo, y el endpoint lo convierte en 422, si: falta un campo obligatorio, un tipo no es el esperado, hay `id` repetidos, un número no es finito, un monto es negativo, cero donde no se permite, pasa el tope o trae más de 2 decimales, una tasa trae más de 6 decimales, una tasa conocida no trae valor o una desconocida sí lo trae, la tasa pasa el tope, la frecuencia no existe, una fecha o un mes no existen (`2027-02-30`, `2027-13`), o hay más de 50 deudas. El motor nunca corrige, redondea ni adivina una entrada mala: un saldo de `0.004` es un error, no un saldo de cero (C29, C30, C32). Da igual cómo venga escrito el número en el JSON (`1e3` es `1000`); cuenta su valor.
+**Validación del motor.** Lanza un error que nombra el campo, y el endpoint lo convierte en 422, si: falta un campo obligatorio, un tipo no es el esperado, hay `id` repetidos, un número no es finito, un monto es negativo, cero donde no se permite, pasa el tope o trae más de 2 decimales, una tasa trae más de 6 decimales, una tasa conocida no trae valor o una desconocida sí lo trae, la tasa pasa el tope, la frecuencia no existe o falta en una deuda con cuota, una fecha o un mes no existen (`2027-02-30`, `2027-13`), `start` está fuera de rango, o hay más de 50 deudas. El motor nunca corrige, redondea ni adivina una entrada mala: un saldo de `0.004` es un error, no un saldo de cero (C29, C30, C32). Da igual cómo venga escrito el número en el JSON (`1e3` es `1000`); cuenta su valor. Los decimales se cuentan en la escritura más corta del número, que es la misma en JavaScript (`String(x)`) y en Python (`repr(x)`): `0.1 + 0.2` llega como `0.30000000000000004` y es un error.
 
 **No son entradas en 1.0:** comisiones, seguros, cuotas de manejo y costo de prepago. Se ignoran y la salida lo dice siempre con `fees_ignored`.
 
@@ -81,14 +81,14 @@ Entran las cuentas `payable` sin saldar. Lo que le deben a la persona (`receivab
 - `pending` es «lo que falta del compromiso anotado». No es un capital verificado.
 - `principal` puede ser mayor que `amount` (una deuda que creció). No se rechaza por eso.
 - El motor no le resta abonos al `principal` y simular no cambia `amount`, `paid` ni el calendario.
-- **Saldo viejo.** El servidor guarda el momento en que la persona escribió el `principal` (`principalUpdatedAt`; lo pone él, así que no puede ser futuro). Está viejo si pasaron **más de 31 días** contados en la fecha local de la persona (31 vale, 32 no), o si hay un abono **creado después** de ese momento (se comparan los dos instantes, así que el orden dentro de un mismo día se conoce). Rinde no puede saber qué parte de un abono fue capital: no lo calcula. La deuda **se simula con el valor guardado y el aviso `balance_outdated`** (decisión 3 de §13).
+- **Saldo viejo.** El servidor guarda el momento en que la persona escribió el `principal` (`principalUpdatedAt`; lo pone él, así que no puede ser futuro). Está viejo si pasaron **más de 31 días** contados en la fecha local de la persona (31 vale, 32 no), o si hay un abono **creado después** de ese momento (se comparan los dos instantes, así que el orden dentro de un mismo día se conoce). Rinde no puede saber qué parte de un abono fue capital: no lo calcula. La deuda **se simula con el valor guardado y el aviso `balance_outdated`** (decisión 3 de §13). El saldo viejo puede quedar por encima o por debajo del real: un abono lo baja, pero si la cuota no cubre el interés o un pago no se hizo, el real sube. Los abonos no se editan; uno borrado deja de contar (`debts.routes.js:25-26`).
 
 **Si una deuda tiene varios motivos para quedar por fuera** se reporta uno solo, en este orden: `no_payment`, `principal_missing`.
 
 | Otro dato | Sale de |
 |---|---|
 | `minimumPayment` | Campo nuevo, con su propia frecuencia (§12). Si no lo hay y la deuda es a cuotas: la **cuota regular** del calendario (`schedule()`), no lo que falta de la cuota en curso, con el supuesto `payment_from_schedule`. Si no hay ninguna de las dos: `null` |
-| `frequency` | La de la cuota manual; si la cuota salió del calendario, la del calendario (`FREQUENCY_FROM_DB`). Siempre llega al motor |
+| `frequency` | La de la cuota manual; si la cuota salió del calendario, la del calendario (`FREQUENCY_FROM_DB`). Si no hay cuota, `null`: una deuda de fecha fija no tiene frecuencia (`01_schema.sql:706-709`) y sale por `no_payment` (§3.7), sin tumbar la simulación |
 | `dueDate` | La próxima cuota (`progress().next.date`) o la fecha fija |
 | `currency` | `usuarios.moneda`. Hoy todas las deudas de una persona están en su moneda |
 
@@ -103,7 +103,7 @@ Todo el cálculo es con **enteros**, para que cualquier programa llegue al mismo
 - **Redondeo:** siempre «mitad hacia arriba» (0,5 centavos sube a 1). El interés de un mes es `(saldoEnCentavos × tasaEnBillonésimas + 500.000.000.000) ÷ 1.000.000.000.000`, con división entera.
 - **Sin librería nueva:** `BigInt` de Node alcanza. Con números de punto flotante, 50 centavos al 3 % dan 1 o 2 centavos según la máquina; con enteros siempre dan 2 (caso C17).
 - **Error de redondear la tasa a 12 decimales:** como mucho medio centavo al mes en el saldo más alto permitido.
-- Los acumulados se suman en `BigInt`. La salida va en unidades con 2 decimales, y un número de JSON solo guarda los centavos exactos hasta 2⁵² − 1 centavos (unos 45 billones): por encima, el escenario termina con `amount_limit_exceeded` (§3.8).
+- Los acumulados se suman en `BigInt`. La salida va en unidades con 2 decimales, y un número de JSON solo guarda los centavos exactos hasta 2⁵² − 1 centavos (unos 45 billones): por encima, el escenario termina con `amount_limit_exceeded` (§3.8). La salida se escribe como `Number(centavos) / 100`: por debajo de ese tope, el JSON muestra siempre los centavos exactos.
 
 ### 3.2 Tasas
 
@@ -145,7 +145,7 @@ Del mes 1 al 360, en este orden:
 2. **Cuotas.** Cada deuda viva recibe `min(cuota del mes, saldo)`. Si la cuota es mayor que el saldo, solo se paga el saldo y **el resto no va a ninguna parte ese mes**.
 3. **Bolsa** (solo `avalanche` y `snowball`). La bolsa del mes es `extra` más las cuotas de las deudas liquidadas en **meses anteriores**. Va a la primera deuda viva del orden; si sobra porque esa se liquidó, el resto pasa a la siguiente, y así. Lo que sobre cuando ya no quedan deudas **no se cuenta como pago**.
 4. **Liquidación.** Una deuda queda liquidada cuando su saldo llega exactamente a 0, sea por su cuota o por la bolsa. Desde el mes siguiente no genera intereses y su cuota completa entra a la bolsa.
-5. **Cierre.** Si todas están en 0, el escenario termina y ese mes es `months`. Si no, se revisan los límites (§3.8).
+5. **Cierre.** Primero se revisan los límites (§3.8). Si no se tocó ninguno y todas están en 0, el escenario termina y ese mes es `months` (C42).
 
 Ningún saldo queda negativo, ninguna plata se usa dos veces y una cuota liberada entra a la bolsa una sola vez.
 
@@ -162,7 +162,7 @@ Ningún saldo queda negativo, ninguna plata se usa dos veces y una cuota liberad
 - **El orden se fija al comienzo** con los saldos y tasas iniciales y no cambia durante la simulación.
 - **Con `extra` = 0** se calculan igual los tres. `avalanche` y `snowball` muestran qué pasa si, al terminar una deuda, la persona sigue pagando lo mismo. Nunca se impone un abono: `extra` lo escribe la persona.
 
-**`identical`** es `true` cuando los tres escenarios **terminaron** y tienen iguales `months`, `payoffMonth`, `interest`, `interestComplete`, `total`, `limits`, el resultado de cada deuda (comparado por `id`) y cada renglón de `perPeriod`. `method` y `order` no cuentan. Se calcula comparando, nunca se deduce de `extra` ni del número de deudas. Con una deuda y `extra` = 0, los tres son iguales (C01). Con una deuda y `extra` mayor que 0, `avalanche` y `snowball` son iguales entre sí pero distintos de `current` (C04): `identical` es `false`. Si alguno no terminó, también es `false` (C11, C16).
+**`identical`** es `true` cuando los tres escenarios **terminaron** y tienen iguales `months`, `payoffMonth`, `interest`, `interestComplete`, `total`, `limits`, el resultado de cada deuda (comparado por `id`) y cada renglón de `perPeriod`. `method` y `order` no cuentan. Se calcula comparando, nunca se deduce de `extra` ni del número de deudas. Con una deuda y `extra` = 0, los tres son iguales (C01). Con una deuda y `extra` mayor que 0, `avalanche` y `snowball` son iguales entre sí. Casi siempre son distintos de `current` (C04, C24), pero si la cuota ya paga todo en el mes 1 los tres son iguales y `identical` es `true` (C23). Si alguno no terminó, también es `false` (C11, C16).
 
 ### 3.6 Cuando la cuota no baja la deuda
 
@@ -177,7 +177,7 @@ Se compara la cuota del mes con el **interés redondeado del mes 1**, en deudas 
 - El motor supone que el interés que no se alcanza a pagar **se suma a la deuda**. Es un supuesto del modelo (`unpaid_interest_capitalized`), no algo que Rinde haya verificado en el contrato de ese crédito.
 - En `current` esa deuda no termina nunca: el escenario sale sin cifras (§3.8).
 - En `avalanche` y `snowball` **sí se simula**. Si la bolsa la alcanza a liquidar, se muestra cuándo. Si tampoco alcanza, el escenario sale sin cifras (C11).
-- **El aviso no desaparece** porque un escenario logre liquidarla. Esa deuda sigue creciendo hoy.
+- **El aviso no desaparece** porque un escenario logre liquidarla. Con la cuota de hoy, esa deuda crece (`negative_amortization`) o no baja (`interest_only`).
 - Esto precisa CONTRATOS («no se proyecta su liquidación»): dejarla por fuera quitaría la respuesta justo a quien tiene la deuda más cara.
 
 ### 3.7 Deudas que no entran
@@ -202,7 +202,7 @@ Se revisan **al cierre de cada mes**, después de intereses, cuotas y bolsa, en 
 - Al tocar un límite el escenario se detiene. Queda así: `months`, `payoffMonth`, `interest` y `total` en `null`; `perPeriod` vacío; `limits` con el código.
 - **Lo que sí se conserva:** las deudas que se liquidaron antes, o en ese mismo mes, guardan su `payoffMonth`, `months`, `totalPaid` e `interest`. Las demás van con todo en `null`.
 - Un límite afecta solo a su escenario. Puede fallar `current` y resolverse `avalanche` (C03).
-- Los códigos no dicen lo mismo: `horizon_exceeded` es «tardaría más de 30 años»; `balance_limit_exceeded` es «con estos pagos la deuda no deja de crecer» (un saldo solo pasa el tope creciendo); `amount_limit_exceeded` es «las cifras son demasiado grandes para calcularlas».
+- Los códigos no dicen lo mismo: `horizon_exceeded` es «con estos pagos no termina en 30 años» (puede no terminar nunca, como C37); `balance_limit_exceeded` es «con estos pagos la deuda no deja de crecer» (un saldo solo pasa el tope creciendo); `amount_limit_exceeded` es «las cifras son demasiado grandes para calcularlas».
 
 ### 3.9 Orden de obligaciones
 
@@ -282,7 +282,7 @@ El servidor devuelve **códigos**; la app pone el texto en su idioma. Un código
 | Un `id` que no existe, es de otra persona, es `receivable` o ya está saldado | **404** `NOT_FOUND` para toda la petición, sin decir cuál |
 | Cuerpo que no es un objeto JSON | 400, como hoy |
 
-- **200** con la salida del §4 más `eligibleDebts`. El endpoint junta sus exclusiones y avisos con los del motor, también cuando ninguna deuda llega al motor. Sin deudas: 200 con `scenarios` vacío (ejemplo C de §9).
+- **200** con la salida del §4 más `eligibleDebts`. El endpoint junta sus exclusiones y avisos con los del motor, también cuando ninguna deuda llega al motor. Sin deudas: 200 con `scenarios` vacío (ejemplo C de §9). Las deudas que excluye el endpoint (`principal_missing`) también van en `obligations`, en el orden de §3.9 junto con las demás (C44).
 - Errores con el formato de siempre: `{ "error": { "code", "message", "details": [{ "field", "problem" }] } }`.
 - **No guarda nada** y se puede repetir las veces que sea. Activar un plan es otro endpoint (B20-7).
 - **Abuso:** un tope de peticiones por persona y por minuto con el limitador que ya existe (`rate-limit.middleware.js`). Es protección del servidor, no un beneficio de plan: el número lo fija B20-5 y es igual en Gratis y Premium. El cuerpo ya está limitado por `express.json()`.
@@ -299,11 +299,11 @@ No es diseño: son las reglas para que la pantalla no diga más de lo que el mot
 5. **Con `negative_amortization` o `interest_only`** el aviso se ve siempre junto a esa deuda, en los tres escenarios: «con lo que pagas hoy, esta deuda crece» o «no baja». Es lo que pasaría de aquí en adelante según el modelo: Rinde no reconstruye intereses pasados ni calcula mora o cargos.
 6. **Con `frequency_converted`:** «usamos un promedio de $433.333 al mes; hay meses de 5 pagos». Las fechas reales de pago siguen en el calendario de la deuda.
 7. **La bolsa se explica en una frase:** «cuando termines una deuda, lo que pagabas por ella pasa a la siguiente».
-8. **`horizon_exceeded`:** «con estos pagos tardarías más de 30 años». **`balance_limit_exceeded`:** «con estos pagos esta deuda no deja de crecer». **`amount_limit_exceeded`:** «las cifras son demasiado grandes para calcularlas». No se intercambian.
+8. **`horizon_exceeded`:** «con estos pagos no terminas de pagar en 30 años». **`balance_limit_exceeded`:** «con estos pagos esta deuda no deja de crecer». **`amount_limit_exceeded`:** «las cifras son demasiado grandes para calcularlas». No se intercambian.
 9. **`extra` es una decisión de la persona.** Junto al control se dice que el resultado solo vale si lo mantiene todos los meses.
 10. **`assumptions` siempre a la vista**, al menos resumidos: tasa fija, sin compras nuevas, pagos a tiempo, sin seguros ni comisiones.
 11. En pesos colombianos la app muestra pesos enteros; la cifra del servidor manda.
-12. **`balance_outdated`:** «actualiza cuánto debes hoy; este cálculo usa un saldo viejo».
+12. **`balance_outdated`:** «actualiza cuánto debes hoy; este cálculo usa un saldo viejo». Va junto a esa deuda, en los tres escenarios, como en la regla 5.
 
 **Para B21-1 (recomendador):** con una deuda en `negative_amortization`, no se recomienda un orden que la deje de última sin decir que mientras tanto sigue creciendo (C03: bola de nieve paga $207.958,58 más de intereses que avalancha). La persona siempre elige.
 
@@ -410,6 +410,9 @@ No son de cálculo. Los marcados «comprobado» se corrieron contra el cálculo 
 | C34 | Capital mayor que `amount`, dentro del tope | Se acepta |
 | C35 | La persona elige 1 de sus 3 deudas | `eligibleDebts` es 3 y `simulated` trae 1: la app dice «1 de 3» |
 | C36 | Las mismas deudas en otro orden, con varios avisos | Mismos resultados y `notices` en el mismo orden. Comprobado con 3.000 entradas |
+| C38 | Deuda sin cuota y sin frecuencia (fecha fija) | `excluded` con `no_payment`; la simulación sigue con las demás. Comprobado |
+| C39 | Cuota de 50.000 sin frecuencia | Error en `frequency`. Comprobado |
+| C44 | El endpoint excluye una deuda por `principal_missing` y el motor otra por `no_payment` | Las dos en `excluded`, ordenadas por `id`, y en `obligations` en el orden de §3.9 junto con las simuladas |
 
 Controles adicionales:
 
@@ -417,7 +420,10 @@ Controles adicionales:
 - **Valores límite válidos:** saldo y cuota de 9.999.999.999,99; saldo de un centavo; tasa `monthly` `0.123456`; `ea` de `0` y de `100`. Comprobado.
 - **Errores:** saldo `0`, `unknown` con valor, `ea` de `100.000001`, un número no finito, `id` repetidos, fecha inexistente, 51 deudas. Los cuatro primeros, comprobados.
 - **Endpoint:** `debtIds: []` da 422; un `id` ajeno da 404.
-- **No aplican:** monedas distintas (la moneda es de la persona, no de la deuda) y capital con fecha futura (el momento lo pone el servidor).
+- **C42 · Orden de los límites:** si todo se paga en el mismo mes en que lo pagado pasa el tope, el resultado es `amount_limit_exceeded`, no `months`. Con el tope real no se conoce una entrada válida que llegue ahí: se prueba bajando el tope en una prueba unitaria. Comprobado así con C05 (tope de 5.099.999 centavos: los tres escenarios dan `amount_limit_exceeded` en el mes 1).
+- **Salida exacta:** `Number(centavos) / 100` escrito en JSON da los centavos exactos en 201.004 valores de 0 a 2⁵² − 1 centavos. Por encima falla (2⁵³ + 1). Comprobado.
+- **`start`:** con `9970-01` el mes 360 es `9999-12`; con `9971-01` ya no cabe. Ojo: en JavaScript, `Date.UTC` lleva los años 0 a 99 a 1900-1999, por eso el rango empieza en `2000-01`. Comprobado.
+- **No aplican:** monedas distintas (la moneda es de la persona, no de la deuda, y no se puede cambiar si ya tiene deudas: `users.service.js:84-97`, `users.repository.js:96-107`) y capital con fecha futura (el momento lo pone el servidor).
 
 ## 9. Ejemplos completos
 
@@ -752,9 +758,9 @@ Entrada: el caso C16.
 
 ## 12. Pendiente que este contrato destapa
 
-**Hoy ninguna deuda guarda tasa, cuota ni saldo de capital, y ninguna tarjeta del plan los agrega.** `cuentas_personales` tiene monto, cuotas, frecuencia y fechas; el formulario de la app (`debt_sheet.dart`) tampoco los pide. Sin eso el motor solo puede simular deudas a cuotas y siempre con tasa `unknown`.
+**Hoy ninguna deuda guarda tasa, cuota ni saldo de capital.** Los agrega la ficha **B20-17** «Guardar tasa, cuota y saldo de capital» (S7, ClickUp `1dfvykj2whr`), que nació de esta sección y se renombró desde B20-16 el 11-dic-2026. `cuentas_personales` tiene monto, cuotas, frecuencia y fechas; el formulario de la app (`debt_sheet.dart`) tampoco los pide. Sin eso el motor solo puede simular deudas a cuotas y siempre con tasa `unknown`.
 
-### Tarjeta nueva propuesta · «Guardar tasa, cuota y saldo de capital de una deuda»
+### Ficha B20-17 · «Guardar tasa, cuota y saldo de capital de una deuda»
 
 **Objetivo:** que la persona pueda decir cuánto le cobran, cuánto paga y cuánto debe hoy, para que el motor calcule intereses sin contarlos dos veces.
 
@@ -772,14 +778,18 @@ Entrada: el caso C16.
 
 Referencia: el formulario de deuda de Kuma pide E.A. o M.V. y la cuota (KUMA-DEB-003).
 
-## 13. Decisiones para quien aprueba
+## 13. Decisiones
+
+**Tomadas por David el 12-dic-2026: todas las recomendadas.** Donde abajo dice «pendiente» o «recomendación», vale como decidido.
+
+Las aprueba David al aprobar este contrato. Solo la 6 sigue abierta.
 
 1. **El periodo es el mes y las fechas son meses** (§3.3).
 2. **La deuda cuya cuota no cubre el interés sí se simula con excedente** (§3.6).
-3. **Saldo de capital viejo: se avisa y se sigue simulando.** Decidido por David (Product Owner) el 10-dic-2026. Este contrato **avisa** (`balance_outdated`) y sigue simulando. La segunda revisión propone **sacarla** de la simulación hasta que la persona actualice el dato. A favor de avisar: el error va hacia el lado prudente (el saldo viejo es mayor que el real después de un abono) y sacarla obliga a reconfirmar el saldo después de cada pago, cuando en la feria el 86 % dijo que deja de anotar por olvido. A favor de sacarla: nunca se muestra un plazo calculado con un dato que se sabe viejo.
-4. **Crear la tarjeta de §12** y en qué sprint. Sin ella el motor funciona, pero no calcula intereses de nadie.
+3. **Saldo de capital viejo: se avisa y se sigue simulando.** Decidido por David (Product Owner) el 10-dic-2026. Este contrato **avisa** (`balance_outdated`) y sigue simulando. La segunda revisión propone **sacarla** de la simulación hasta que la persona actualice el dato. A favor de avisar: después de un abono el saldo viejo suele ser mayor que el real (no siempre: si la cuota no cubre el interés, es menor) y sacarla obliga a reconfirmar el saldo después de cada pago, cuando en la feria el 86 % dijo que deja de anotar por olvido. A favor de sacarla: nunca se muestra un plazo calculado con un dato que se sabe viejo.
+4. **Tarjeta de §12:** resuelta. Existe como B20-17 en S7. Sin ella el motor funciona, pero no calcula intereses de nadie.
 5. **Cálculo con enteros y tasa a 12 decimales** (§3.1), y topes de tasa distintos para mensual y E.A. (§2).
-6. **Tarjetas de crédito:** este contrato no las incluye. Hoy una tarjeta no guarda tasa ni pago mínimo. Decidir si entran en 1.0 o después de la beta.
+6. **Tarjetas de crédito:** este contrato no las incluye. Hoy una tarjeta no guarda tasa ni pago mínimo. Entran **después de la beta**: lo decidió David el 12-dic-2026. Mientras tanto, una tarjeta se puede anotar como deuda.
 7. **Nombres en inglés**, como el resto de la API (§11).
 
 ## 14. Registro de cambios
@@ -836,4 +846,30 @@ Segunda revisión externa (10-dic-2026), 18 hallazgos `MD-V2`. Cada uno se contr
 
 **Casos:** C01 a C22 dan los mismos números. Se agregan C23, C24, C25 y C37 de cálculo y C26 a C36 de datos y endpoint (§8).
 
-**Dictamen:** listo para la revisión del equipo, **con una condición**: crear la tarjeta de §12. Lo aprueban las personas de la primera línea de este documento, no una IA.
+### De la versión 2.1 a la 2.2
+
+Última auditoría de ChatGPT (12-dic-2026), 7 hallazgos. Cada uno se contrastó con el código de `develop` (`be50842`) y con los programas de referencia. El detalle está en «B20-1 — Matriz de resolución de hallazgos — V2.2».
+
+| Hallazgo | Decisión | Qué cambió | Dónde |
+|---|---|---|---|
+| H01 | Aceptado | Aprueba solo David. La tarjeta de §12 ya existe: B20-17 en S7 | Cabecera, §12, §13 |
+| H02 | Aceptado | `frequency` puede ser `null` solo sin cuota (antes una deuda de fecha fija tumbaba toda la simulación). Rango de `start`. Los decimales se cuentan en la escritura más corta | §2, §2.1 |
+| H03 | En parte | Se quita que el saldo viejo «siempre» es prudente. Se mantiene simular con aviso (decisión de David). El aviso va junto a la deuda | §2.1, §6, §13 |
+| H04 | En parte | Los límites se revisan antes de dar por terminado. Texto de `horizon_exceeded` sin prometer un plazo. Se corrige «sigue creciendo» para `interest_only`. Se mantiene el texto de `balance_limit_exceeded` | §3.4, §3.6, §3.8, §6 |
+| H05 | Aceptado | `identical` con una deuda y `extra`: C23 da `true` | §3.5 |
+| H06 | En parte | Cómo se escribe la salida exacta y `obligations` con las exclusiones del endpoint. No se agrega política de moneda: el código ya no deja cambiarla | §3.1, §5, §8 |
+| H07 | En parte | Casos C38, C39, C42 y C44. No se agregan C40, C41 ni C43 | §8 |
+
+**Casos:** ningún número cambia. Los 78 escenarios de C01 a C25 y C37, y los ejemplos A a E, salen iguales con los programas de la V2.1 (`verificacion/b20-1-v2.2/`).
+
+### Historial de versiones
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| V1 | 10-dic-2026 | Primer borrador |
+| V2 | 10-dic-2026 | Primera revisión externa |
+| V2.1 | 10-dic-2026 | Segunda revisión externa (PR 260) |
+| V2.2 | 12-dic-2026 | Última auditoría de ChatGPT aplicada y contrastada con el código |
+| V2.2 aprobada | 12-dic-2026 | David aprueba el contrato; decisión 6 = tarjetas después de la beta |
+
+**Dictamen:** aprobada por David el 12-dic-2026. La condición de la V2.1 (crear la tarjeta de §12) ya se cumplió: B20-17. Lo aprueba David, no una IA.
