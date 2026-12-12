@@ -41,9 +41,11 @@ En este documento `rinde/` es el repositorio **rinde-mobile** (la app Flutter) y
    `.env`.
 2. **Nunca contra producción.** La app se prueba contra QA (`config/qa.json`) o en modo demostración.
 3. **Rama por cambio y commits en español:** `feat/…`, `fix/…`, `docs/…`, con Conventional Commits
-   (por ejemplo `feat(ml): …`). Las PR van a `develop`.
-4. **Antes de pedir revisión:** `flutter analyze` y `flutter test` en `rinde/`; `npm test` en
-   `backend/`; `pytest ml/pruebas` en `ml/`.
+   (por ejemplo `feat(ml): …`). En **fintrack** las PR van a `develop`; en **rinde-mobile** van a
+   `main` (ahí no hay `develop`).
+4. **Antes de pedir revisión:** `flutter analyze` y `flutter test` en `rinde/`; `npm run lint`,
+   `npm run format:check` y `npm test` en `backend/` (el CI falla si el lint falla, ver
+   `CONTRIBUTING.md`); `pytest ml/pruebas` en `ml/`.
 5. **Si algo no se entiende en 30 minutos, se pregunta.** Mejor una pregunta en el grupo que un día
    atascado.
 
@@ -74,10 +76,10 @@ Lo que más usa: SQL (la tabla nocturna y sus cálculos), contratos en texto y F
 
 | Semana | Tema | Tarjetas | Lectura del repositorio | Ejercicio (PR pequeño) |
 |---|---|---|---|---|
-| **S2** | Git y PR (rama, commit, revisión), leer un contrato y pasar casos de una hoja a JSON | B20-3, B21-1 | `CONTRIBUTING.md`; `docs/contratos/motor-deuda.md`; `backend/src/debt-schedule.unit.test.js` (cómo se prueba el motor) | `backend/test/fixtures/debt-reference.json` con **un** caso (una deuda, sin abono extra), revisado por David antes de escribir los otros cinco. |
+| **S2** | Git y PR (rama, commit, revisión), leer un contrato y pasar casos de una hoja a JSON | B20-3, B21-1 | `CONTRIBUTING.md`; `docs/contratos/motor-deuda.md`; `backend/src/debt-schedule.unit.test.js` (cómo se prueba el motor) | `backend/test/fixtures/debt-reference.json` (ruta de la tarjeta; hoy las pruebas viven en `backend/src/`, así que David confirma la carpeta) con **un** caso (una deuda, sin abono extra), revisado por David antes de escribir los otros cinco. |
 | **S3** | SQL básico: `SELECT`, `JOIN`, `GROUP BY`, fechas, vacío (`null`) no es cero, `INSERT … ON CONFLICT` | B15-4, B06-2a | `ml/README.md` y `ml/run.py` (B15-1); `db/init/01_schema.sql` (transacciones, tarjetas, pagos_tarjeta, fuentes_ingreso); `backend/src/services/cards.logic.js` (`statementGone`); `backend/src/services/money-plan.service.js` (`nextPayDate`); `backend/src/services/categorization.service.js` (`KEYWORDS`, `guessByKeyword`) | `ml/sql/10_comportamiento.sql` solo con `dias_sin_anotar`, corrido dos veces con `run.py` sin duplicar filas. Revisan Felipe y David. |
 | **S4** | Flutter básico: widgets, `Switch`, Riverpod `Notifier` y guardar en el teléfono | B10-5a, B15-4b | `rinde/README.md`; `rinde/lib/features/home/application/tour_controller.dart` (`SecureTourSeenStore` y `MemoryTourSeenStore`); `rinde/lib/features/account/presentation/widgets/reminders_sheet.dart` (`Switch`); `rinde/lib/features/account/presentation/account_screen.dart` | `RinPrefs` con su versión en memoria y una prueba (apagar y volver a leer), todavía sin pantalla. Revisa Nicolás. |
-| **S5** | SQL con agregados y fechas: mes calendario, cohortes por semana, tablas sin `usuario_id` | B15-7, B15-15 | `backend/src/services/analytics.service.js` (`smallExpenses`, líneas 28-31); `db/patches/043_integridad_financiera.sql` (`registrado_at`) | `ml/sql/40_hormiga.sql` solo con `n_hormiga_mes` y un caso conocido de los simulados. Revisa Felipe. |
+| **S5** | SQL con agregados y fechas: mes calendario, cohortes por semana, tablas sin `usuario_id` | B15-7, B15-15 | `backend/src/services/analytics.service.js` (constantes `SMALL_EXPENSE_MAX` y `SMALL_EXPENSE_MIN_COUNT` en las líneas 28-31; `smallExpenses` desde la línea 151); `db/patches/043_integridad_financiera.sql` (`registrado_at`) | `ml/sql/40_hormiga.sql` solo con `n_hormiga_mes` y un caso conocido de los simulados. Revisa Felipe. |
 
 ---
 
@@ -104,6 +106,11 @@ señales.
    Lo confirman David y Nicolás.
 3. **Permiso en rinde-mobile.** Felipe, Julián y César necesitan poder subir ramas a `rinde-mobile`
    para sus PR de Flutter. Lo da David.
+4. **B15-1 antes del lunes 14.** César arranca el S2 leyendo `ml/README.md` y `ml/run.py`, que
+   crea la B15-1 (Felipe, S1). Si no está fusionada el lunes, César empieza por `generar.py`
+   conectándose directo a la base local y adopta `run.py` cuando llegue.
+5. **Carpeta de los casos de la B20-3.** La tarjeta dice `backend/test/fixtures/`, pero hoy no
+   existe `backend/test/`: las pruebas viven junto al código en `backend/src/`. Lo decide David.
 
 ---
 
