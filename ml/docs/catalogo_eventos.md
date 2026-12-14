@@ -214,8 +214,8 @@ Antes de iniciar Firebase, y aunque nunca se haya dado permiso:
 - **Android (E0-4)**, en `AndroidManifest.xml`, las tres en `false`:
   `firebase_analytics_collection_enabled`, `google_analytics_adid_collection_enabled` y
   `google_analytics_default_allow_ad_personalization_signals`.
-  **Dependencia:** `rinde-mobile#49` (E0-4) solo trae la primera. Las otras dos se agregan en ese PR
-  o, si ya se fusionó, en el PR de E0-9.
+  **Dependencia:** `rinde-mobile#49` (E0-4, ya fusionado) solo trae la primera. Las otras dos las
+  agrega el PR de E0-9 (decisión de David, 11-dic).
 - **iOS (E0-7)**, en `Info.plist`: `FIREBASE_ANALYTICS_COLLECTION_ENABLED = NO` y
   `GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS = NO`.
 - Como la recolección arranca apagada, Firebase **no** registra `first_open` ni otros eventos
@@ -237,9 +237,9 @@ locales que usa para eso (de un movimiento, de una oferta de lección) **nunca**
 
 ### 5.1 Activación · dueño Nicolás
 
-**Lo que pasa antes del permiso se mide en el servidor.** La bienvenida sin cuenta (B04-1) ocurre
-antes de «Guarda tu plan», y el permiso se lee después de crear la cuenta. Por eso estos eventos de
-§7 **no se envían a Firebase en 1.0**: su meta se mide en el servidor sobre cuentas verificadas
+**La bienvenida se mide en el servidor.** La bienvenida sin cuenta (B04-1) ocurre antes de
+«Guarda tu plan», y el permiso se lee después de crear la cuenta. Por eso estos eventos de §7 **no
+se envían a Firebase en 1.0**: su meta se mide en el servidor sobre cuentas verificadas
 (E0-15 V1.1, PD5). Siguen en el catálogo para que nadie los reutilice con otro sentido.
 
 | Evento de §7 | Por qué no sale | Dónde se mide |
@@ -249,7 +249,7 @@ antes de «Guarda tu plan», y el permiso se lee después de crear la cuenta. Po
 | `onboarding_step_completed` | Ocurre antes del permiso | No se mide en 1.0 |
 | `onboarding_skipped` | Ocurre antes del permiso | Servidor, sobre cuentas verificadas |
 | `onboarding_completed` | Ocurre antes del permiso | Servidor, sobre cuentas verificadas: Finalización de la bienvenida, meta ≥75 % |
-| `first_value_delivered` | Ocurre en la bienvenida, antes de «Guarda tu plan» | Servidor, sobre cuentas verificadas |
+| `first_value_delivered` | La cifra sale justo **después** de crear la cuenta, cuando el servidor devuelve el primer paso (B04-1 §1, paso 6). Es el mismo momento en que se confirma el permiso, así que en Firebase no se sabría si la capa ya estaba encendida; se mide solo en el servidor para no depender de ese orden | Servidor, sobre cuentas verificadas |
 
 Cómo calcula el servidor esas cifras lo define B25-1 junto con el panel CEO (B25-4).
 
@@ -316,11 +316,12 @@ Firebase («después», «no es así») se quedan solo en la base.
 La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed`, que entran con B25-1
 (grupos Deuda y Métodos). Hasta entonces se reporta con los dos eventos de Valor y se dice así.
 
-### 5.5 `screen_view` (propuesta para aprobar)
+### 5.5 `screen_view`
 
 `screen()` envía el evento estándar `screen_view` solo con `pantalla` (valores de la sección 2.1).
-No está en la tabla de §7; sirve para ver qué pantallas nadie usa. Si David o Nicolás no lo
-aprueban, `screen()` queda como función vacía y no se envía nada.
+No está en la tabla de §7; sirve para ver qué pantallas nadie usa. David lo aprobó el 11-dic; va
+salvo que Nicolás diga lo contrario. Si se cae, `screen()` queda como función vacía y no se envía
+nada.
 
 ### 5.6 Lo que queda para B25-1 (S3)
 
@@ -383,5 +384,5 @@ de Firebase solo para QA.
 | Dónde se guarda el permiso | **Decidido** en E0-15 V1.1: `PUT /api/v1/users/me/data-consent`; la app lo lee de `GET /api/v1/users/me` |
 | Eventos antes del permiso | **Decidido** en E0-15 V1.1 (PD5): no salen ni se guardan en cola; la bienvenida se mide en el servidor (sección 5.1) |
 | `metodo = apple` | **Fuera del allowlist** hasta que la app tenga «Iniciar sesión con Apple». Ese PR lo agrega aquí |
-| `screen_view` (5.5) | Abierto: lo aprueban David y Nicolás |
+| `screen_view` (5.5) | **Aprobado por David (11-dic).** Va, salvo que Nicolás diga lo contrario |
 | Qué cuenta como «se comió la lección» | Abierto: lo propone Felipe en E0-12 |

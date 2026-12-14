@@ -30,10 +30,8 @@ en QA sin `SUPABASE_URL` ni `SUPABASE_SERVICE_KEY`, los soportes se apagan (así
 
 Render publica QA solo desde la rama **`develop`**; producción sale de `main` y no se entera.
 
-En la práctica las PR van directo a `main`, así que `develop` se queda atrás. Para probar algo en QA:
-
-- **Poner `develop` al día con `main`**: una PR de `main` a `develop` (como la #241), o
-- **Probar una rama antes de `main`**: fusionarla en `develop`.
+Los cambios se proponen con una PR hacia `develop`, donde se revisan y se prueban en QA antes de pasar a
+producción. `main` es la versión estable: pasar cambios de `develop` a `main` lo decide el equipo.
 
 Antes de probar, revisar que `develop` tenga lo que se quiere ver; si no, QA corre código viejo.
 Para ver si quedó arriba: abrir `https://rinde-api-qa.onrender.com/health`.

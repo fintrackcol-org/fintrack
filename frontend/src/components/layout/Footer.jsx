@@ -43,12 +43,15 @@ const COLUMNS = [
 const STATUS_LABEL = { loading: t('Verificando API…'), ok: t('API operativa'), error: t('API sin conexión') };
 const STATUS_DOT = { loading: 'bg-white/40 animate-pulse', ok: 'bg-success', error: 'bg-destructive' };
 
+/** Correo de soporte que ve cualquiera, sin cuenta. Es el mismo de las páginas legales (lo cuida la prueba). */
+const SUPPORT_EMAIL = 'rindeoficial@gmail.com';
+
 /** Enlace del pie: gris que se pone blanco y se corre un poco a la derecha. */
 const LINK = 'inline-flex items-center gap-2 text-white/65 transition-[color,transform] duration-200 hover:translate-x-0.5 hover:text-white';
 
 /**
- * Pie de página: marca y tres columnas de enlaces, la línea final con el estado de `GET /health`
- * y "Volver arriba", y el nombre Rinde en violeta cortado por el borde inferior como cierre.
+ * Pie de página: marca con el correo de soporte, columnas de enlaces, la línea final con el estado de
+ * `GET /health` y "Volver arriba", y el nombre Rinde en violeta cortado por el borde inferior como cierre.
  */
 export default function Footer() {
   const apiStatus = useApiHealth();
@@ -64,6 +67,10 @@ export default function Footer() {
           <p className="mt-4 text-white/65">
             {t('Registra tus gastos, controla tu presupuesto y sincroniza tus datos, incluso sin conexión.')}
           </p>
+          <h3 className="mt-6 text-sm font-medium text-orchid">{t('Soporte')}</h3>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className={cn(LINK, 'mt-2')}>
+            {SUPPORT_EMAIL}
+          </a>
           {/* /60 y no /40: sobre negro, /40 daba contraste 3,65:1 (WCAG pide 4,5:1 para texto de 14 px). */}
           <p className="mt-6 text-sm text-white/60">{t('Proyecto académico · Universidad Surcolombiana')}</p>
         </div>
