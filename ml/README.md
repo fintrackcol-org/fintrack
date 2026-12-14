@@ -41,7 +41,13 @@ python ml/run.py otra/carpeta # o la carpeta que le digas
 
 Usa `127.0.0.1` y no `localhost`: en Windows, `localhost` tarda unos 20 segundos en cada conexión.
 
-Corre solo los `.sql` del primer nivel (no entra a subcarpetas), en orden de nombre y cada uno en su propia transacción. Si uno falla, se deshace ese archivo y se detiene. Imprime el archivo, las filas afectadas y los segundos; nunca muestra filas.
+Corre solo los `.sql` del primer nivel (no entra a subcarpetas), en orden de nombre y cada uno en su propia transacción. Si uno falla, se deshace ese archivo completo, dice cuál falló y se detiene. Imprime el archivo, las filas afectadas y los segundos; nunca muestra filas (en los errores tampoco: solo el mensaje principal).
+
+Reglas para los archivos:
+
+- Nombres con dos dígitos al inicio (`01_`, `02_`, … `10_`): el orden es alfabético, así que `10_` va antes de `2_`.
+- Guardados en UTF-8 (con o sin BOM).
+- Sin `BEGIN` ni `COMMIT` adentro: el ejecutor ya abre y cierra la transacción, y un `COMMIT` en el archivo la cerraría antes de tiempo.
 
 ## 4. Correr las pruebas
 
