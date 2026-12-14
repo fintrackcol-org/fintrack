@@ -2,11 +2,11 @@
 
 Tarjeta **B10-2** · Sprint S1 · Dueño: Julián
 
-**Versión:** 0.4, para aprobar · **Fecha:** 14-dic-2026 · **Aprueba: Felipe**
+**Versión:** 0.5, para aprobar · **Fecha:** 14-dic-2026 · **Aprueba: Felipe**
 
 Esta es la única regla de cuándo cambia Rin en el Inicio y qué dice. La programan B10-3
-(`rinStateFor`) y B10-4c (la tarjeta), y la dibuja B10-6 (manual visual). Nicolás cambia el saludo de la
-cuenta vacía y David se encarga de que el servidor entregue el `pilar` de cada lección.
+(`rinStateFor`) y B10-4c (la tarjeta), y la dibuja B10-6 (manual visual). César programa
+también el saludo de la cuenta vacía, en B10-3. El servidor filtra las lecciones (contrato B11-1, Felipe).
 
 > **Fuentes.** «Rinde + Rin: propuesta unificada v3», «Rin: acompaña, no interrumpe» · «Contratos y
 > catálogos v3.3» §5.1 (pilar de cada lección) · «Sistema de Rin» §2 a §4 ·
@@ -28,30 +28,33 @@ cuenta vacía y David se encarga de que el servidor entregue el `pilar` de cada 
 4. **La tabla manda en la tarjeta de Rin.** «Calla» quiere decir que la tarjeta no sale. El Rin que
    saluda en `HomeEmpty` es otra pieza y tiene su propia regla, al final de la sección 2.
 5. **«Sin gesto»** es `null` en el código. Un gesto se hace una vez y Rin queda quieto.
-6. `hasOffer` es un sí o un no: no dice de qué trata la lección. Por eso el tema se revisa **antes**, con
+6. `hasOffer` es un sí o un no: no dice de qué trata la lección. Por eso el tema se filtra **antes**, con
    la tabla siguiente, y ningún texto de la tarjeta nombra el tema.
 
 ### Cuándo `hasOffer` es verdadero
 
-**Con un pago en riesgo, Rin solo ofrece lecciones de deudas.** La tarjeta (B10-4c) calcula `hasOffer`
-con esta tabla, justo antes de llamar a `rinStateFor` y con el mismo `HomeView`. Gana la primera fila
-que se cumple.
+**Con un pago en riesgo, Rin solo ofrece lecciones de deudas. Ese filtro lo hace el servidor** en
+`GET /lessons/next`: si no hay una lección de deudas para ofrecer, no manda ninguna. Felipe deja el campo
+`pilar` explícito en el contrato B11-1 (22-dic). Gana la primera fila que se cumple.
 
-| Id | Situación | `hasOffer` |
-|---|---|---|
-| O1 | El Inicio tiene datos viejos o un error de carga (`stale` o `loadError`): no se sabe si hay un pago en riesgo | falso |
-| O2 | No hay lección, o la persona ya dijo «Después» o «No me interesa» hoy | falso |
-| O3 | Hay lección y ningún pago en riesgo | verdadero |
-| O4 | Hay un pago en riesgo y la lección es del pilar Deuda | verdadero |
-| O5 | Hay un pago en riesgo y la lección es de otro pilar, o no se sabe de cuál es | falso |
+| Id | Situación | `hasOffer` | Quién lo cumple |
+|---|---|---|---|
+| O1 | El Inicio tiene datos viejos o un error de carga (`stale` o `loadError`): no se sabe si hay un pago en riesgo | falso | La app. **Propuesta técnica** |
+| O2 | No hay lección, o la persona ya dijo «Después» o «No me interesa» hoy | falso | El servidor no la manda y la tarjeta no la muestra (B10-4c) |
+| O3 | Hay lección y ningún pago en riesgo | verdadero | El servidor |
+| O4 | Hay un pago en riesgo y la lección es del pilar Deuda | verdadero | El servidor |
+| O5 | Hay un pago en riesgo y la lección es de otro pilar, o no se sabe de cuál es | falso | El servidor. Revisarlo otra vez en la app es **propuesta técnica** |
 
-- **El dato sale de `pilar`,** que B11-1 ya prevé en el JSON de cada lección. David se encarga de que el
-  servidor lo entregue. Mientras no llegue, o si no se reconoce, cuenta como O5: con un pago en riesgo la
-  tarjeta no sale.
-- **No basta con que filtre el servidor.** La lección pudo pedirse antes de que el pago quedara en
-  riesgo; por eso se revisa otra vez en la app.
+- **El servidor y la app deben entender lo mismo por «pago en riesgo»:** la definición del punto 3. B11-1
+  tiene que dejarla escrita.
 - **Lecciones de la beta que pasan O4:** L01, L02, L05, L23 y L24. L08 («Cuánto puedes gastar hoy»)
   también se activa con déficit, pero es de Planificación: con un pago en riesgo no se ofrece.
+
+**Propuesta técnica, sin aprobar: una segunda revisión en la app.** La lección pudo pedirse antes de que
+el pago quedara en riesgo. En ese caso el servidor filtró bien, pero la tarjeta mostraría un tema que ya
+no toca. Para evitarlo, la tarjeta compararía `pilar` con el `HomeView` de ese momento antes de poner
+`hasOffer` en verdadero. No reemplaza el filtro del servidor. Si no se acepta, basta con volver a pedir la
+lección cuando cambie el plan.
 
 ## 2. Tabla del Inicio
 
@@ -81,8 +84,8 @@ y la tarjeta no sale.
 ### El saludo de la cuenta vacía (`HomeEmpty`)
 
 **Con un pago en riesgo no hay saludo animado, aunque la cuenta esté vacía.** Hoy `HomeEmpty` saluda
-siempre que la cuenta está vacía, sin mirar el plan. Lo cambia Nicolás en `home_empty.dart`. También
-gana la primera fila.
+siempre que la cuenta está vacía, sin mirar el plan. Lo programa César en B10-3. También gana
+la primera fila.
 
 | Id | Situación | Rin en `HomeEmpty` |
 |---|---|---|
@@ -90,15 +93,16 @@ gana la primera fila.
 | H2 | La tabla del Inicio da E6, sin `stale` ni `loadError` | Saluda una vez por sesión, como hoy |
 | H3 | Cualquier otro caso: cargando, sin conexión, con aviso, silenciado, datos viejos o error | Quieto |
 
-- H3 cubre un caso real: la cuenta vacía se dibuja mientras el plan carga. Si Rin saluda ahí, puede
-  aparecer un pago en riesgo un instante después.
+- H1 está decidido. H3 es una propuesta técnica y cubre un caso real: la cuenta vacía se dibuja mientras el
+  plan carga. Si Rin saluda ahí, puede aparecer un pago en riesgo un instante después.
 - Quedarse quieto no gasta el saludo de la sesión.
 - Los textos y botones de `HomeEmpty` no cambian.
 
 ### Cruces que también se prueban
 
 Cada fila tiene su prueba. Estos cruces comprueban además que el orden se respeta. En C1 a C6, «con
-lección» quiere decir `hasOffer` verdadero:
+lección» quiere decir `hasOffer` verdadero. C8 y C9 se prueban en el servidor; en la app, solo si se acepta
+la segunda revisión:
 
 | Id | Se cumplen a la vez | Gana |
 |---|---|---|
@@ -142,9 +146,9 @@ L02 pide «señalar», que llega en B10-8 (versión 1.1). Mientras tanto usa `as
 | No dice nada si todo va según el plan | E14 y E15 |
 | No sale si el Inicio tiene un aviso | E4 |
 | No sale sin conexión | E3 |
-| No sale con datos viejos ni con error de carga | O1 |
-| Con un pago en riesgo, solo lecciones de deudas | O4 y O5, en la tarjeta (B10-4c), con el `pilar` que entrega el servidor (David) |
-| Con un pago en riesgo, Rin no saluda en la cuenta vacía | H1, en `home_empty.dart` (Nicolás) |
+| No sale con datos viejos ni con error de carga | O1, propuesta técnica |
+| Con un pago en riesgo, solo lecciones de deudas | O4 y O5, en el servidor (`GET /lessons/next`, B11-1) |
+| Con un pago en riesgo, Rin no saluda en la cuenta vacía | H1, en B10-3 (César) |
 | No sale si la cuenta está vacía | E5 y E6 |
 | No sale si la persona lo silenció | E1 |
 | Máximo una lección al día, y no repite la misma en 30 días | El servidor (B11-1) |
@@ -161,5 +165,6 @@ Nada de esto impide revisar la tabla: cada fila dice qué vale mientras tanto.
 | 1 | Si la persona no dijo cuánta plata tiene y ya tiene movimientos, ¿Rin ofrece la lección? | Felipe | Calla (E11). Quien omitió el saldo no vería lecciones hasta ponerlo |
 | 2 | Con la cuenta vacía y sin pago en riesgo, ¿va primero el primer gasto o una lección de la bienvenida (L08 o L25)? | Felipe | Primero el saludo y el primer gasto (E6) |
 | 3 | Con datos viejos, error de carga o Rin silenciado, ¿tampoco se ofrece lección ni hay saludo animado? | Felipe y Nicolás | Tampoco (O1 y H3) |
-| 4 | ¿Qué pasa con la tarjeta cuando el Inicio muestra la invitación o el acceso a Mi plata (`footer`)? | Nicolás y Felipe, en B11-1 | La tarjeta lo resuelve; la función no lo mira |
-| 5 | ¿Estos textos van solo en español? | Nicolás | Solo español: el servidor no ofrece lecciones en otro idioma (B11-1) |
+| 4 | ¿Se acepta la segunda revisión de `pilar` en la app? | Felipe y Nicolás | Manda el filtro del servidor |
+| 5 | ¿Qué pasa con la tarjeta cuando el Inicio muestra la invitación o el acceso a Mi plata (`footer`)? | Nicolás y Felipe, en B11-1 | La tarjeta lo resuelve; la función no lo mira |
+| 6 | ¿Estos textos van solo en español? | Nicolás | Solo español: el servidor no ofrece lecciones en otro idioma (B11-1) |
