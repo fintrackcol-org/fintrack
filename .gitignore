@@ -25,3 +25,11 @@ backend/uploads/
 
 # Resultados de consultas a producción: nunca se suben (B18-1)
 db/consultas/*.csv
+
+# Salidas de machine learning: nunca se suben (B15-1)
+ml/salidas/
+ml/**/*.csv
+ml/**/*.parquet
+ml/.venv/
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,52 @@
+# Machine learning de Rinde
+
+Aquí vive el trabajo nocturno de ML: consultas SQL, simulador y reglas. Cada tarjeta crea la subcarpeta que usa.
+
+> **Aquí nunca entran datos reales.** El repositorio es público: solo datos simulados de la base local. Las salidas (`ml/salidas/`, `.csv`, `.parquet`) están en `.gitignore`.
+
+| Carpeta | Qué va |
+|---|---|
+| `sql/` | Consultas que corre `run.py`, en orden de nombre (`01_…sql`, `02_…sql`) |
+| `pruebas/` | Pruebas con `pytest` |
+| `docs/` | Catálogo de eventos y plan de aprendizaje |
+
+## 1. Levantar la base local
+
+Necesitas Docker Desktop. Desde la raíz del repositorio:
+
+```bash
+docker compose up -d db
+```
+
+Queda en `localhost:5434` (usuario `fintrack`, contraseña `fintrack_dev`, base `fintrack`; solo para desarrollo). Más detalle en [docs/entorno-local.md](../docs/entorno-local.md).
+
+## 2. Preparar Python
+
+Necesitas Python 3.12 o más nuevo.
+
+```bash
+python -m venv ml/.venv
+source ml/.venv/bin/activate        # En Windows: ml\.venv\Scripts\activate
+pip install -r ml/requirements.txt
+```
+
+## 3. Correr el ejecutor
+
+```bash
+export DATABASE_URL=postgresql://fintrack:fintrack_dev@localhost:5434/fintrack
+# En Windows (PowerShell): $env:DATABASE_URL="postgresql://fintrack:fintrack_dev@localhost:5434/fintrack"
+python ml/run.py              # corre ml/sql
+python ml/run.py otra/carpeta # o la carpeta que le digas
+```
+
+Corre solo los `.sql` del primer nivel (no entra a subcarpetas), en orden de nombre y cada uno en su propia transacción. Si uno falla, se deshace ese archivo y se detiene. Imprime el archivo, las filas afectadas y los segundos; nunca muestra filas.
+
+## 4. Correr las pruebas
+
+Con la base arriba y `DATABASE_URL` puesta:
+
+```bash
+pytest ml/pruebas
+```
+
+Si falta `DATABASE_URL`, la prueba sale como «skipped» (no corrió): eso no cuenta como verde.
