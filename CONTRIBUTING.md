@@ -2,12 +2,12 @@
 
 ## Flujo de trabajo
 
-1. Parte siempre de `main` actualizado: `git switch main && git pull`.
+1. Parte siempre de `develop` actualizado: `git switch develop && git pull --ff-only`.
 2. Crea una rama propia por cambio: `feat/…`, `fix/…`, `docs/…`, `chore/…`, `ci/…`.
 3. Haz commits pequeños con [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/):
    `feat(backend): agregar registro de usuarios`.
 4. Antes de abrir la PR, ejecuta las pruebas (`npm test` en `backend/`) y el build (`npm run build` en `frontend/`).
-5. Abre una PR hacia `main`; la revisa un integrante distinto al autor y el CI debe estar en verde.
+5. Abre una PR hacia `develop`; la revisa un integrante distinto al autor y el CI debe estar en verde.
 6. No subas secretos ni archivos `.env`.
 
 ## Código
