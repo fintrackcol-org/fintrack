@@ -24,6 +24,9 @@ def filas_afectadas(cur: psycopg.Cursor) -> int:
 
 
 def main() -> None:
+    # En Windows, la salida redirigida a un archivo no aguanta letras fuera de cp1252.
+    sys.stdout.reconfigure(encoding="utf-8")
+
     url = os.environ.get("DATABASE_URL")
     if not url:
         sys.exit("Falta DATABASE_URL (ver ml/README.md).")
@@ -31,13 +34,22 @@ def main() -> None:
     carpeta = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "sql"
     if not carpeta.is_dir():
         sys.exit(f"No existe la carpeta {carpeta}.")
-    # Solo el primer nivel; .sql sin importar mayúsculas, igual en Windows y en Linux.
-    archivos = sorted(p for p in carpeta.iterdir() if p.is_file() and p.suffix.lower() == ".sql")
+    # Solo el primer nivel; .sql sin importar mayúsculas; sin ocultos ni temporales de editores.
+    # Se ordena por el texto del nombre para que el orden sea igual en Windows, Mac y Linux.
+    archivos = sorted(
+        (p for p in carpeta.iterdir()
+         if p.is_file() and p.suffix.lower() == ".sql" and not p.name.startswith((".", "~"))),
+        key=lambda p: p.name,
+    )
+    if not archivos:
+        print(f"No hay archivos .sql en {carpeta}.")
+        return
 
     try:
         conn = psycopg.connect(url, autocommit=True)
-    except psycopg.OperationalError as error:
-        sys.exit(f"No se pudo conectar a la base: {error}")
+    except psycopg.Error as error:
+        # Sin el texto del error: puede traer pedazos de DATABASE_URL, contraseña incluida.
+        sys.exit(f"No se pudo conectar a la base ({type(error).__name__}). Revisa DATABASE_URL y que la base esté arriba.")
 
     with conn:
         for archivo in archivos:
@@ -51,10 +63,13 @@ def main() -> None:
                     filas = filas_afectadas(cur)
             except UnicodeDecodeError:
                 sys.exit(f"{archivo.name}\tFALLÓ: no está guardado en UTF-8.")
+            except OSError as error:
+                sys.exit(f"{archivo.name}\tFALLÓ: no se pudo leer ({type(error).__name__}).")
             except psycopg.Error as error:
-                # Solo el mensaje principal: el detalle de Postgres puede traer valores de filas.
-                mensaje = error.diag.message_primary or type(error).__name__
-                sys.exit(f"{archivo.name}\tFALLÓ: {mensaje}")
+                # Solo el tipo y el código: el mensaje de Postgres puede traer valores de filas.
+                # Sin código (sqlstate) el error es de psycopg y su texto no trae datos.
+                motivo = f"SQLSTATE {error.sqlstate}" if error.sqlstate else str(error)
+                sys.exit(f"{archivo.name}\tFALLÓ: {type(error).__name__} ({motivo})")
             print(f"{archivo.name}\t{filas} filas\t{time.monotonic() - inicio:.2f} s")
 
 

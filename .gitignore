@@ -30,6 +30,15 @@ db/consultas/*.csv
 ml/salidas/
 ml/**/*.csv
 ml/**/*.parquet
+ml/**/*.tsv
+ml/**/*.xlsx
+ml/**/*.pkl
+ml/**/*.joblib
+ml/**/*.npy
+ml/**/*.npz
+ml/**/*.feather
+ml/**/*.csv.gz
+ml/**/.ipynb_checkpoints/
 ml/.venv/
 __pycache__/
 .pytest_cache/
