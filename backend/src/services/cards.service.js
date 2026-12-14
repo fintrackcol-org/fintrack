@@ -309,7 +309,12 @@ export async function syncWithBank(userId, id, input) {
         client,
       );
     }
-    const { rows } = await client.query('SELECT now()::text AS now');
+    // now() es la hora en que empezó la transacción: si esta esperó el bloqueo, puede ser anterior a la
+    // base que dejó el otro ajuste. La base nunca retrocede, o su «Cargos del banco» se contaría otra vez (FI-28).
+    const { rows } = await client.query(
+      'SELECT GREATEST(now(), base_at)::text AS now FROM tarjetas WHERE id = $1',
+      [id],
+    );
     rebased = await repo.rebaseCard(
       id,
       userId,
