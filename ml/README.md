@@ -18,7 +18,7 @@ Necesitas Docker Desktop. Desde la raíz del repositorio:
 docker compose up -d db
 ```
 
-Queda en `localhost:5434` (usuario `fintrack`, contraseña `fintrack_dev`, base `fintrack`; solo para desarrollo). Más detalle en [docs/entorno-local.md](../docs/entorno-local.md).
+Queda en `127.0.0.1:5434` (usuario `fintrack`, contraseña `fintrack_dev`, base `fintrack`; solo para desarrollo). Más detalle en [docs/entorno-local.md](../docs/entorno-local.md).
 
 ## 2. Preparar Python
 
@@ -33,11 +33,13 @@ pip install -r ml/requirements.txt
 ## 3. Correr el ejecutor
 
 ```bash
-export DATABASE_URL=postgresql://fintrack:fintrack_dev@localhost:5434/fintrack
-# En Windows (PowerShell): $env:DATABASE_URL="postgresql://fintrack:fintrack_dev@localhost:5434/fintrack"
+export DATABASE_URL=postgresql://fintrack:fintrack_dev@127.0.0.1:5434/fintrack
+# En Windows (PowerShell): $env:DATABASE_URL="postgresql://fintrack:fintrack_dev@127.0.0.1:5434/fintrack"
 python ml/run.py              # corre ml/sql
 python ml/run.py otra/carpeta # o la carpeta que le digas
 ```
+
+Usa `127.0.0.1` y no `localhost`: en Windows, `localhost` tarda unos 20 segundos en cada conexión.
 
 Corre solo los `.sql` del primer nivel (no entra a subcarpetas), en orden de nombre y cada uno en su propia transacción. Si uno falla, se deshace ese archivo y se detiene. Imprime el archivo, las filas afectadas y los segundos; nunca muestra filas.
 
