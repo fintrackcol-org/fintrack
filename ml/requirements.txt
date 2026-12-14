@@ -1,0 +1,4 @@
+# Python 3.12 o más nuevo (numpy 2.5 no instala en versiones anteriores).
+psycopg[binary]==3.3.10
+numpy==2.5.5
+pytest==9.2.0
