@@ -46,6 +46,8 @@ def test_corre_primer_nivel_en_orden_y_no_entra_a_subcarpetas(tmp_path, tabla):
     escribir(tmp_path / "01_B.sql", insertar("01_B"))  # mayúscula: mismo orden en todos los sistemas
     escribir(tmp_path / "03_c.SQL", insertar("03_c"))
     escribir(tmp_path / ".oculto.sql", insertar("oculto"))
+    escribir(tmp_path / "~01.sql", insertar("temporal"))
+    (tmp_path / "x.sql").mkdir()  # carpeta con nombre de .sql: se ignora
     (tmp_path / "sub").mkdir()
     escribir(tmp_path / "sub" / "00_c.sql", insertar("sub"))
 
@@ -64,7 +66,8 @@ def test_cuenta_filas_de_todas_las_sentencias(tmp_path, tabla):
     escribir(
         tmp_path / "01.sql",
         f"CREATE TEMP TABLE t (a int);\n"
-        f"INSERT INTO {nombre} (archivo) VALUES ('a'), ('b');\nINSERT INTO {nombre} (archivo) VALUES ('c');",
+        f"INSERT INTO {nombre} (archivo) VALUES ('a'), ('b');\nINSERT INTO {nombre} (archivo) VALUES ('c');\n"
+        f"CREATE TEMP TABLE u (a int);",
     )
 
     salida = correr(tmp_path)
@@ -89,6 +92,7 @@ def test_si_un_archivo_falla_deshace_ese_archivo_y_se_detiene_sin_mostrar_datos(
     assert salida.returncode != 0
     assert filas() == ["dato-privado"]  # 01 quedó, 02 se deshizo entero, 03 no corrió
     assert "02.sql" in salida.stderr
+    assert "SQLSTATE 22P02" in salida.stderr
     assert "dato-privado" not in salida.stdout + salida.stderr
 
 
@@ -129,9 +133,10 @@ def test_sin_database_url_falla(tmp_path):
     assert "Falta DATABASE_URL" in salida.stderr
 
 
-def test_error_de_conexion_no_muestra_la_contrasena(tmp_path):
+def test_url_mal_escrita_no_muestra_la_contrasena(tmp_path):
     escribir(tmp_path / "01.sql", "SELECT 1;")
-    env = {**os.environ, "DATABASE_URL": "postgresql://fintrack:Clave%ZZSecreta@127.0.0.1:1/x?connect_timeout=2"}
+    # Un % suelto en la contraseña: el error de psycopg repetiría ese pedazo de la URL.
+    env = {**os.environ, "DATABASE_URL": "postgresql://fintrack:Clave%ZZSecreta@127.0.0.1/x"}
 
     salida = correr(tmp_path, env=env)
 

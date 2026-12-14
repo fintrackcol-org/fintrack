@@ -24,8 +24,9 @@ def filas_afectadas(cur: psycopg.Cursor) -> int:
 
 
 def main() -> None:
-    # En Windows, la salida redirigida a un archivo no aguanta letras fuera de cp1252.
+    # En Windows, la salida redirigida no aguanta letras fuera de cp1252 («FALLÓ», tildes en nombres).
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
     url = os.environ.get("DATABASE_URL")
     if not url:
@@ -47,7 +48,7 @@ def main() -> None:
 
     try:
         conn = psycopg.connect(url, autocommit=True)
-    except psycopg.Error as error:
+    except (psycopg.Error, ValueError) as error:
         # Sin el texto del error: puede traer pedazos de DATABASE_URL, contraseña incluida.
         sys.exit(f"No se pudo conectar a la base ({type(error).__name__}). Revisa DATABASE_URL y que la base esté arriba.")
 
