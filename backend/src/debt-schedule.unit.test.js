@@ -80,3 +80,134 @@ test('lo que falta va cuota por cuota: la próxima con lo que le falta y las dem
   assert.deepEqual(remaining({ amount: 60000, dueDate: '2026-11-30' }, 20000), [{ number: 1, date: '2026-11-30', amount: 40000 }]);
   assert.deepEqual(remaining({ amount: 60000, dueDate: null }, 0), []);
 });
+
+// B20-2: plazos largos (120 y 360 cuotas) con fin de mes, año bisiesto y las tres frecuencias.
+
+/**
+ * Días entre dos fechas.
+ * @param {string} a AAAA-MM-DD
+ * @param {string} b AAAA-MM-DD
+ * @returns {number}
+ */
+const daysBetween = (a, b) =>
+  (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+
+test('120 cuotas mensuales desde un 31: cada mes cae en su último día y no se corre', () => {
+  const cuotas = schedule({
+    amount: 12000000,
+    installments: 120,
+    frequency: 'monthly',
+    firstDueDate: '2027-01-31',
+    currency: 'COP',
+  });
+  assert.equal(cuotas.length, 120);
+  assert.equal(cuotas[1].date, '2027-02-28'); // febrero normal
+  assert.equal(cuotas[2].date, '2027-03-31'); // vuelve al 31: no se queda en 28
+  assert.equal(cuotas[3].date, '2027-04-30');
+  assert.equal(cuotas[13].date, '2028-02-29'); // febrero de año bisiesto
+  assert.equal(cuotas.at(-1).date, '2036-12-31');
+  // Fechas en orden, sin repetir y una por mes.
+  const meses = cuotas.map((c) => c.date.slice(0, 7));
+  assert.equal(new Set(meses).size, 120);
+  assert.ok(cuotas.every((c, i) => i === 0 || c.date > cuotas[i - 1].date));
+  // 12.000.000 en 120 son 100.000 exactos.
+  assert.ok(cuotas.every((c) => c.amount === 100000));
+});
+
+test('360 cuotas mensuales desde un 29 de febrero: en años normales cae el 28 y en bisiestos el 29', () => {
+  const cuotas = schedule({
+    amount: 250000000,
+    installments: 360,
+    frequency: 'monthly',
+    firstDueDate: '2028-02-29',
+    currency: 'COP',
+  });
+  assert.equal(cuotas.length, 360);
+  assert.equal(cuotas[1].date, '2028-03-29'); // los demás meses siguen en 29
+  assert.equal(cuotas[12].date, '2029-02-28');
+  assert.equal(cuotas[48].date, '2032-02-29');
+  assert.equal(cuotas.at(-1).date, '2058-01-29');
+  // Pesos enteros y la suma da exacto el monto.
+  assert.ok(cuotas.every((c) => Number.isInteger(c.amount) && c.amount > 0));
+  assert.equal(
+    cuotas.reduce((sum, c) => sum + c.amount, 0),
+    250000000,
+  );
+  // 250.000.000 / 360 = 694.444,44…: las primeras van en 694.444 y la última absorbe la diferencia.
+  assert.equal(cuotas[0].amount, 694444);
+  assert.equal(cuotas.at(-1).amount, 694604);
+});
+
+test('semanal y quincenal a 360 cuotas: siempre 7 o 15 días entre cuotas, también al cruzar febrero bisiesto', () => {
+  // Fechas finales calculadas aparte (Python, datetime + timedelta).
+  for (const [frequency, days, last] of [
+    ['weekly', 7, '2034-11-17'],
+    ['biweekly', 15, '2042-09-28'],
+  ]) {
+    const cuotas = schedule({
+      amount: 36000000,
+      installments: 360,
+      frequency,
+      firstDueDate: '2027-12-31',
+      currency: 'COP',
+    });
+    assert.equal(cuotas.length, 360);
+    assert.ok(
+      cuotas.every((c, i) => i === 0 || daysBetween(cuotas[i - 1].date, c.date) === days),
+      frequency,
+    );
+    assert.equal(cuotas.at(-1).date, last, frequency);
+    assert.equal(
+      cuotas.reduce((sum, c) => sum + c.amount, 0),
+      36000000,
+    );
+  }
+  // Una quincena y una semana que caen justo en el 29 de febrero.
+  assert.equal(addPeriods('2028-02-14', 'biweekly', 1), '2028-02-29');
+  assert.equal(addPeriods('2028-02-22', 'weekly', 1), '2028-02-29');
+});
+
+test('104 cuotas semanales y 104 quincenales: dos años y cuatro años de calendario', () => {
+  const semanal = schedule({
+    amount: 5200000,
+    installments: 104,
+    frequency: 'weekly',
+    firstDueDate: '2027-01-04',
+    currency: 'COP',
+  });
+  assert.equal(semanal.at(-1).date, '2028-12-25'); // 103 semanas después
+  assert.ok(semanal.every((c) => c.amount === 50000));
+  // Quincenal son 15 días, no «el 15 y el 30»: en un año caen unas 24,3 cuotas y algunos meses
+  // tienen 3 (contrato del motor de deuda §3.3). «Dos fechas fijas al mes» es otra decisión.
+  const quincenal = schedule({
+    amount: 5200000,
+    installments: 104,
+    frequency: 'biweekly',
+    firstDueDate: '2027-01-15',
+    currency: 'COP',
+  });
+  assert.equal(quincenal.at(-1).date, '2031-04-09');
+  assert.equal(quincenal.filter((c) => c.date.startsWith('2027-03')).length, 3);
+});
+
+test('lo pendiente de una deuda larga: abonos a mitad de camino en 360 cuotas', () => {
+  const debt = {
+    amount: 36000000,
+    installments: 360,
+    frequency: 'monthly',
+    firstDueDate: '2027-01-31',
+    currency: 'COP',
+  };
+  // 100 cuotas de 100.000 más 40.000 de la 101.
+  const p = progress(debt, 10040000);
+  assert.equal(p.paidInstallments, 100);
+  assert.equal(p.pending, 25960000);
+  assert.deepEqual(p.next, { number: 101, date: '2035-05-31', amount: 60000 });
+  const falta = remaining(debt, 10040000);
+  assert.equal(falta.length, 260);
+  assert.equal(
+    falta.reduce((sum, c) => sum + c.amount, 0),
+    p.pending,
+  );
+  assert.deepEqual(falta.at(-1), { number: 360, date: '2056-12-31', amount: 100000 });
+});
