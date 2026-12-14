@@ -17,7 +17,8 @@ URL = os.environ.get("DATABASE_URL")
 def test_corre_primer_nivel_en_orden_y_no_entra_a_subcarpetas(tmp_path):
     tabla = f"prueba_run_{uuid.uuid4().hex[:8]}"
     (tmp_path / "02_b.sql").write_text(f"INSERT INTO {tabla} (archivo) VALUES ('02');")
-    (tmp_path / "01_a.sql").write_text(f"INSERT INTO {tabla} (archivo) VALUES ('01');")
+    # Con BOM, como lo guardan algunos editores de Windows.
+    (tmp_path / "01_a.sql").write_text(f"INSERT INTO {tabla} (archivo) VALUES ('01');", encoding="utf-8-sig")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "00_c.sql").write_text(f"INSERT INTO {tabla} (archivo) VALUES ('sub');")
 

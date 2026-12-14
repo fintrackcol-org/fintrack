@@ -28,8 +28,9 @@ def main() -> None:
         for archivo in archivos:
             inicio = time.monotonic()
             # Si el archivo falla, se deshace solo su transacción y el ejecutor se detiene.
+            # utf-8-sig: acepta archivos con BOM, como los que guarda PowerShell o el Bloc de notas.
             with conn.transaction():
-                filas = conn.execute(archivo.read_text(encoding="utf-8")).rowcount
+                filas = conn.execute(archivo.read_text(encoding="utf-8-sig")).rowcount
             print(f"{archivo.name}\t{filas} filas\t{time.monotonic() - inicio:.2f} s")
 
 
