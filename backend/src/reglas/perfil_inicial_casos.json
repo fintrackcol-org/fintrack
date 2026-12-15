@@ -22,7 +22,7 @@
     },
     {
       "id": "C02",
-      "descripcion": "Estable con sueldo + comisiones y tarjeta",
+      "descripcion": "Estable con comisiones y tarjeta",
       "entradas": {
         "usuallyEnough": "si",
         "debts": ["tarjeta"],
@@ -304,6 +304,57 @@
       },
       "esperado": {
         "ingreso": "mesada",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R1"
+      }
+    },
+    {
+      "id": "C19",
+      "descripcion": "Mezcla proyectos y por días: cuenta por días",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["cuotas"],
+        "improveFirst": "gastos",
+        "pagosAnotados": 1,
+        "fuentes": ["proyectos", "diario"]
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C20",
+      "descripcion": "Mezcla comisiones y proyectos: cuenta proyectos",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["tarjeta"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 2,
+        "fuentes": ["comisiones", "proyectos"]
+      },
+      "esperado": {
+        "ingreso": "proyectos",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C21",
+      "descripcion": "Las 5 formas de ingreso a la vez: cuenta por días",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": ["cuotas", "prestamo_banco"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 3,
+        "fuentes": ["sueldo", "mesada", "comisiones", "proyectos", "diario"]
+      },
+      "esperado": {
+        "ingreso": "diario",
         "perfil": "prioritario",
         "primerPaso": "pagos",
         "regla": "R1"

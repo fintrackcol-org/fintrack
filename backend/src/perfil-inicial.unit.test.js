@@ -11,6 +11,9 @@ const reglas = leer('perfil_inicial.json');
 const { casos } = leer('perfil_inicial_casos.json');
 
 const PERFILES = ['estable', 'por_organizar', 'prioritario'];
+// Orden aprobado por David (15-dic-2026), de más a menos variable. Escrito aquí para que un cambio
+// en el JSON no pase sin que nadie lo vea.
+const ORDEN_INGRESO = ['diario', 'proyectos', 'comisiones', 'mesada', 'sueldo'];
 const OPERADORES = ['es', 'incluye', 'minimo'];
 
 /**
@@ -73,6 +76,7 @@ test('las reglas están bien armadas: perfiles, primeros pasos, campos y operado
       assert.ok(OPERADORES.includes(ops[0]), `${regla.id}: operador ${ops[0]}`);
     }
   }
+  assert.deepEqual(reglas.entradas.ingreso.ordenDeVariabilidad, ORDEN_INGRESO);
   // La última regla no tiene condiciones: siempre hay respuesta.
   assert.deepEqual(reglas.reglas.at(-1).condiciones, []);
   // Los valores que piden las reglas existen en las entradas.
@@ -105,6 +109,17 @@ test('cualquier combinación de respuestas da un perfil, sin errores, incluido o
           for (const f of fuentes) {
             const r = evaluar({ usuallyEnough, debts, improveFirst, pagosAnotados, fuentes: f });
             assert.ok(PERFILES.includes(r.perfil));
+            // «Qué quieres mejorar» y la forma de ingreso no cambian el perfil en esta versión.
+            const base = evaluar({
+              usuallyEnough,
+              debts,
+              improveFirst: null,
+              pagosAnotados,
+              fuentes: [],
+            });
+            assert.equal(r.perfil, base.perfil);
+            // Casi nunca le alcanza: siempre prioritario.
+            if (usuallyEnough === 'casi_nunca') assert.equal(r.perfil, 'prioritario');
             total += 1;
           }
   assert.equal(total, 4 * 17 * 5 * 3 * 7);
@@ -149,6 +164,25 @@ test('los casos cubren lo que pide la tarjeta: 15 o más, los 3 perfiles, todo o
       forma,
     );
   }
+  // Las entradas de los casos usan solo valores permitidos y «ninguna» siempre va sola.
+  for (const { id, entradas } of casos) {
+    for (const campo of ['usuallyEnough', 'improveFirst']) {
+      assert.ok(reglas.entradas[campo].valores.includes(entradas[campo]), `${id}: ${campo}`);
+    }
+    if (entradas.debts !== null) {
+      assert.ok(entradas.debts.length > 0, id);
+      assert.ok(
+        entradas.debts.every((d) => reglas.entradas.debts.valores.includes(d)),
+        id,
+      );
+      if (entradas.debts.includes('ninguna')) assert.equal(entradas.debts.length, 1, id);
+    }
+    assert.ok(Number.isInteger(entradas.pagosAnotados) && entradas.pagosAnotados >= 0, id);
+    assert.ok(
+      entradas.fuentes.every((f) => ORDEN_INGRESO.includes(f)),
+      id,
+    );
+  }
   // Cada regla se usa en al menos un caso.
   for (const { id } of reglas.reglas)
     assert.ok(
@@ -159,5 +193,8 @@ test('los casos cubren lo que pide la tarjeta: 15 o más, los 3 perfiles, todo o
 
 test('el perfil no se cuela en lo que ve la persona: los primeros pasos no lo nombran', () => {
   const nombres = /estable|organizar|prioritario|perfil/i;
-  for (const paso of Object.keys(reglas.primerosPasos)) assert.doesNotMatch(paso, nombres);
+  for (const [paso, { queHace }] of Object.entries(reglas.primerosPasos)) {
+    assert.doesNotMatch(paso, nombres);
+    assert.doesNotMatch(queHace, nombres);
+  }
 });
