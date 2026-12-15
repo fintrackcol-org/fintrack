@@ -3779,6 +3779,10 @@ components:
         name: { type: string, maxLength: 40, description: "Si no se da (o se editan dígitos o nivel de una tarjeta con el nombre por defecto), se usa \"Amex Blue ••1234\"." }
     Card:
       type: object
+      description: >-
+        B12: `used` y `available` NO cambian: se calculan igual que antes y un pago, parcial o total,
+        los mueve igual que antes. Lo que cambia es el estado del pago del mes.
+      required: [cycleStatus, statementCounts, cycleTotal, cyclePaid, cycleRemaining, reserveAmount, reserveBasis]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3786,17 +3790,30 @@ components:
         tier: { type: string }
         last4: { type: string }
         limit: { type: number }
-        used: { type: number }
-        available: { type: number }
+        used: { type: number, description: "Lo que se debe. B12 no lo cambia." }
+        available: { type: number, description: "`limit` − `used`. B12 no lo cambia." }
         paymentDay: { type: integer }
         cutoffDay: { type: integer, nullable: true }
-        statementTotal: { type: number, nullable: true, description: "null cuando el extracto ya venció (su fecha límite es anterior a nextPaymentDate) o lo pagado desde que se dio lo cubre." }
-        statementDueDate: { type: string, format: date, nullable: true, description: "null en los mismos casos que statementTotal." }
-        nextPaymentDate: { type: string, format: date, description: "Primer vencimiento sin \"Ya pagué\"; si ya pasó, el pago está atrasado." }
-        daysToPayment: { type: integer, description: "Negativo si el pago está atrasado." }
-        paidThisCycle: { type: boolean, description: "El vencimiento de este mes (y los anteriores) ya tienen pago; cuenta todos los pagos, también los anteriores a una actualización con el banco." }
-        paidDueDate: { type: string, format: date, nullable: true, description: "Vencimiento del último ciclo pagado (el calendario lo muestra pagado en esa fecha)." }
-        paidAmount: { type: number, description: "Suma de los pagos de ese ciclo; 0 si no hay." }
+        statementTotal: { type: number, nullable: true, description: "Total original del extracto. Solo viene si el extracto está pendiente y sin abonos (cycleStatus pending u overdue); con un abono pasa a null. Lo que falta va en cycleRemaining." }
+        statementDueDate: { type: string, format: date, nullable: true, description: "Fecha límite del extracto. null en los mismos casos que statementTotal." }
+        nextPaymentDate: { type: string, format: date, description: "Fecha del próximo pago. Con un extracto por pagar es su fecha límite real; si no, el día de pago habitual. Un pago menor que el total NO la pasa al mes siguiente, y un pago sin extracto tampoco." }
+        daysToPayment: { type: integer, description: "Días de hoy a nextPaymentDate. Negativo si ya pasó; no quiere decir mora con el banco." }
+        paidThisCycle: { type: boolean, description: "true solo si cycleStatus es paid: hay un extracto con total y fecha y lo abonado lo cubre. Un pago sin extracto ya no lo marca." }
+        paidDueDate: { type: string, format: date, nullable: true, description: "Fecha límite del último extracto cubierto. null si no hay." }
+        paidAmount: { type: number, description: "Suma de los pagos que cubrieron ese extracto, aunque pase del total; 0 si no hay." }
+        cycleStatus:
+          type: string
+          enum: [paid, partial, pending, overdue, unknown]
+          description: "paid: extracto cubierto. partial: se abonó menos que el total (también con la fecha pasada). overdue: sin abonos y la fecha límite ya pasó (no quiere decir mora con el banco). pending: sin abonos y la fecha no ha pasado. unknown: no hay un extracto con total y fecha para este mes, o el extracto quedó viejo sin completar; Rinde no sabe cuánto se debe."
+        statementCounts: { type: boolean, description: "true si el mes que se muestra tiene un extracto con total y fecha (cycleStatus distinto de unknown). Habla de ese mes, no de toda la tarjeta." }
+        cycleTotal: { type: number, nullable: true, description: "Total del extracto del mes que se muestra. null si cycleStatus es unknown." }
+        cyclePaid: { type: number, nullable: true, description: "Lo abonado a ese extracto, sin pasar del total. null en los mismos casos que cycleTotal." }
+        cycleRemaining: { type: number, nullable: true, minimum: 0, description: "Lo que falta según lo registrado: cycleTotal − cyclePaid. 0 solo si cycleStatus es paid. Es la cifra de «Pagaste una parte: te faltan $X». null en los mismos casos que cycleTotal." }
+        reserveAmount: { type: number, minimum: 0, description: "Cuánto apartar para esta tarjeta en nextPaymentDate. Lo usan liquidez, calendario, número libre y recordatorio. Es una estimación, no una orden de pago." }
+        reserveBasis:
+          type: string
+          enum: [statement, estimated_used, unresolved, none]
+          description: "statement: lo que falta del extracto. estimated_used: lo usado, porque no hay extracto de este mes. unresolved: un extracto viejo quedó sin completar; el mayor entre lo usado y lo que faltaba. none: nada que apartar (reserveAmount 0)."
         reminderSentFor: { type: string, format: date, nullable: true, description: Fecha de pago ya avisada por push }
         expiryMonth: { type: integer, nullable: true }
         expiryYear: { type: integer, nullable: true }

@@ -123,10 +123,11 @@ export function createLiquidityService(deps = {}) {
         until,
       }),
       ...cardList
-        .filter((c) => (c.statementTotal ?? c.used) > 0 && c.nextPaymentDate < until)
+        // B12-2: lo que se aparta es la reserva (lo que falta del extracto, o lo usado sin extracto).
+        .filter((c) => c.reserveAmount > 0 && c.nextPaymentDate < until)
         .map((c) => ({
           date: c.nextPaymentDate,
-          amount: c.statementTotal ?? c.used,
+          amount: c.reserveAmount,
           kind: 'card',
           name: c.name,
           id: c.id,

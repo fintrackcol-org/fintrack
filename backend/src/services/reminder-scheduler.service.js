@@ -87,7 +87,7 @@ const CARD_REMINDER_DAYS = 3;
 
 /**
  * Mensaje del aviso de pago de una tarjeta.
- * @param {{ id: string, name: string, used: number, statementTotal: number|null, nextPaymentDate: string }} card
+ * @param {{ id: string, name: string, nextPaymentDate: string }} card
  * @returns {{ title: string, body: string, url: string }}
  */
 export function cardReminderPayload(card) {
@@ -97,7 +97,8 @@ export function cardReminderPayload(card) {
   const date = `${Number(card.nextPaymentDate.slice(8))} ${month}`;
   return {
     title: t('Pago de tarjeta'),
-    body: t('Tu {name} se paga el {date}. Debes {money}.', { name: card.name, date, money: money(card.statementTotal ?? card.used) }),
+    // B12-1 R17: el aviso ya no lleva monto; la cifra se ve en Rinde.
+    body: t('Tu {name} se paga el {date}. Revisa en Rinde cuánto te falta.', { name: card.name, date }),
     url: `/app/tarjetas/${card.id}`,
   };
 }
@@ -344,7 +345,7 @@ export function createReminderScheduler(deps = {}) {
         // Entre 1 y 3 días: si el servidor no estuvo a la hora del día 3, sale al siguiente.
         !(card.daysToPayment > 0 && card.daysToPayment <= CARD_REMINDER_DAYS) ||
         card.paidThisCycle ||
-        !(card.statementTotal ?? card.used) ||
+        !card.reserveAmount ||
         card.reminderSentFor === card.nextPaymentDate
       ) {
         continue;

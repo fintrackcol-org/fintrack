@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withRegion } from './i18n/index.js';
 import {
+  cardReminderPayload,
   commitmentReminderPayload,
   createReminderScheduler,
   debtReminderPayload,
@@ -20,10 +21,11 @@ const CARD = {
   id: 'c1',
   name: 'Amex Blue ••1234',
   used: 500000,
-  statementTotal: 616000,
   nextPaymentDate: '2026-11-15',
   daysToPayment: 3,
   paidThisCycle: false,
+  cycleStatus: 'partial',
+  reserveAmount: 316000,
   reminderSentFor: null,
 };
 
@@ -58,16 +60,22 @@ test('una tarjeta a 3 días del pago envía un solo push aunque el tick corra do
     'u1',
     {
       title: 'Pago de tarjeta',
-      body: 'Tu Amex Blue ••1234 se paga el 15 nov. Debes $\u00a0616.000.',
+      // B12-1 R17: sin monto.
+      body: 'Tu Amex Blue ••1234 se paga el 15 nov. Revisa en Rinde cuánto te falta.',
       url: '/app/tarjetas/c1',
     },
   ]);
 });
 
-test('sin extracto el monto es lo usado', async () => {
-  const { scheduler, sent } = setup({ statementTotal: null });
-  await scheduler.tick();
-  assert.match(sent[0][1].body, /Debes \$\s500\.000\.$/);
+test('el aviso no lleva monto en ningún idioma', () => {
+  const bodies = ['es', 'en', 'pt'].map((language) =>
+    withRegion({ language }, () => cardReminderPayload(CARD).body),
+  );
+  assert.deepEqual(bodies.slice(1), [
+    'Your Amex Blue ••1234 is due on 15 Nov. Check in Rinde how much you have left to pay.',
+    'Seu Amex Blue ••1234 vence em 15 nov. Veja no Rinde quanto falta pagar.',
+  ]);
+  for (const body of bodies) assert.doesNotMatch(body, /\$|316/);
 });
 
 test('con la tarjeta pagada o a otra distancia no envía nada', async () => {
@@ -91,8 +99,8 @@ test('si el día 3 no salió, el aviso sale a 2 o a 1 día del pago, una sola ve
   assert.equal(sent.length, 0);
 });
 
-test('sin nada que pagar no envía "Debes $0"', async () => {
-  const { scheduler, sent } = setup({ used: 0, statementTotal: null });
+test('sin nada que apartar no envía el aviso', async () => {
+  const { scheduler, sent } = setup({ used: 0, reserveAmount: 0 });
   await scheduler.tick();
   assert.equal(sent.length, 0);
 });

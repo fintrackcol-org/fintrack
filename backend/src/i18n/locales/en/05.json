@@ -25,7 +25,7 @@
   "Tu cuenta de Rinde fue eliminada": "Your Rinde account was deleted",
   "Tu cuenta fue eliminada": "Your account was deleted",
   "Tu tarjeta está por vencer": "Your card is about to expire",
-  "Tu {name} se paga el {date}. Debes {money}.": "Your {name} is due on {date}. You owe {money}.",
+  "Tu {name} se paga el {date}. Revisa en Rinde cuánto te falta.": "Your {name} is due on {date}. Check in Rinde how much you have left to pay.",
   "Tu {name} ••{last4} vence en {monthName} ({label}): pide la nueva al banco.": "Your {name} ••{last4} expires in {monthName} ({label}): ask your bank for the new one.",
   "Un movimiento puede tener hasta {MAX_ATTACHMENTS} soportes": "A transaction can have up to {MAX_ATTACHMENTS} receipts",
   "Un pago anual necesita el mes del cobro (1 a 12)": "A yearly payment needs the billing month (1 to 12)",
