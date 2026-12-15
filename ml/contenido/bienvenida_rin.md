@@ -3,15 +3,15 @@
 Tarjeta **B02-5** · Sprint S1 · Dueño: Julián · Revisan: Nicolás (los textos van en sus pantallas) y
 David (valores del contrato B04-1)
 
-**Versión:** 0.5, para aprobar · **Fecha:** 14-dic-2026
+**Versión:** 0.6, para aprobar · **Fecha:** 15-dic-2026
 
 Este documento trae los textos de las 3 preguntas nuevas de la bienvenida y lo que dice Rin con cada
 respuesta. Rin escucha: no califica, no regaña y no da cifras. Lo usan B02-2 y B02-3 (pantallas) y
 B02-4 (reacciones de Rin). Si falta un texto, se agrega aquí; no se inventa en la pantalla.
 
-> **Fuentes.** Contrato B04-1 (`docs/contratos/bienvenida-sin-cuenta.md` §2.2) para los valores que se
-> guardan · «Rinde + Rin: propuesta unificada v3», pasos 2 y 3 · «Sistema de Rin» §2 a §4 (voz y
-> palabras que no usa) · «Contratos y catálogos v3.3» §5.1 y §7 ·
+> **Fuentes.** Contrato B04-1 V1.1 (`docs/contratos/bienvenida-sin-cuenta.md` §2.5 para los campos y
+> valores, §5.2 para las reglas de validación) · «Rinde + Rin: propuesta unificada v3», pasos 2 y 3 ·
+> «Sistema de Rin» §2 a §4 (voz y palabras que no usa) · «Contratos y catálogos v3.3» §5.1 y §7 ·
 > `rinde/lib/features/rin/rin_motion.dart` para emociones y gestos ·
 > `rinde/lib/features/onboarding/domain/income_sources.dart` para las formas de ingreso.
 > En este documento `rinde/` es el repositorio rinde-mobile.
@@ -98,13 +98,13 @@ Campo `improveFirst` · una sola opción · **Sale solo si la respuesta cambia a
 ### 3.1 ¿Cómo te entra la plata?
 
 Se conservan el título y las opciones de `income_step.dart`. La frase «Al entrar» de hoy pasa de 70
-caracteres; I0 la reemplaza y conserva para qué sirve y que no se anota como ingreso. Las 5 formas de
+caracteres; I0 la reemplaza y conserva para qué sirve y que es solo para planear. Las 5 formas de
 ingreso llevan la misma emoción a propósito: ninguna es mejor que otra. `feliz` es lo que ya hace la
 pantalla al marcar cualquier fuente: responde a que la persona contestó, no a cuánto gana.
 
 | Id | Valor (`IncomeKind`) | Opción | Frase de Rin | Emoción | Gesto |
 |---|---|---|---|---|---|
-| I0 | — | *Al entrar* | Así sé cuándo te entra plata. No se anota como ingreso. | `tranquilo` | sin gesto |
+| I0 | — | *Al entrar* | Así sé cuándo te entra plata. Es solo para planear. | `tranquilo` | sin gesto |
 | I1 | `sueldo` | Sueldo fijo | Si me dices tus días de pago, sé cuándo llega lo próximo. | `feliz` | `asentir` |
 | I2 | `comisiones` | Sueldo + comisiones | Una parte fija y otra que cambia: planeamos con las dos. | `feliz` | `asentir` |
 | I3 | `proyectos` | Por proyectos u honorarios | Unos meses entra más y otros menos. Planeamos con eso. | `feliz` | `asentir` |
@@ -121,7 +121,7 @@ pantalla al marcar cualquier fuente: responde a que la persona contestó, no a c
 
 | Id | Situación | Frase de Rin | Emoción | Gesto |
 |---|---|---|---|---|
-| P1 | Agregó un pago | Lo apartamos antes de decirte cuánto queda libre. | `tranquilo` | sin gesto |
+| P1 | Agregó un pago | Listo, ese pago ya quedó en tu lista. | `tranquilo` | sin gesto |
 
 ---
 
@@ -136,7 +136,7 @@ tres versiones y 54 preguntas.
 | 2 | Orden: deudas, qué mejorar, si alcanza | Orden: deudas, si alcanza, qué mejorar | Junta las dos preguntas sobre su situación y la bienvenida termina mirando hacia adelante |
 | 3 | «¿Qué quieres mejorar primero?» siempre sale | Sale solo si la respuesta cambia algo que la persona ve | El estudio pide no hacer preguntas que no cambien nada visible |
 
-**Cómo se comprueba la mejora 3.** Las reglas del primer paso (`ml/reglas/perfil_inicial.json`, B02-6)
+**Cómo se comprueba la mejora 3.** Las reglas del primer paso (`backend/src/reglas/perfil_inicial.json`, B02-6)
 reciben esta respuesta. La pregunta sale si, con las demás respuestas iguales, al menos dos opciones llevan a un
 primer paso distinto. Si no, no sale y se guarda `null`.
 
