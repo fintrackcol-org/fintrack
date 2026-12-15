@@ -1,6 +1,7 @@
 import { AppError } from '../errors/app-error.js';
 import { parseReminder } from './reminders.validator.js';
 import { t } from '../i18n/index.js';
+import { hasCentPerInstallment } from '../services/debt-schedule.js';
 
 /** Lo máximo que cabe en `numeric(12,2)`. */
 const MAX_AMOUNT = 9_999_999_999.99;
@@ -32,11 +33,12 @@ function throwIfInvalid(details) {
 
 /**
  * @param {unknown} v
- * @returns {boolean} Si es una fecha AAAA-MM-DD que existe.
+ * @returns {boolean} Si es una fecha AAAA-MM-DD que existe, entre 1900 y 2200: fuera de ahí el calendario
+ * de cuotas se daña (0050 se vuelve 1950 y 9999 más un mes ya no es AAAA-MM-DD) (B20-2b).
  */
 const isDate = (v) =>
   typeof v === 'string' &&
-  /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  /^(19|2[01])\d{2}-\d{2}-\d{2}$|^2200-\d{2}-\d{2}$/.test(v) &&
   new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 /**
@@ -102,6 +104,10 @@ function checkInstallments(data, details) {
   if (data.installments) {
     if (!data.frequency) details.push({ field: 'frequency', problem: t('Es obligatoria con cuotas') });
     if (!data.dueDate) details.push({ field: 'dueDate', problem: t('Con cuotas es la fecha de la primera cuota') });
+  }
+  // Cada cuota tiene que ser de al menos un centavo: con menos salen cuotas de 0 que se cuentan pagadas (B20-2b).
+  if (data.installments && data.amount !== undefined && !hasCentPerInstallment(data.amount, data.installments)) {
+    details.push({ field: 'amount', problem: t('Muy poco para tantas cuotas: cada cuota debe ser de al menos 0,01') });
   }
   if (data.loanDate && data.dueDate && data.loanDate > data.dueDate) {
     details.push({ field: 'loanDate', problem: t('No puede ser después de la fecha de pago') });

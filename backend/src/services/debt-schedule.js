@@ -31,6 +31,13 @@ export function addPeriods(date, frequency, k) {
 }
 
 /**
+ * @param {number} amount
+ * @param {number} installments
+ * @returns {boolean} Si alcanza para al menos un centavo por cuota: con menos salen cuotas de 0 (B20-2b).
+ */
+export const hasCentPerInstallment = (amount, installments) => Math.round(amount * 100) >= installments;
+
+/**
  * Las cuotas de una cuenta: el monto se reparte en partes iguales y la última absorbe la diferencia.
  * En monedas sin centavos (COP) las cuotas van en unidades enteras: 20.000.000 en 3 son 6.666.666,
  * 6.666.666 y 6.666.668, y no 6.666.666,66.
@@ -40,7 +47,8 @@ export function addPeriods(date, frequency, k) {
 export function schedule({ amount, installments, frequency, firstDueDate, currency }) {
   // Si el monto no alcanza para una unidad por cuota (300 pesos en 360), se reparte con centavos.
   const per = WHOLE_UNITS.has(currency) && amount >= installments ? 1 : 100;
-  const each = Math.floor((amount / installments) * per) / per;
+  // En unidades enteras: (414 / 360) * 100 da 114,999… y truncarlo dejaba 1,14 en vez de 1,15 (B20-2b).
+  const each = Math.floor(Math.round(amount * per) / installments) / per;
   return Array.from({ length: installments }, (_, i) => ({
     number: i + 1,
     date: addPeriods(firstDueDate, frequency, i),

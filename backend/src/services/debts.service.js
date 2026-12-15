@@ -7,7 +7,7 @@ import { findTransaction, insertTransaction } from '../repositories/transactions
 import { deleteCommitment } from '../repositories/money-profile.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { todayIso } from './insights.service.js';
-import { progress } from './debt-schedule.js';
+import { hasCentPerInstallment, progress } from './debt-schedule.js';
 import { t } from '../i18n/index.js';
 
 // Cuentas personales por cobrar y por pagar (FT-0046). Son una lista para recordar: no tocan
@@ -192,6 +192,12 @@ export async function update(userId, id, { reminder, ...changes }) {
       }
     }
     const row = await repo.updateDebt(id, userId, withFirstDueDate(changes), client);
+    // Al editar puede llegar solo el monto o solo las cuotas: se revisa con la fila ya guardada (B20-2b).
+    if (row?.installments && !hasCentPerInstallment(row.amount, row.installments)) {
+      throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
+        { field: 'amount', problem: t('Muy poco para tantas cuotas: cada cuota debe ser de al menos 0,01') },
+      ]);
+    }
     return row && syncNextDueDate(userId, row, client);
   });
   if (updated) return withReminder(userId, updated, reminder);
