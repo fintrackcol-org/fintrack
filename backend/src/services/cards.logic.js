@@ -119,7 +119,8 @@ function statementOf(input) {
   const month = dueDate.slice(0, 7);
   const day = Number(dueDate.slice(8));
   // R7: la ventana (abre, cierra]. Abre en el corte anterior a la fecha límite o, sin día de corte, un mes antes.
-  let opens = dateInMonth(shiftMonth(month, -1), day);
+  // Un mes antes de un fin de mes es fin de mes (30-sep → 31-ago): si no, el pago del 31-ago contaría dos veces.
+  let opens = dateInMonth(shiftMonth(month, -1), dueDate === dateInMonth(month, 31) ? 31 : day);
   if (card.cutoffDay) {
     const cutoff = dateInMonth(month, card.cutoffDay);
     opens = cutoff < dueDate ? cutoff : dateInMonth(shiftMonth(month, -1), card.cutoffDay);
