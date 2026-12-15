@@ -120,6 +120,8 @@ test('cualquier combinación de respuestas da un perfil, sin errores, incluido o
             assert.equal(r.perfil, base.perfil);
             // Casi nunca le alcanza: siempre prioritario.
             if (usuallyEnough === 'casi_nunca') assert.equal(r.perfil, 'prioritario');
+            // Préstamo informal: siempre prioritario (aprobado por David, 15-dic-2026).
+            if (debts?.includes('prestamo_informal')) assert.equal(r.perfil, 'prioritario');
             total += 1;
           }
   assert.equal(total, 4 * 17 * 5 * 3 * 7);

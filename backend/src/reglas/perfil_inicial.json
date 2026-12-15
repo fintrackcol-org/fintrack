@@ -58,15 +58,11 @@
       "id": "R2",
       "perfil": "prioritario",
       "primerPaso": "pagos",
-      "porQue": "Declaró un préstamo informal (gota a gota) y no dijo que le alcanza: es la deuda más riesgosa (lección L05). Regla propuesta por Felipe: falta que David la apruebe en el PR",
+      "porQue": "Declaró un préstamo informal (gota a gota): es la deuda más riesgosa (lección L05). Aprobada por David el 15-dic-2026: aplica con cualquier respuesta a ¿te alcanza?",
       "condiciones": [
         {
           "campo": "debts",
           "incluye": "prestamo_informal"
-        },
-        {
-          "campo": "usuallyEnough",
-          "es": ["a_veces", null]
         }
       ]
     },
@@ -106,6 +102,7 @@
     "pagos": {
       "perfil": "prioritario",
       "queHace": "Empieza por sus pagos: qué vence primero y cuánto falta. Sin ofertas de Premium ni celebraciones",
+      "sinPagosAnotados": "Si no tiene pagos anotados, el primer paso la invita a anotar su primer pago o la deuda que declaró",
       "sinOfertas": true,
       "sinCelebraciones": true
     }

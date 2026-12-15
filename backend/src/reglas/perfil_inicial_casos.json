@@ -175,7 +175,7 @@
     },
     {
       "id": "C11",
-      "descripcion": "Préstamo informal pero le alcanza y conoce sus pagos",
+      "descripcion": "Préstamo informal aunque le alcanza y conoce sus pagos: gana R2 sobre R3",
       "entradas": {
         "usuallyEnough": "si",
         "debts": ["prestamo_informal"],
@@ -185,9 +185,9 @@
       },
       "esperado": {
         "ingreso": "sueldo",
-        "perfil": "estable",
-        "primerPaso": "repartir",
-        "regla": "R3"
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R2"
       }
     },
     {
