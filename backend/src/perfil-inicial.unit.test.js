@@ -195,8 +195,11 @@ test('los casos cubren lo que pide la tarjeta: 15 o más, los 3 perfiles, todo o
 
 test('el perfil no se cuela en lo que ve la persona: los primeros pasos no lo nombran', () => {
   const nombres = /estable|organizar|prioritario|perfil/i;
-  for (const [paso, { queHace }] of Object.entries(reglas.primerosPasos)) {
+  for (const [paso, { perfil, ...resto }] of Object.entries(reglas.primerosPasos)) {
+    assert.ok(perfil);
     assert.doesNotMatch(paso, nombres);
-    assert.doesNotMatch(queHace, nombres);
+    // Todos los textos del paso, también los que se agreguen después.
+    for (const [campo, texto] of Object.entries(resto))
+      if (typeof texto === 'string') assert.doesNotMatch(texto, nombres, `${paso}.${campo}`);
   }
 });
