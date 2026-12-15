@@ -1,0 +1,1877 @@
+[
+ {
+  "id": "R01",
+  "title": "Sin extracto, sin pagos",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20"
+   },
+   "today": "2026-11-10",
+   "payments": []
+  },
+  "expected": {
+   "used": 616000,
+   "available": 2384000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 616000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "R02",
+  "title": "Sin extracto, pago de 100.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 100000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 516000,
+   "available": 2484000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 516000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "R03",
+  "title": "Con extracto, sin pagos",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": []
+  },
+  "expected": {
+   "used": 616000,
+   "available": 2384000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": 616000,
+   "statementDueDate": "2026-11-15",
+   "cycleStatus": "pending",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 0,
+   "cycleRemaining": 616000,
+   "reserveAmount": 616000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R04",
+  "title": "Con extracto, abono de 300.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R05",
+  "title": "Pago total 616.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 616000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 35,
+   "paidThisCycle": true,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 616000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "paid",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 616000,
+   "cycleRemaining": 0,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R06",
+  "title": "Dos pagos que completan (300.000 + 316.000)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-05",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-08",
+     "amount": 316000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 35,
+   "paidThisCycle": true,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 616000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "paid",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 616000,
+   "cycleRemaining": 0,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R07",
+  "title": "Dos abonos que no completan (100.000 + 200.000)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-05",
+     "amount": 100000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-08",
+     "amount": 200000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R08",
+  "title": "Pago mayor que el total (700.000)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 700000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 35,
+   "paidThisCycle": true,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 700000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "paid",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 616000,
+   "cycleRemaining": 0,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R09",
+  "title": "Falta un centavo (615.999,99)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 615999.99,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0.01,
+   "available": 2999999.99,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 615999.99,
+   "cycleRemaining": 0.01,
+   "reserveAmount": 0.01,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R10",
+  "title": "Pago de un mínimo supuesto (30.800)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 30800,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 585200,
+   "available": 2414800,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 30800,
+   "cycleRemaining": 585200,
+   "reserveAmount": 585200,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R11",
+  "title": "Abono de 300.000 y ya pasó la fecha límite (hoy 20-nov)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": -5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R12",
+  "title": "Abono a tiempo y el resto tarde (18-nov)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-18",
+     "amount": 316000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 25,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 616000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R13",
+  "title": "Pago total tardío (18-nov), sin abonos antes",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-18",
+     "amount": 616000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 25,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 616000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R14",
+  "title": "Sin extracto, pago tardío de 100",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-18",
+     "amount": 100,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 615900,
+   "available": 2384100,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 25,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 615900,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "R15",
+  "title": "Abono sin completar, hoy 10-dic",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-12-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": -25,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R16",
+  "title": "Abono sin completar, hoy 16-dic (pasó el límite tardío)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-12-16",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": -31,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 316000,
+   "reserveBasis": "unresolved"
+  }
+ },
+ {
+  "id": "R17a",
+  "title": "Abono en nov y pago de 500.000 el 10-dic, hoy 12-dic",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-12-12",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-12-10",
+     "amount": 500000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 3,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 800000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R17b",
+  "title": "Lo mismo, hoy 16-dic",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-12-16",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-12-10",
+     "amount": 500000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2027-01-15",
+   "daysToPayment": 30,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 800000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R18",
+  "title": "Abono anterior a la base (afterBase=false)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": false
+    }
+   ]
+  },
+  "expected": {
+   "used": 616000,
+   "available": 2384000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R19",
+  "title": "Abono y después «Actualizar con el banco» sin extracto",
+  "input": {
+   "purchases": 0,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 316000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-12",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": false
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 3,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R20",
+  "title": "R06 después de borrar el segundo pago",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-05",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R21",
+  "title": "Doble toque sin llave: dos pagos de 300.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 16000,
+   "available": 2984000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 600000,
+   "cycleRemaining": 16000,
+   "reserveAmount": 16000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R22",
+  "title": "R04 más una compra nueva de 50.000",
+  "input": {
+   "purchases": 66000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-12",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 366000,
+   "available": 2634000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 3,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R23",
+  "title": "Extracto sin fecha límite, abono de 100.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": null
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 100000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 516000,
+   "available": 2484000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 516000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "R24a",
+  "title": "Fecha límite real 17-nov, abono de 300.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-17"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-17",
+   "daysToPayment": 7,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R24b",
+  "title": "Fecha límite real 13-nov, abono de 300.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-13"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-13",
+   "daysToPayment": 3,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R25a",
+  "title": "Tres pagos tardíos el mismo día, en orden 300.000, 316.000, 50.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-18",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-18",
+     "amount": 316000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-18",
+     "amount": 50000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 25,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 666000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R25b",
+  "title": "Los mismos, en orden 50.000, 300.000, 316.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-18",
+     "amount": 50000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-18",
+     "amount": 300000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-18",
+     "amount": 316000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 25,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 666000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "R26",
+  "title": "Extracto en 0 con fecha, pago de 100.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 0,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 100000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 516000,
+   "available": 2484000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 35,
+   "paidThisCycle": true,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 100000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "paid",
+   "statementCounts": true,
+   "cycleTotal": 0,
+   "cyclePaid": 0,
+   "cycleRemaining": 0,
+   "reserveAmount": 516000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "R27",
+  "title": "Día 31 en febrero: extracto 250.000,50 al 28-feb, abono 100.000,25",
+  "input": {
+   "purchases": 0,
+   "card": {
+    "limit": 1000000,
+    "debtBase": 250000.5,
+    "paymentDay": 31,
+    "createdOn": "2027-02-05",
+    "statementTotal": 250000.5,
+    "statementDueDate": "2027-02-28"
+   },
+   "today": "2027-02-20",
+   "payments": [
+    {
+     "date": "2027-02-18",
+     "amount": 100000.25,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 150000.25,
+   "available": 849999.75,
+   "nextPaymentDate": "2027-02-28",
+   "daysToPayment": 8,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 250000.5,
+   "cyclePaid": 100000.25,
+   "cycleRemaining": 150000.25,
+   "reserveAmount": 150000.25,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R28",
+  "title": "Cambio de año: extracto al 15-ene-2027, abono 200.000 el 2-ene",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-11-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2027-01-15"
+   },
+   "today": "2027-01-03",
+   "payments": [
+    {
+     "date": "2026-12-10",
+     "amount": 1,
+     "afterBase": true
+    },
+    {
+     "date": "2027-01-02",
+     "amount": 200000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 415999,
+   "available": 2584001,
+   "nextPaymentDate": "2027-01-15",
+   "daysToPayment": 12,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 200000,
+   "cycleRemaining": 416000,
+   "reserveAmount": 416000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R29",
+  "title": "Extracto con fecha anterior a la tarjeta (15-sep)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-09-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 316000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "R30a",
+  "title": "Tarjeta de sep, octubre sin pagar, extracto de nov, sin pagos",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-09-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": []
+  },
+  "expected": {
+   "used": 616000,
+   "available": 2384000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": 616000,
+   "statementDueDate": "2026-11-15",
+   "cycleStatus": "pending",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 0,
+   "cycleRemaining": 616000,
+   "reserveAmount": 616000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R30b",
+  "title": "Lo mismo, con un abono de 300.000 el 10-nov",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-09-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R31",
+  "title": "Abono el día exacto de la fecha límite",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-15",
+   "payments": [
+    {
+     "date": "2026-11-15",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 0,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "R32",
+  "title": "Pago fechado el día que abre la ventana (15-oct)",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-09-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-10-15",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": 616000,
+   "statementDueDate": "2026-11-15",
+   "cycleStatus": "pending",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 0,
+   "cycleRemaining": 616000,
+   "reserveAmount": 616000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "N01",
+  "title": "Extracto cubierto, hoy 20-nov, compras nuevas (usado 200.000)",
+  "input": {
+   "purchases": 216000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 616000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 200000,
+   "available": 2800000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 25,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 616000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 200000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "N02",
+  "title": "Extracto pendiente 400.000 y usado 700.000 por compras nuevas",
+  "input": {
+   "purchases": 100000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 400000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": []
+  },
+  "expected": {
+   "used": 700000,
+   "available": 2300000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": 400000,
+   "statementDueDate": "2026-11-15",
+   "cycleStatus": "pending",
+   "statementCounts": true,
+   "cycleTotal": 400000,
+   "cyclePaid": 0,
+   "cycleRemaining": 400000,
+   "reserveAmount": 400000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "N03",
+  "title": "Corrección del total a 250.000 con abono de 300.000",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 250000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 35,
+   "paidThisCycle": true,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 300000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "paid",
+   "statementCounts": true,
+   "cycleTotal": 250000,
+   "cyclePaid": 250000,
+   "cycleRemaining": 0,
+   "reserveAmount": 316000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "N04",
+  "title": "Día de corte 30: pago del 20-oct (ya incluido en el extracto) y abono del 10-nov",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15",
+    "cutoffDay": 30
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-10-20",
+     "amount": 200000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 116000,
+   "available": 2884000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "N05",
+  "title": "Lo mismo sin día de corte",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-10-20",
+     "amount": 200000,
+     "afterBase": true
+    },
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 116000,
+   "available": 2884000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 500000,
+   "cycleRemaining": 116000,
+   "reserveAmount": 116000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "N06",
+  "title": "Abono parcial vencido y usado en 0 por ajuste del banco",
+  "input": {
+   "purchases": 0,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 0,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-20",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 300000,
+     "afterBase": false
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": -5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "partial",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 300000,
+   "cycleRemaining": 316000,
+   "reserveAmount": 316000,
+   "reserveBasis": "statement"
+  }
+ },
+ {
+  "id": "N07",
+  "title": "Extracto en 0 con fecha, sin pagos",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 0,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": []
+  },
+  "expected": {
+   "used": 616000,
+   "available": 2384000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 35,
+   "paidThisCycle": true,
+   "paidDueDate": "2026-11-15",
+   "paidAmount": 0,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "paid",
+   "statementCounts": true,
+   "cycleTotal": 0,
+   "cyclePaid": 0,
+   "cycleRemaining": 0,
+   "reserveAmount": 616000,
+   "reserveBasis": "estimated_used"
+  }
+ },
+ {
+  "id": "N08",
+  "title": "Fecha límite real 13-nov, hoy 14-nov, ya pagado",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-13"
+   },
+   "today": "2026-11-14",
+   "payments": [
+    {
+     "date": "2026-11-10",
+     "amount": 616000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 0,
+   "available": 3000000,
+   "nextPaymentDate": "2026-12-15",
+   "daysToPayment": 31,
+   "paidThisCycle": false,
+   "paidDueDate": "2026-11-13",
+   "paidAmount": 616000,
+   "statementTotal": null,
+   "statementDueDate": null,
+   "cycleStatus": "unknown",
+   "statementCounts": false,
+   "cycleTotal": null,
+   "cyclePaid": null,
+   "cycleRemaining": null,
+   "reserveAmount": 0,
+   "reserveBasis": "none"
+  }
+ },
+ {
+  "id": "N09",
+  "title": "Pago anterior a la creación de la tarjeta",
+  "input": {
+   "purchases": 16000,
+   "card": {
+    "limit": 3000000,
+    "debtBase": 600000,
+    "paymentDay": 15,
+    "createdOn": "2026-10-20",
+    "statementTotal": 616000,
+    "statementDueDate": "2026-11-15"
+   },
+   "today": "2026-11-10",
+   "payments": [
+    {
+     "date": "2026-10-18",
+     "amount": 300000,
+     "afterBase": true
+    }
+   ]
+  },
+  "expected": {
+   "used": 316000,
+   "available": 2684000,
+   "nextPaymentDate": "2026-11-15",
+   "daysToPayment": 5,
+   "paidThisCycle": false,
+   "paidDueDate": null,
+   "paidAmount": 0,
+   "statementTotal": 616000,
+   "statementDueDate": "2026-11-15",
+   "cycleStatus": "pending",
+   "statementCounts": true,
+   "cycleTotal": 616000,
+   "cyclePaid": 0,
+   "cycleRemaining": 616000,
+   "reserveAmount": 616000,
+   "reserveBasis": "statement"
+  }
+ }
+]

@@ -164,7 +164,7 @@ test(
   },
 );
 
-test('pago baja lo usado y marca paidThisCycle', options, async () => {
+test('pago baja lo usado; sin extracto no marca «al día» y aparta lo usado (B12-1)', options, async () => {
   await withApi(async (api) => {
     const t = await newUserToken();
     const { body: c } = await card(api, t);
@@ -175,7 +175,10 @@ test('pago baja lo usado y marca paidThisCycle', options, async () => {
     });
     assert.equal(pay.status, 201);
     assert.equal(pay.body.card.used, 300000);
-    assert.equal(pay.body.card.paidThisCycle, true);
+    assert.equal(pay.body.card.paidThisCycle, false);
+    assert.equal(pay.body.card.cycleStatus, 'unknown');
+    assert.equal(pay.body.card.reserveAmount, 300000);
+    assert.equal(pay.body.card.reserveBasis, 'estimated_used');
     const mv = await api(`/cards/${c.id}/movements`, { token: t });
     assert.equal(mv.body[0].kind, 'payment');
     assert.equal(
@@ -184,6 +187,49 @@ test('pago baja lo usado y marca paidThisCycle', options, async () => {
       204,
     );
     assert.equal((await api(`/cards/${c.id}`, { token: t })).body.used, 400000);
+  });
+});
+
+test('B12-2: un abono parcial deja lo que falta, no mueve la fecha y el calendario aparta solo eso', options, async () => {
+  await withApi(async (api) => {
+    const t = await newUserToken();
+    const { body: c } = await card(api, t, { limit: 3000000, available: 2384000, paymentDay: 15 });
+    const dueDate = new Date(Date.parse(`${TODAY}T00:00:00Z`) + 5 * 86_400_000).toISOString().slice(0, 10);
+    const sync = await api(`/cards/${c.id}/sync-with-bank`, {
+      method: 'POST',
+      token: t,
+      body: { available: 2384000, statementTotal: 616000, statementDueDate: dueDate },
+    });
+    assert.equal(sync.body.card.cycleStatus, 'pending');
+
+    const pay = await api(`/cards/${c.id}/payments`, { method: 'POST', token: t, body: { amount: 200000 } });
+    assert.equal(pay.status, 201);
+    const got = (await api(`/cards/${c.id}`, { token: t })).body;
+    for (const s of [pay.body.card, got]) {
+      assert.equal(s.cycleStatus, 'partial');
+      assert.equal(s.paidThisCycle, false);
+      assert.equal(s.cycleTotal, 616000);
+      assert.equal(s.cyclePaid, 200000);
+      assert.equal(s.cycleRemaining, 416000);
+      assert.equal(s.reserveAmount, 416000);
+      assert.equal(s.reserveBasis, 'statement');
+      assert.equal(s.nextPaymentDate, dueDate);
+      // Lo usado y el disponible, como siempre.
+      assert.equal(s.used, 416000);
+      assert.equal(s.available, 2584000);
+      assert.equal(s.statementTotal, null);
+    }
+
+    const cal = await api(`/money-profile/calendar?month=${dueDate.slice(0, 7)}`, { token: t });
+    const ev = cal.body.events.find((e) => e.kind === 'card' && e.id === c.id && e.status === 'pendiente');
+    assert.equal(ev?.amount, 416000);
+    assert.ok(!cal.body.events.some((e) => e.kind === 'card' && e.id === c.id && e.status === 'pagado'));
+
+    // Con el resto queda al día.
+    const rest = await api(`/cards/${c.id}/payments`, { method: 'POST', token: t, body: { amount: 416000 } });
+    assert.equal(rest.body.card.cycleStatus, 'paid');
+    assert.equal(rest.body.card.cycleRemaining, 0);
+    assert.ok(rest.body.card.nextPaymentDate > dueDate);
   });
 });
 
@@ -288,19 +334,24 @@ test(
         token: t,
         body: { amount: 600000 },
       });
-      assert.equal(pay.body.card.paidThisCycle, true);
+      // Sin extracto, el pago no basta para decir «al día» (B12-1 R9).
+      assert.equal(pay.body.card.paidThisCycle, false);
       assert.equal(pay.body.card.used, 16000);
 
+      // El extracto de 600.000 con fecha límite en 5 días: el pago de hoy lo cubre.
+      const dueDate = new Date(Date.parse(`${TODAY}T00:00:00Z`) + 5 * 86_400_000).toISOString().slice(0, 10);
       const sync = await api(`/cards/${c.id}/sync-with-bank`, {
         method: 'POST',
         token: t,
-        body: { available: 2350000 },
+        body: { available: 2350000, statementTotal: 600000, statementDueDate: dueDate },
       });
       assert.equal(sync.status, 200);
       const synced = sync.body.card;
       assert.equal(synced.used, 650000);
+      assert.equal(synced.cycleStatus, 'paid');
       assert.equal(synced.paidThisCycle, true);
-      assert.equal(synced.nextPaymentDate, pay.body.card.nextPaymentDate);
+      assert.equal(synced.paidDueDate, dueDate);
+      assert.ok(synced.nextPaymentDate > dueDate, 'el próximo pago es el del mes siguiente');
 
       // El cargo del banco y el pago salen en el historial.
       const mv = (await api(`/cards/${c.id}/movements`, { token: t })).body;

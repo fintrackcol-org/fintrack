@@ -301,7 +301,7 @@ export function createPaymentCalendarService(deps = {}) {
         id: c.id,
         name: c.name,
         nextPaymentDate: c.nextPaymentDate,
-        amount: c.statementTotal ?? c.used,
+        amount: c.reserveAmount, // B12-2: lo que falta, no el total del extracto
         paidDueDate: c.paidDueDate,
         paidAmount: c.paidAmount,
         paymentDay: c.paymentDay,

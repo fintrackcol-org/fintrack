@@ -70,6 +70,14 @@ async function present(card, today, client = undefined) {
     paidThisCycle: state.paidThisCycle,
     paidDueDate: state.paidDueDate,
     paidAmount: state.paidAmount,
+    // B12-2: el estado del ciclo y la reserva (contrato B12-1 V1.1). El servidor es el único que los calcula.
+    cycleStatus: state.cycleStatus,
+    statementCounts: state.statementCounts,
+    cycleTotal: state.cycleTotal,
+    cyclePaid: state.cyclePaid,
+    cycleRemaining: state.cycleRemaining,
+    reserveAmount: state.reserveAmount,
+    reserveBasis: state.reserveBasis,
     reminderSentFor: card.reminderSentFor,
     // FT-0065: el vencimiento del plástico ("03/27"), si se sabe, y si ya venció o vence pronto.
     expiryMonth: card.expiryMonth ?? null,

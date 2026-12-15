@@ -25,7 +25,7 @@
   "Tu cuenta de Rinde fue eliminada": "Sua conta do Rinde foi excluída",
   "Tu cuenta fue eliminada": "Sua conta foi excluída",
   "Tu tarjeta está por vencer": "Seu cartão está para vencer",
-  "Tu {name} se paga el {date}. Debes {money}.": "Seu {name} vence em {date}. Você deve {money}.",
+  "Tu {name} se paga el {date}. Revisa en Rinde cuánto te falta.": "Seu {name} vence em {date}. Veja no Rinde quanto falta pagar.",
   "Tu {name} ••{last4} vence en {monthName} ({label}): pide la nueva al banco.": "Seu {name} ••{last4} vence em {monthName} ({label}): peça o novo ao banco.",
   "Un movimiento puede tener hasta {MAX_ATTACHMENTS} soportes": "Uma movimentação pode ter até {MAX_ATTACHMENTS} comprovantes",
   "Un pago anual necesita el mes del cobro (1 a 12)": "Um pagamento anual precisa do mês da cobrança (1 a 12)",
