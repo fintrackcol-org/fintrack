@@ -3,15 +3,15 @@
 Tarjeta **B02-5** · Sprint S1 · Dueño: Julián · Revisan: Nicolás (los textos van en sus pantallas) y
 David (valores del contrato B04-1)
 
-**Versión:** 0.4, para aprobar · **Fecha:** 14-dic-2026
+**Versión:** 0.6, para aprobar · **Fecha:** 15-dic-2026
 
 Este documento trae los textos de las 3 preguntas nuevas de la bienvenida y lo que dice Rin con cada
 respuesta. Rin escucha: no califica, no regaña y no da cifras. Lo usan B02-2 y B02-3 (pantallas) y
 B02-4 (reacciones de Rin). Si falta un texto, se agrega aquí; no se inventa en la pantalla.
 
-> **Fuentes.** Contrato B04-1 V1.1 §2.5 y §5.2 (aprobado el 12-dic) para los valores que se guardan ·
-> «Rinde + Rin: propuesta unificada v3», pasos 2 y 3 · «Sistema de Rin» §2 a §4 (voz y palabras que
-> no usa) · «Contratos y catálogos v3.3» §5.1 y §7 ·
+> **Fuentes.** Contrato B04-1 V1.1 (`docs/contratos/bienvenida-sin-cuenta.md` §2.5 para los campos y
+> valores, §5.2 para las reglas de validación) · «Rinde + Rin: propuesta unificada v3», pasos 2 y 3 ·
+> «Sistema de Rin» §2 a §4 (voz y palabras que no usa) · «Contratos y catálogos v3.3» §5.1 y §7 ·
 > `rinde/lib/features/rin/rin_motion.dart` para emociones y gestos ·
 > `rinde/lib/features/onboarding/domain/income_sources.dart` para las formas de ingreso.
 > En este documento `rinde/` es el repositorio rinde-mobile.
@@ -24,8 +24,10 @@ B02-4 (reacciones de Rin). Si falta un texto, se agrega aquí; no se inventa en 
    la de esa opción y hace el gesto una sola vez.
 2. **Si se pueden marcar varias** (ingresos y deudas), se muestra la frase de la última que se marcó.
    Al desmarcarla, vuelve la de la marcada antes; si no queda ninguna, la de «Al entrar».
-3. **«Prefiero omitir»** también tiene frase, borra lo que estuviera marcado en esa pregunta y guarda
-   `null`. No es lo mismo que `ninguna`, que sí es una respuesta.
+3. **«Prefiero omitir»** es una opción de las 3 preguntas nuevas: tiene frase, borra lo que estuviera
+   marcado en esa pregunta y guarda `null`. No es lo mismo que `ninguna`, que sí es una respuesta.
+   Ingresos, Saldo y Pagos no tienen esa opción: ahí está el botón «Omitir» de arriba, que pasa de
+   pantalla enseguida. Por eso omitir esos pasos no lleva frase.
 4. **«Sin gesto»** es `null` en el código. En Saldo y en Pagos Rin queda quieto (B02-4) y no se
    dibuja con el teclado abierto («Sistema de Rin» §4); la frase se ve al cerrarlo.
 5. **El texto lo dice todo.** Con «reducir movimiento» Rin no se mueve y la frase cambia igual.
@@ -33,6 +35,8 @@ B02-4 (reacciones de Rin). Si falta un texto, se agrega aquí; no se inventa en 
 7. **Máximo 70 caracteres por frase.** Las de este documento ocupan 2 líneas en `RinNote` en un celular
    de 360 de ancho y hasta 3 en uno de 320, con letra 1,3 (calculado con Inter Tight; falta verlo en
    un teléfono).
+8. **Ninguna frase anuncia el primer paso** («mira tus pagos», «reparte tu plata», «anota tus gastos») ni
+   dice qué concluyó Rinde: eso dejaría ver el diagnóstico interno. Rin confirma lo que oyó y acompaña.
 
 ---
 
@@ -49,7 +53,7 @@ Campo `debts` · se pueden marcar varias · **Ayuda bajo el título:** «Marca t
 | D0 | — | *Al entrar* | — | Te pregunto para saber por dónde empezar contigo. | `curioso` | sin gesto |
 | D1 | `tarjeta` | Una tarjeta de crédito | — | Listo, ya sé que usas tarjeta. Luego la agregas con calma. | `tranquilo` | `asentir` |
 | D2 | `cuotas` | Compras a cuotas | Celular, computador, ropa… | Las cuotas también cuentan. Luego las agregas una por una. | `tranquilo` | `asentir` |
-| D3 | `prestamo_banco` | Un préstamo de un banco | También de una cooperativa o financiera | Entendido. Luego lo agregas y vemos sus pagos en orden. | `tranquilo` | `asentir` |
+| D3 | `prestamo_banco` | Un préstamo de un banco | También de una cooperativa o financiera | Entendido. Luego lo agregas con los datos que tengas. | `tranquilo` | `asentir` |
 | D4 | `prestamo_informal` | Un préstamo de un particular | Familia, amigos, un prestamista o «gota a gota», con o sin intereses | Gracias por contarme. Vamos paso a paso, a tu ritmo. | `empatico` | `asentir` |
 | D5 | `ninguna` | Nada por ahora | — | Listo. Si más adelante cambia, lo anotas en Deudas. | `tranquilo` | `asentir` |
 | D6 | `null` | Prefiero omitir | — | Dale, seguimos. Cuéntame solo lo que quieras. | `tranquilo` | `asentir` |
@@ -73,8 +77,6 @@ Campo `usuallyEnough` · una sola opción
 
 - Con `casi_nunca` Rin acompaña: nunca `feliz`, `emocionado` ni el gesto `celebrar`.
 - Con `si` tampoco celebra: Rin reconoce hábitos, no cuánta plata hay.
-- Ninguna frase anuncia el primer paso («mira tus pagos», «reparte tu plata»): eso dejaría ver el
-  diagnóstico interno.
 
 ### 2.3 ¿Qué quieres mejorar primero?
 
@@ -83,9 +85,9 @@ Campo `improveFirst` · una sola opción · **Sale solo si la respuesta cambia a
 | Id | Valor | Opción | Frase de Rin | Emoción | Gesto |
 |---|---|---|---|---|---|
 | M0 | — | *Al entrar* | Elige una para empezar. Las demás también caben después. | `curioso` | sin gesto |
-| M1 | `gastos` | Entender mis gastos | Empecemos por ver en qué se va la plata. | `curioso` | `asentir` |
+| M1 | `gastos` | Entender mis gastos | Entendido: quieres tener más claros tus gastos. | `curioso` | `asentir` |
 | M2 | `ahorro` | Ahorrar | De a poquitos también vale. Vamos paso a paso. | `tranquilo` | `asentir` |
-| M3 | `deudas` | Manejar mis deudas | Las miramos una por una, sin afán. | `empatico` | `asentir` |
+| M3 | `deudas` | Manejar mis deudas | Cuenta conmigo para tus deudas, sin afán ni regaños. | `empatico` | `asentir` |
 | M4 | `aprender` | Aprender sobre plata | Te voy contando cosas cortas, en palabras simples. | `curioso` | `asentir` |
 | M5 | `null` | Prefiero omitir | Dale, seguimos. Lo vas descubriendo con el uso. | `tranquilo` | `asentir` |
 
@@ -95,32 +97,31 @@ Campo `improveFirst` · una sola opción · **Sale solo si la respuesta cambia a
 
 ### 3.1 ¿Cómo te entra la plata?
 
-Se conservan el título, las opciones y la frase actual «Al entrar» de `income_step.dart`. Las 5
-formas de ingreso llevan la misma emoción a propósito: ninguna es mejor que otra. `feliz` es lo que ya
-hace la pantalla al marcar cualquier fuente: responde a que la persona contestó, no a cuánto gana.
+Se conservan el título y las opciones de `income_step.dart`. La frase «Al entrar» de hoy pasa de 70
+caracteres; I0 la reemplaza y conserva para qué sirve y que es solo para planear. Las 5 formas de
+ingreso llevan la misma emoción a propósito: ninguna es mejor que otra. `feliz` es lo que ya hace la
+pantalla al marcar cualquier fuente: responde a que la persona contestó, no a cuánto gana.
 
 | Id | Valor (`IncomeKind`) | Opción | Frase de Rin | Emoción | Gesto |
 |---|---|---|---|---|---|
+| I0 | — | *Al entrar* | Así sé cuándo te entra plata. Es solo para planear. | `tranquilo` | sin gesto |
 | I1 | `sueldo` | Sueldo fijo | Si me dices tus días de pago, sé cuándo llega lo próximo. | `feliz` | `asentir` |
 | I2 | `comisiones` | Sueldo + comisiones | Una parte fija y otra que cambia: planeamos con las dos. | `feliz` | `asentir` |
 | I3 | `proyectos` | Por proyectos u honorarios | Unos meses entra más y otros menos. Planeamos con eso. | `feliz` | `asentir` |
 | I4 | `diario` | Por días o por apps | Tu plata se mueve día a día. Vamos a ese ritmo. | `feliz` | `asentir` |
 | I5 | `mesada` | Mesada o ayuda | Esa plata también cuenta y también se organiza. | `feliz` | `asentir` |
-| I6 | sin fuentes | Prefiero omitir | Dale, seguimos. Me lo cuentas después en Mi plata. | `tranquilo` | `asentir` |
 
 ### 3.2 ¿Cuánta plata tienes hoy, más o menos?
 
 | Id | Situación | Frase de Rin | Emoción | Gesto |
 |---|---|---|---|---|
 | S1 | Escribió un monto | Desde ahí empezamos a sumar y restar. | `tranquilo` | sin gesto |
-| S2 | Prefiero omitir | Dale, seguimos. Cuando quieras, lo pones en Mi plata. | `tranquilo` | sin gesto |
 
 ### 3.3 ¿Qué pagos fijos tienes?
 
 | Id | Situación | Frase de Rin | Emoción | Gesto |
 |---|---|---|---|---|
-| P1 | Agregó un pago | Lo apartamos antes de decirte cuánto queda libre. | `tranquilo` | sin gesto |
-| P2 | Prefiero omitir | Dale, seguimos. Los agregas después en Mi plata. | `tranquilo` | sin gesto |
+| P1 | Agregó un pago | Listo, ese pago ya quedó en tu lista. | `tranquilo` | sin gesto |
 
 ---
 
