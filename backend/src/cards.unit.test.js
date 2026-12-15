@@ -191,3 +191,39 @@ test('B12-1 R3: una suma que no es un entero seguro deja la tarjeta sin extracto
   assert.equal(s.cycleStatus, 'unknown');
   assert.equal(s.reserveBasis, s.used > 0 ? 'estimated_used' : 'none');
 });
+
+test('B12-1 R7, fin de mes: el pago del vencimiento anterior no paga el extracto nuevo', () => {
+  const card = {
+    limit: 2000000,
+    debtBase: 0,
+    paymentDay: 31,
+    createdOn: '2026-07-01',
+    statementTotal: 500000,
+  };
+  const at = (statementDueDate, date, today) =>
+    cardState({
+      card: { ...card, statementDueDate },
+      purchases: 500000,
+      payments: [pay(date, 500000)],
+      today,
+    });
+  // Agosto se pagó el 31-ago, su fecha límite: septiembre (30-sep) sigue pendiente.
+  const sep = at('2026-09-30', '2026-08-31', '2026-09-10');
+  assert.equal(sep.cycleStatus, 'pending');
+  assert.equal(sep.reserveAmount, 500000);
+  assert.equal(sep.nextPaymentDate, '2026-09-30');
+  // Febrero (28-feb) con enero pagado el 31-ene: también pendiente.
+  assert.equal(at('2027-02-28', '2027-01-31', '2027-02-10').cycleStatus, 'pending');
+  // Un pago del 1-sep sí paga septiembre.
+  assert.equal(at('2026-09-30', '2026-09-01', '2026-09-10').cycleStatus, 'paid');
+  // Un mes largo después de uno corto no cambia: el 30-sep no paga el 31-oct.
+  assert.equal(at('2026-10-31', '2026-09-30', '2026-10-10').cycleStatus, 'pending');
+  // Con día de corte manda el corte, como siempre.
+  const withCutoff = cardState({
+    card: { ...card, cutoffDay: 15, statementDueDate: '2026-09-30' },
+    purchases: 500000,
+    payments: [pay('2026-08-31', 500000)],
+    today: '2026-09-10',
+  });
+  assert.equal(withCutoff.cycleStatus, 'pending');
+});
