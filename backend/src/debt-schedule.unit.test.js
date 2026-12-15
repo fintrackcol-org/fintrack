@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addPeriods, progress, remaining, schedule } from './services/debt-schedule.js';
+import { addPeriods, hasCentPerInstallment, progress, remaining, schedule } from './services/debt-schedule.js';
 
 // Cuotas y abonos de las cuentas con personas (FT-0064), sin base de datos.
 
@@ -236,4 +236,21 @@ test('en dólares (con centavos) 360 cuotas no acumulan error de redondeo', () =
   assert.equal(p.paidInstallments, 359);
   assert.deepEqual(p.next, { number: 360, date: '2056-12-15', amount: 2780.58 });
   assert.equal(progress(debt, 1000000.01).next, null);
+});
+
+// B20-2b: en monedas con centavos se reparte en unidades enteras, sin perder un centavo por cuota.
+test('en dólares, 414 en 360 y 13,20 en 12 dan cuotas exactas, no un centavo menos', () => {
+  const grande = schedule({ amount: 414, installments: 360, frequency: 'monthly', firstDueDate: '2027-01-15', currency: 'USD' });
+  assert.ok(grande.every((c) => c.amount === 1.15));
+  const chica = schedule({ amount: 13.2, installments: 12, frequency: 'monthly', firstDueDate: '2027-01-15', currency: 'USD' });
+  assert.ok(chica.every((c) => c.amount === 1.1));
+  // Lo que no reparte exacto sigue truncando a centavos y la última absorbe la diferencia.
+  const resto = schedule({ amount: 10, installments: 3, frequency: 'monthly', firstDueDate: '2027-01-15', currency: 'USD' });
+  assert.deepEqual(resto.map((c) => c.amount), [3.33, 3.33, 3.34]);
+});
+
+test('un centavo por cuota como mínimo', () => {
+  assert.equal(hasCentPerInstallment(3.6, 360), true);
+  assert.equal(hasCentPerInstallment(3.59, 360), false);
+  assert.equal(hasCentPerInstallment(1, 360), false);
 });

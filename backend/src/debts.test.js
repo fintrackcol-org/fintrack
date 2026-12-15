@@ -455,6 +455,50 @@ test('valida cuotas y abonos', () => {
     () => parseNewDebt({ kind: 'receivable', person: 'A', amount: 100, loanDate: '2026-12-01', dueDate: '2026-11-01' }),
     (err) => err.details.some((d) => d.field === 'loanDate'),
   );
+  // B20-2b: al menos un centavo por cuota.
+  const cuotas = { kind: 'payable', person: 'A', installments: 360, frequency: 'monthly', dueDate: '2026-11-01' };
+  assert.throws(
+    () => parseNewDebt({ ...cuotas, amount: 3.59 }),
+    (err) => err.details.some((d) => d.field === 'amount'),
+  );
+  assert.equal(parseNewDebt({ ...cuotas, amount: 3.6 }).amount, 3.6);
+});
+
+test('fechas de una cuenta: solo años de 1900 a 2200 (B20-2b)', () => {
+  const base = { kind: 'payable', person: 'A', amount: 100 };
+  for (const dueDate of ['0050-01-31', '1899-12-31', '2201-01-01', '9999-12-31']) {
+    assert.throws(
+      () => parseNewDebt({ ...base, dueDate }),
+      (err) => err.details.some((d) => d.field === 'dueDate'),
+      dueDate,
+    );
+  }
+  for (const dueDate of ['1900-01-01', '2026-12-15', '2200-12-31']) assert.equal(parseNewDebt({ ...base, dueDate }).dueDate, dueDate);
+  assert.throws(
+    () => parseNewDebt({ ...base, loanDate: '0050-01-01' }),
+    (err) => err.details.some((d) => d.field === 'loanDate'),
+  );
+});
+
+test('editar sin dejar cuotas de 0: solo el monto o solo las cuotas (B20-2b)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const body = { kind: 'payable', person: 'Banco', amount: 100, installments: 300, frequency: 'monthly', dueDate: '2027-01-15' };
+    const created = await api('/debts', { method: 'POST', token: me.token, body });
+    assert.equal(created.status, 201);
+    const id = created.body.id;
+    const poco = await api(`/debts/${id}`, { method: 'PUT', token: me.token, body: { amount: 2.99 } });
+    assert.equal(poco.status, 422);
+    assert.ok(poco.body.error.details.some((d) => d.field === 'amount'));
+    const muchas = await api(`/debts/${id}`, { method: 'PUT', token: me.token, body: { amount: 3, installments: 360, frequency: 'monthly', dueDate: '2027-01-15' } });
+    assert.equal(muchas.status, 422);
+    // Nada cambió: la transacción se deshizo.
+    const igual = (await api('/debts', { token: me.token })).body.items.find((d) => d.id === id);
+    assert.equal(igual.amount, 100);
+    assert.equal(igual.installments, 300);
+    const ok = await api(`/debts/${id}`, { method: 'PUT', token: me.token, body: { amount: 3 } });
+    assert.equal(ok.status, 200);
+  });
 });
 
 test('editar el monto: no puede quedar en lo ya abonado o menos (422 en amount)', options, async () => {
