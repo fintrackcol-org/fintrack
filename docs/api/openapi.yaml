@@ -1169,7 +1169,10 @@ paths:
                 date: { type: string, format: date, description: "AAAA-MM-DD; hoy por defecto. Una fecha futura (en la zona del usuario) da 422 en `date`." }
       responses:
         "201":
-          description: Pago registrado y tarjeta recalculada (o repetición de una llave ya aplicada)
+          description: >-
+            Pago registrado y tarjeta recalculada en la misma transacción, o repetición de una llave ya
+            aplicada (cabecera `Idempotent-Replayed: true`, `payment: null` y la tarjeta actual). Con un
+            pago menor que el total del extracto, `cycleStatus` es `partial` y `cycleRemaining` dice lo que falta.
           headers:
             Idempotent-Replayed:
               description: "`true` si la llave ya se había aplicado: no se registró nada otra vez."
@@ -1217,6 +1220,8 @@ paths:
         gasto "Cargos del banco · {nombre}" (categoría `otros`, hoy) ligado a la tarjeta; FinTrack no calcula
         intereses, solo registra la diferencia que el usuario reporta. Si cobra menos, solo queda un ajuste
         (`kind: adjustment` en los movimientos). Todo ocurre en una transacción.
+        `statementTotal` y `statementDueDate` se guardan juntos: si llega uno solo, el otro queda en null.
+        Si no llega ninguno, el extracto guardado no cambia.
       requestBody:
         required: true
         content:
