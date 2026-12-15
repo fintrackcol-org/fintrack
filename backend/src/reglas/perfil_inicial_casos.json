@@ -1,0 +1,313 @@
+{
+  "version": "perfil-1",
+  "tarjeta": "B02-6",
+  "descripcion": "Casos de prueba de perfil_inicial.json: respuestas de la bienvenida y el perfil, primer paso y regla esperados. «fuentes» trae el tipo de cada fuente de ingreso tal como se guardó; «ingreso» esperado es la más variable. Los usan B02-7 (David, servidor) y B04-5 (Julián, pruebas). Datos inventados, ninguno de una persona real.",
+  "casos": [
+    {
+      "id": "C01",
+      "descripcion": "Estable con sueldo fijo",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["ninguna"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 3,
+        "fuentes": ["sueldo"]
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C02",
+      "descripcion": "Estable con sueldo + comisiones y tarjeta",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["tarjeta"],
+        "improveFirst": "gastos",
+        "pagosAnotados": 2,
+        "fuentes": ["comisiones"]
+      },
+      "esperado": {
+        "ingreso": "comisiones",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C03",
+      "descripcion": "Estable con mesada que omitió las deudas",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": null,
+        "improveFirst": "aprender",
+        "pagosAnotados": 1,
+        "fuentes": ["mesada"]
+      },
+      "esperado": {
+        "ingreso": "mesada",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C04",
+      "descripcion": "Le alcanza pero no anotó ningún pago",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["ninguna"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 0,
+        "fuentes": ["sueldo"]
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C05",
+      "descripcion": "Proyectos u honorarios, le alcanza a veces",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["cuotas"],
+        "improveFirst": "gastos",
+        "pagosAnotados": 2,
+        "fuentes": ["proyectos"]
+      },
+      "esperado": {
+        "ingreso": "proyectos",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C06",
+      "descripcion": "Por días o apps, le alcanza a veces y sin pagos",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["ninguna"],
+        "improveFirst": "aprender",
+        "pagosAnotados": 0,
+        "fuentes": ["diario"]
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C07",
+      "descripcion": "Casi nunca le alcanza, con tarjeta y cuotas",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": ["tarjeta", "cuotas"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 4,
+        "fuentes": ["sueldo"]
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R1"
+      }
+    },
+    {
+      "id": "C08",
+      "descripcion": "Casi nunca le alcanza y omitió lo demás",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": null,
+        "improveFirst": null,
+        "pagosAnotados": 0,
+        "fuentes": ["diario"]
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R1"
+      }
+    },
+    {
+      "id": "C09",
+      "descripcion": "Préstamo informal y le alcanza a veces",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["prestamo_informal"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 1,
+        "fuentes": ["diario"]
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R2"
+      }
+    },
+    {
+      "id": "C10",
+      "descripcion": "Préstamo informal y omitió si le alcanza",
+      "entradas": {
+        "usuallyEnough": null,
+        "debts": ["prestamo_informal", "cuotas"],
+        "improveFirst": null,
+        "pagosAnotados": 0,
+        "fuentes": []
+      },
+      "esperado": {
+        "ingreso": null,
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R2"
+      }
+    },
+    {
+      "id": "C11",
+      "descripcion": "Préstamo informal pero le alcanza y conoce sus pagos",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["prestamo_informal"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 2,
+        "fuentes": ["sueldo"]
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C12",
+      "descripcion": "Omitió todo",
+      "entradas": {
+        "usuallyEnough": null,
+        "debts": null,
+        "improveFirst": null,
+        "pagosAnotados": 0,
+        "fuentes": []
+      },
+      "esperado": {
+        "ingreso": null,
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C13",
+      "descripcion": "Solo omitió si le alcanza",
+      "entradas": {
+        "usuallyEnough": null,
+        "debts": ["ninguna"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 3,
+        "fuentes": ["sueldo"]
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C14",
+      "descripcion": "Mezcla sueldo y por días: cuenta por días",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["ninguna"],
+        "improveFirst": "gastos",
+        "pagosAnotados": 2,
+        "fuentes": ["sueldo", "diario"]
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C15",
+      "descripcion": "Mezcla mesada y proyectos: cuenta proyectos",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["tarjeta"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 1,
+        "fuentes": ["mesada", "proyectos"]
+      },
+      "esperado": {
+        "ingreso": "proyectos",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C16",
+      "descripcion": "Mezcla sueldo y comisiones: cuenta comisiones",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": ["prestamo_banco"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 2,
+        "fuentes": ["sueldo", "comisiones"]
+      },
+      "esperado": {
+        "ingreso": "comisiones",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R1"
+      }
+    },
+    {
+      "id": "C17",
+      "descripcion": "Préstamo de banco, le alcanza y anotó un pago",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["prestamo_banco"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 1,
+        "fuentes": ["proyectos"]
+      },
+      "esperado": {
+        "ingreso": "proyectos",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C18",
+      "descripcion": "Casi nunca le alcanza y préstamo informal: gana la primera regla",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": ["prestamo_informal"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 1,
+        "fuentes": ["mesada"]
+      },
+      "esperado": {
+        "ingreso": "mesada",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R1"
+      }
+    }
+  ]
+}
