@@ -139,7 +139,7 @@ test('360 cuotas mensuales desde un 29 de febrero: en años normales cae el 28 y
 });
 
 test('semanal y quincenal a 360 cuotas: siempre 7 o 15 días entre cuotas, también al cruzar febrero bisiesto', () => {
-  // Fechas finales calculadas aparte (Python, datetime + timedelta).
+  // Fechas finales revisadas aparte con otra herramienta, sumando 7 o 15 días.
   for (const [frequency, days, last] of [
     ['weekly', 7, '2034-11-17'],
     ['biweekly', 15, '2042-09-28'],
@@ -178,7 +178,8 @@ test('104 cuotas semanales y 104 quincenales: dos años y cuatro años de calend
   assert.equal(semanal.at(-1).date, '2028-12-25'); // 103 semanas después
   assert.ok(semanal.every((c) => c.amount === 50000));
   // Quincenal son 15 días, no «el 15 y el 30»: en un año caen unas 24,3 cuotas y algunos meses
-  // tienen 3 (contrato del motor de deuda §3.3). «Dos fechas fijas al mes» es otra decisión.
+  // tienen 3 (contrato del motor de deuda §3.3). Pagar siempre «el 15 y el 30» sería otra forma
+  // de calcular, que en 1.0 no se usa.
   const quincenal = schedule({
     amount: 5200000,
     installments: 104,
@@ -210,4 +211,29 @@ test('lo pendiente de una deuda larga: abonos a mitad de camino en 360 cuotas', 
     p.pending,
   );
   assert.deepEqual(falta.at(-1), { number: 360, date: '2056-12-31', amount: 100000 });
+});
+
+test('mensual desde un 30: en febrero bisiesto cae el 29 y en marzo vuelve al 30', () => {
+  assert.equal(addPeriods('2028-01-30', 'monthly', 1), '2028-02-29');
+  assert.equal(addPeriods('2028-01-30', 'monthly', 2), '2028-03-30');
+  assert.equal(addPeriods('2028-01-30', 'monthly', 13), '2029-02-28');
+});
+
+test('en dólares (con centavos) 360 cuotas no acumulan error de redondeo', () => {
+  const debt = {
+    amount: 1000000.01,
+    installments: 360,
+    frequency: 'monthly',
+    firstDueDate: '2027-01-15',
+    currency: 'USD',
+  };
+  const cuotas = schedule(debt);
+  // 1.000.000,01 / 360 = 2.777,7778: 359 cuotas de 2.777,77 y la última con la diferencia.
+  assert.equal(cuotas[0].amount, 2777.77);
+  assert.equal(cuotas.at(-1).amount, 2780.58);
+  const antesDeLaUltima = cuotas.slice(0, 359).reduce((sum, c) => sum + c.amount, 0);
+  const p = progress(debt, antesDeLaUltima);
+  assert.equal(p.paidInstallments, 359);
+  assert.deepEqual(p.next, { number: 360, date: '2056-12-15', amount: 2780.58 });
+  assert.equal(progress(debt, 1000000.01).next, null);
 });
