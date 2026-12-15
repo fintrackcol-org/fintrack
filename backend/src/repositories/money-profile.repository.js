@@ -84,6 +84,9 @@ const SAVE_PROFILE = `INSERT INTO perfiles_financieros AS p
   WHERE $8::int IS NULL OR p.version = $8::int
   RETURNING version`;
 
+/** Respuestas nuevas de la bienvenida (B02-8): nombre en la API → columna. */
+const ANSWER_COLUMNS = { debts: 'deudas_declaradas', improveFirst: 'que_mejorar', usuallyEnough: 'te_alcanza' };
+
 const UNIQUE_VIOLATION = '23505';
 
 /**
@@ -96,7 +99,8 @@ export async function findProfile(userId) {
     `SELECT tipo_ingreso AS "incomeType", dias_pago::int[] AS "payDays",
             saldo_inicial::float8 AS balance, saldo_at AS "balanceAt",
             saldo_corregido AS "balanceCorrected", bienvenida_at AS "welcomeAt",
-            tutorial_at AS "tutorialAt", version
+            tutorial_at AS "tutorialAt", version,
+            deudas_declaradas AS debts, que_mejorar AS "improveFirst", te_alcanza AS "usuallyEnough"
      FROM perfiles_financieros WHERE usuario_id = $1`,
     [userId],
   );
@@ -237,7 +241,7 @@ export async function listAdjustments(userId, { from = null, to = null } = {}) {
  * @returns {Promise<'applied'|'replayed'|'reused'|'conflict'>} `'reused'`: la llave ya se usó con otros
  * datos; `'conflict'`: la versión no coincidía (en ninguno de los dos se aplicó nada ni queda la llave).
  */
-export async function saveWelcome(userId, { incomeType, payDays, balance, balanceCorrected, commitments }, claim = null, expectedVersion = null) {
+export async function saveWelcome(userId, { incomeType, payDays, balance, balanceCorrected, commitments, answers = {} }, claim = null, expectedVersion = null) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -252,6 +256,11 @@ export async function saveWelcome(userId, { incomeType, payDays, balance, balanc
     if (saved.rowCount === 0) {
       await client.query('ROLLBACK');
       return 'conflict';
+    }
+    // Solo las respuestas que vinieron: una app vieja no borra lo que respondió en la nueva (B04-1 §5.2).
+    const sets = Object.keys(answers).map((field, i) => `${ANSWER_COLUMNS[field]} = $${i + 2}`);
+    if (sets.length > 0) {
+      await client.query(`UPDATE perfiles_financieros SET ${sets.join(', ')} WHERE usuario_id = $1`, [userId, ...Object.values(answers)]);
     }
     // Con su tipo y su frecuencia: antes se guardaban todos como pago fijo mensual.
     for (const commitment of commitments) {

@@ -48,6 +48,11 @@ export async function get(userId) {
     version: profile?.version ?? 0,
     welcomeDone: Boolean(profile?.welcomeAt),
     tutorialDone: Boolean(profile?.tutorialAt),
+    // Respuestas nuevas de la bienvenida (B04-1 §5.1). La app mira que exista la clave `debts`.
+    // `perfil_inicial` no sale nunca (B04-1 §5.4): por eso esta lista campo por campo.
+    debts: profile?.debts ?? null,
+    improveFirst: profile?.improveFirst ?? null,
+    usuallyEnough: profile?.usuallyEnough ?? null,
     commitments: commitments.map((c) => ({ ...c, reminder: configs.get(c.id) ?? null })),
     subscriptions: subscriptionsSummary(commitments),
   };
@@ -107,10 +112,12 @@ export async function finishWelcome(userId, data, idempotencyKey = null, expecte
   const current = await repo.findProfile(userId);
   // Omitir no borra lo que ya estaba: quien ya respondió pudo cambiarlo en Cuenta.
   const answered = data.incomeType !== null || data.balance !== null;
-  const claim = buildClaim('money-profile.welcome', idempotencyKey, data);
+  // Sin respuestas nuevas, la huella queda igual que antes de B02-8: una llave vieja sigue siendo repetición.
+  const { answers, ...withoutAnswers } = data;
+  const claim = buildClaim('money-profile.welcome', idempotencyKey, Object.keys(answers).length > 0 ? data : withoutAnswers);
   const outcome = await repo.saveWelcome(
     userId,
-    answered || !current ? data : { ...current, commitments: data.commitments },
+    answered || !current ? data : { ...current, commitments: data.commitments, answers: data.answers },
     claim,
     expectedVersion,
   );

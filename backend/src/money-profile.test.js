@@ -77,9 +77,72 @@ test('un usuario nuevo tiene un perfil vacío y la bienvenida pendiente', option
       version: 0,
       welcomeDone: false,
       tutorialDone: false,
+      debts: null,
+      improveFirst: null,
+      usuallyEnough: null,
       commitments: [],
       subscriptions: { count: 0, monthly: 0 },
     });
+  });
+});
+
+test('la bienvenida guarda deudas, qué mejorar y si le alcanza; ausente no borra y null sí (B02-8)', options, async () => {
+  await withApi(async (api) => {
+    const session = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+    const token = session.accessToken;
+    const welcome = (body) => api('/money-profile/welcome', { method: 'POST', token, body });
+    const answers = { debts: ['tarjeta', 'prestamo_informal'], improveFirst: 'deudas', usuallyEnough: 'a_veces' };
+
+    const saved = await welcome({ incomeType: 'sin_fecha', balance: 1000, ...answers });
+    assert.equal(saved.status, 200);
+    assert.deepEqual({ debts: saved.body.debts, improveFirst: saved.body.improveFirst, usuallyEnough: saved.body.usuallyEnough }, answers);
+
+    // Una app vieja (sin las claves) y el «Ahora no» ({}) no borran lo respondido.
+    await welcome({ incomeType: 'sin_fecha', balance: 2000 });
+    const skipped = await welcome({});
+    assert.equal(skipped.status, 200);
+    assert.deepEqual(skipped.body.debts, answers.debts);
+    assert.equal(skipped.body.usuallyEnough, 'a_veces');
+    assert.equal(skipped.body.balance, 2000);
+
+    // Solo las respuestas nuevas, sin la parte de plata: guarda esas y no toca el saldo.
+    const only = await welcome({ debts: ['ninguna'], improveFirst: null });
+    assert.deepEqual(only.body.debts, ['ninguna']);
+    assert.equal(only.body.improveFirst, null, '«Prefiero omitir» guarda null');
+    assert.equal(only.body.usuallyEnough, 'a_veces', 'la que no vino no cambia');
+    assert.equal(only.body.balance, 2000);
+
+    // El perfil interno nunca sale por la API (B04-1 §5.4).
+    await pool.query("UPDATE perfiles_financieros SET perfil_inicial = 'prioritario', perfil_reglas_version = 'perfil-1' WHERE usuario_id = $1", [session.user.id]);
+    // Ni en el GET, ni en la respuesta de la bienvenida, ni en un error.
+    for (const res of [await api('/money-profile', { token }), await welcome({}), await welcome({ debts: [] })]) {
+      const text = JSON.stringify(res.body);
+      assert.ok(!text.includes('prioritario') && !text.includes('perfil-1') && !/perfil_?inicial/i.test(text), text);
+    }
+  });
+});
+
+test('la bienvenida rechaza respuestas nuevas fuera de la lista con 422 y no guarda nada (B02-8)', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const welcome = (body) => api('/money-profile/welcome', { method: 'POST', token, body });
+    for (const [body, field] of [
+      [{ debts: [] }, 'debts'],
+      [{ debts: ['tarjeta', 'tarjeta'] }, 'debts'],
+      [{ debts: ['ninguna', 'tarjeta'] }, 'debts'],
+      [{ debts: ['hipoteca'] }, 'debts'],
+      [{ debts: 'tarjeta' }, 'debts'],
+      [{ improveFirst: 'todo' }, 'improveFirst'],
+      [{ usuallyEnough: 'no' }, 'usuallyEnough'],
+      [{ usuallyEnough: '' }, 'usuallyEnough'],
+    ]) {
+      const res = await welcome(body);
+      assert.equal(res.status, 422, JSON.stringify(body));
+      assert.equal(res.body.error.details[0].field, field);
+    }
+    const { body } = await api('/money-profile', { token });
+    assert.equal(body.welcomeDone, false, 'un 422 no marca la bienvenida');
+    assert.equal(body.debts, null);
   });
 });
 
