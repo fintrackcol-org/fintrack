@@ -210,7 +210,8 @@ export async function remove(userId, id) {
 /**
  * Registra un pago (hoy por defecto) y devuelve la tarjeta recalculada. Con `Idempotency-Key` la
  * llave se reclama en la misma transacción que el pago: repetirla no paga otra vez y responde la
- * tarjeta como está, con `payment: null` y `replayed: true`.
+ * tarjeta como está, con `payment: null` y `replayed: true`. La tarjeta se bloquea y la respuesta se
+ * arma antes del COMMIT (B12-1 R15): un «Actualizar con el banco» a la vez espera y no mezcla estados.
  * @param {string} userId
  * @param {string} id
  * @param {{ amount: number, date?: string }} input
@@ -219,7 +220,7 @@ export async function remove(userId, id) {
  * @throws {AppError} 409 `IDEMPOTENCY_KEY_REUSED` si la llave ya se usó con otros datos.
  */
 export async function pay(userId, id, input, idempotencyKey = null) {
-  const card = await owned(id, userId);
+  await owned(id, userId);
   const today = await todayOf(userId);
   if (input.date > today) {
     throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
@@ -229,8 +230,11 @@ export async function pay(userId, id, input, idempotencyKey = null) {
   const claim = buildClaim('cards.payment', idempotencyKey, { card: id, ...input });
   const client = await pool.connect();
   let payment = null;
+  let result;
   try {
     await client.query('BEGIN');
+    const locked = await repo.findCard(id, userId, { client, lock: true });
+    if (!locked) throw notFound();
     const outcome = claim ? await claimKey(client, userId, claim) : 'applied';
     if (outcome === 'reused') throw keyReused();
     if (outcome === 'applied') {
@@ -239,6 +243,7 @@ export async function pay(userId, id, input, idempotencyKey = null) {
         client,
       );
     }
+    result = await present(locked, today, client);
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK');
@@ -246,7 +251,7 @@ export async function pay(userId, id, input, idempotencyKey = null) {
   } finally {
     client.release();
   }
-  return { payment, card: await present(card, today), replayed: payment === null };
+  return { payment, card: result, replayed: payment === null };
 }
 
 /**
@@ -319,8 +324,11 @@ export async function syncWithBank(userId, id, input) {
     }
     // now() es la hora en que empezó la transacción: si esta esperó el bloqueo, puede ser anterior a la
     // base que dejó el otro ajuste. La base nunca retrocede, o su «Cargos del banco» se contaría otra vez (FI-28).
+    // Tampoco queda antes de un pago que ya se leyó en lo usado (B12-2): ese pago no se restaría dos veces.
     const { rows } = await client.query(
-      'SELECT GREATEST(now(), base_at)::text AS now FROM tarjetas WHERE id = $1',
+      `SELECT GREATEST(now(), base_at,
+         (SELECT max(created_at) FROM pagos_tarjeta WHERE tarjeta_id = $1))::text AS now
+       FROM tarjetas WHERE id = $1`,
       [id],
     );
     rebased = await repo.rebaseCard(

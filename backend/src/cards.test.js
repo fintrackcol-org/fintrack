@@ -455,6 +455,106 @@ test(
   },
 );
 
+test('B12-1 R14: el total y la fecha del extracto se guardan juntos', options, async () => {
+  await withApi(async (api) => {
+    const t = await newUserToken();
+    const { body: c } = await card(api, t);
+    const sync = (extra) =>
+      api(`/cards/${c.id}/sync-with-bank`, { method: 'POST', token: t, body: { available: 600000, ...extra } });
+    const stored = async () =>
+      (
+        await pool.query(
+          `SELECT total_extracto::float8 AS total, to_char(fecha_limite_extracto, 'YYYY-MM-DD') AS due
+           FROM tarjetas WHERE id = $1`,
+          [c.id],
+        )
+      ).rows[0];
+    const due = dayAfter(TODAY, 5);
+    await sync({ statementTotal: 400000, statementDueDate: due });
+    assert.deepEqual(await stored(), { total: 400000, due });
+    // Sin extracto, lo guardado no cambia.
+    await sync({});
+    assert.deepEqual(await stored(), { total: 400000, due });
+    // Un total nuevo sin fecha no hereda la fecha vieja.
+    await sync({ statementTotal: 500000 });
+    assert.deepEqual(await stored(), { total: 500000, due: null });
+    assert.equal((await api(`/cards/${c.id}`, { token: t })).body.cycleStatus, 'unknown');
+    // Y una fecha sin total tampoco hereda el total viejo.
+    await sync({ statementDueDate: due });
+    assert.deepEqual(await stored(), { total: null, due });
+  });
+});
+
+/**
+ * Espera a que una petición quede bloqueada por la transacción de `blocker`.
+ * @param {import('pg').PoolClient} blocker
+ * @returns {Promise<void>}
+ */
+async function waitUntilBlocked(blocker) {
+  const { rows } = await blocker.query('SELECT pg_backend_pid() AS pid');
+  for (let i = 0; i < 100; i += 1) {
+    const { rows: waiting } = await pool.query(
+      'SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+      [rows[0].pid],
+    );
+    if (waiting.length) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.fail('la petición nunca esperó el bloqueo');
+}
+
+test('B12-2: un pago que espera un «Actualizar con el banco» igual baja lo usado', options, async () => {
+  await withApi(async (api) => {
+    const t = await newUserToken();
+    const { body: c } = await card(api, t, { limit: 1000000, available: 600000 });
+    const blocker = await pool.connect();
+    try {
+      // Hace de un ajuste con el banco que tiene la tarjeta bloqueada.
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM tarjetas WHERE id = $1 FOR UPDATE', [c.id]);
+      const pending = api(`/cards/${c.id}/payments`, { method: 'POST', token: t, body: { amount: 100000 } });
+      await waitUntilBlocked(blocker);
+      // Su base queda después de que el pago empezó a esperar.
+      await blocker.query('UPDATE tarjetas SET base_at = clock_timestamp() WHERE id = $1', [c.id]);
+      await blocker.query('COMMIT');
+      const pay = await pending;
+      assert.equal(pay.status, 201);
+      assert.equal(pay.body.card.used, 300000);
+      assert.equal((await api(`/cards/${c.id}`, { token: t })).body.used, 300000);
+    } finally {
+      blocker.release();
+    }
+  });
+});
+
+test('B12-2: un pago guardado mientras el ajuste espera no se resta dos veces', options, async () => {
+  await withApi(async (api) => {
+    const { token: t, id: userId } = await newUser();
+    const { body: c } = await card(api, t, { limit: 1000000, available: 600000 });
+    const blocker = await pool.connect();
+    try {
+      // Hace de un pago que tiene la tarjeta bloqueada.
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM tarjetas WHERE id = $1 FOR UPDATE', [c.id]);
+      const pending = api(`/cards/${c.id}/sync-with-bank`, { method: 'POST', token: t, body: { available: 750000 } });
+      await waitUntilBlocked(blocker);
+      await blocker.query(
+        `INSERT INTO pagos_tarjeta (usuario_id, tarjeta_id, monto, fecha, created_at)
+         VALUES ($1, $2, 100000, $3, clock_timestamp())`,
+        [userId, c.id, TODAY],
+      );
+      await blocker.query('COMMIT');
+      const sync = await pending;
+      assert.equal(sync.status, 200);
+      // El banco dice 250.000 usados: el pago ya está en esa cifra.
+      assert.equal(sync.body.card.used, 250000);
+      assert.equal((await api(`/cards/${c.id}`, { token: t })).body.used, 250000);
+    } finally {
+      blocker.release();
+    }
+  });
+});
+
 test(
   'editar: nombre máximo 40; el nombre por defecto sigue a los dígitos y el nivel',
   options,

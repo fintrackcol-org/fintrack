@@ -153,12 +153,12 @@ export async function softDeleteCard(id, userId) {
  * @returns {Promise<CardRecord|null>}
  */
 export async function rebaseCard(id, userId, data, client = pool) {
-  const hasStatement = data.statementTotal !== undefined;
-  const hasDue = data.statementDueDate !== undefined;
+  // B12-1 R14: el total y la fecha límite van juntos; si llega uno solo, el otro queda en null.
+  const hasStatement = data.statementTotal !== undefined || data.statementDueDate !== undefined;
   const { rows } = await client.query(
     `UPDATE tarjetas SET deuda_base = $3, base_at = $4,
        total_extracto = CASE WHEN $5::boolean THEN $6 ELSE total_extracto END,
-       fecha_limite_extracto = CASE WHEN $7::boolean THEN $8 ELSE fecha_limite_extracto END,
+       fecha_limite_extracto = CASE WHEN $5::boolean THEN $7 ELSE fecha_limite_extracto END,
        updated_at = now()
      WHERE id = $1 AND usuario_id = $2 AND deleted_at IS NULL
      RETURNING ${COLUMNS}`,
@@ -168,9 +168,8 @@ export async function rebaseCard(id, userId, data, client = pool) {
       data.debtBase,
       data.baseAt,
       hasStatement,
-      hasStatement ? data.statementTotal : null,
-      hasDue,
-      hasDue ? data.statementDueDate : null,
+      data.statementTotal ?? null,
+      data.statementDueDate ?? null,
     ],
   );
   return rows[0] ?? null;
@@ -226,7 +225,10 @@ export async function listPayments(cardId, userId, client = pool) {
  */
 export async function insertPayment(data, client = pool) {
   const { rows } = await client.query(
-    `INSERT INTO pagos_tarjeta (usuario_id, tarjeta_id, monto, fecha) VALUES ($1, $2, $3, $4)
+    // La hora real, no la del inicio de la transacción: si esperó el bloqueo de un «Actualizar con el
+    // banco», queda después de su base y sí baja lo usado (B12-2).
+    `INSERT INTO pagos_tarjeta (usuario_id, tarjeta_id, monto, fecha, created_at)
+     VALUES ($1, $2, $3, $4, clock_timestamp())
      RETURNING id, to_char(fecha, 'YYYY-MM-DD') AS date, monto::float8 AS amount`,
     [data.userId, data.cardId, data.amount, data.date],
   );
