@@ -135,7 +135,7 @@ tres versiones y 54 preguntas.
 | 2 | Orden: deudas, qué mejorar, si alcanza | Orden: deudas, si alcanza, qué mejorar | Junta las dos preguntas sobre su situación y la bienvenida termina mirando hacia adelante |
 | 3 | «¿Qué quieres mejorar primero?» siempre sale | Sale solo si la respuesta cambia algo que la persona ve | El estudio pide no hacer preguntas que no cambien nada visible |
 
-**Cómo se comprueba la mejora 3.** Las reglas del primer paso (`ml/reglas/perfil_inicial.json`, B02-6)
+**Cómo se comprueba la mejora 3.** Las reglas del primer paso (`backend/src/reglas/perfil_inicial.json`, B02-6)
 reciben esta respuesta. La pregunta sale si, con las demás respuestas iguales, al menos dos opciones llevan a un
 primer paso distinto. Si no, no sale y se guarda `null`.
 

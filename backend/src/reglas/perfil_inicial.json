@@ -1,0 +1,111 @@
+{
+  "version": "perfil-1",
+  "tarjeta": "B02-6",
+  "descripcion": "Reglas del perfil interno inicial. Se leen de arriba hacia abajo y gana la primera regla que se cumple; la última no tiene condiciones, así que siempre hay respuesta. El perfil nunca se muestra a la persona ni sale por la API, la analítica o los registros: solo decide el primer paso (contrato B04-1 §5.3 y §5.4).",
+  "soloParaElEquipo": "Los campos porQue, queHace y siNoHayPagosAnotados explican las reglas al equipo. No son textos de pantalla: nunca se muestran a la persona ni van en respuestas o errores de la API.",
+  "privacidad": "firstStep equivale al perfil (uno a uno), así que se trata igual: ni el perfil ni firstStep van a la analítica ni a los registros (contrato B04-1 §5.4 y prueba T31).",
+  "comoSeLeenLasEntradas": "Se calculan en POST /money-profile/first-step con lo que el perfil tiene guardado en ese momento (contrato B04-1 §5.3). Las entradas ya vienen validadas por B02-8 (§5.2). Un campo ausente o una columna vacía se lee como null; sin fuentes de ingreso es una lista vacía.",
+  "entradas": {
+    "usuallyEnough": {
+      "deDonde": "Bienvenida, «¿Te suele alcanzar hasta el siguiente ingreso?» (columna te_alcanza)",
+      "valores": ["si", "a_veces", "casi_nunca", null],
+      "nulo": "La persona eligió «Prefiero omitir» o no llegó a la pregunta"
+    },
+    "debts": {
+      "deDonde": "Bienvenida, «¿Tienes deudas, cuotas o tarjeta de crédito?» (columna deudas_declaradas)",
+      "valores": ["tarjeta", "cuotas", "prestamo_banco", "prestamo_informal", "ninguna", null],
+      "nulo": "Prefirió omitir. Es una lista: «ninguna» siempre va sola"
+    },
+    "improveFirst": {
+      "deDonde": "Bienvenida, «¿Qué quieres mejorar primero?» (columna que_mejorar)",
+      "valores": ["gastos", "ahorro", "deudas", "aprender", null],
+      "nulo": "Prefirió omitir",
+      "usoEnEstaVersion": "No cambia el perfil. Decide la primera lección (B11), no el punto de partida"
+    },
+    "pagosAnotados": {
+      "deDonde": "Número de pagos (commitments) que tiene el perfil al momento del cálculo, de cualquier tipo",
+      "valores": "entero desde 0",
+      "nulo": "No existe: si no anotó pagos es 0"
+    },
+    "ingreso": {
+      "deDonde": "Tipo (kind) de las fuentes de ingreso guardadas (PUT /money-profile/sources)",
+      "valores": ["diario", "proyectos", "comisiones", "mesada", "sueldo", null],
+      "comoSeCalcula": "Si hay varias fuentes, cuenta la más variable, en este orden: diario > proyectos > comisiones > mesada > sueldo. Sin fuentes es null (decisión de David, 15-dic-2026)",
+      "ordenDeVariabilidad": ["diario", "proyectos", "comisiones", "mesada", "sueldo"],
+      "usoEnEstaVersion": "No cambia el perfil. Se calcula al momento y no se guarda (B02-8 no tiene columna para esto); queda definido para las lecciones (L09)"
+    }
+  },
+  "comoSeLeeUnaCondicion": {
+    "todas": "Una regla se cumple si se cumplen TODAS sus condiciones. Una regla sin condiciones siempre se cumple",
+    "es": "El campo vale uno de los valores de la lista (null cuenta como valor)",
+    "incluye": "La lista del campo trae ese valor (un null no trae nada)",
+    "minimo": "El número del campo es mayor o igual"
+  },
+  "reglas": [
+    {
+      "id": "R1",
+      "perfil": "prioritario",
+      "primerPaso": "pagos",
+      "porQue": "Casi nunca le alcanza: le cuesta cumplir sus pagos",
+      "condiciones": [
+        {
+          "campo": "usuallyEnough",
+          "es": ["casi_nunca"]
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "perfil": "prioritario",
+      "primerPaso": "pagos",
+      "porQue": "Declaró un préstamo informal (gota a gota): es la deuda más riesgosa (lección L05). Aprobada por David el 15-dic-2026: aplica con cualquier respuesta a ¿te alcanza?",
+      "condiciones": [
+        {
+          "campo": "debts",
+          "incluye": "prestamo_informal"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "perfil": "estable",
+      "primerPaso": "repartir",
+      "porQue": "Conoce sus pagos (anotó al menos uno) y le suele alcanzar",
+      "condiciones": [
+        {
+          "campo": "usuallyEnough",
+          "es": ["si"]
+        },
+        {
+          "campo": "pagosAnotados",
+          "minimo": 1
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "perfil": "por_organizar",
+      "primerPaso": "anotar",
+      "porQue": "Todo lo demás: le alcanza a veces, tiene dudas, no anotó pagos u omitió preguntas. También es la regla de respaldo cuando omite todo (aprobado por David, 15-dic-2026)",
+      "condiciones": []
+    }
+  ],
+  "primerosPasos": {
+    "repartir": {
+      "perfil": "estable",
+      "queHace": "Empieza por repartir su plata hasta el próximo ingreso y por apartar primero"
+    },
+    "anotar": {
+      "perfil": "por_organizar",
+      "queHace": "Empieza por anotar sus gastos. Su primera lección probable es la de compras pequeñas (gasto hormiga)"
+    },
+    "pagos": {
+      "perfil": "prioritario",
+      "queHace": "Empieza por sus pagos: qué vence primero y cuánto falta. Sin ofertas de Premium ni celebraciones",
+      "siNoHayPagosAnotados": "Si no tiene pagos anotados, el primer paso la invita a anotar su primer pago. Si declaró deudas, le propone empezar por una de ellas",
+      "sinOfertas": true,
+      "sinCelebraciones": true
+    }
+  },
+  "pendiente": "Los nombres de primerPaso (repartir, anotar, pagos) son provisionales: los fijan David y Nicolás antes de B04-2 (contrato B04-1 §5.3). Si cambian, se cambian aquí y en los casos, y se sube la versión."
+}
