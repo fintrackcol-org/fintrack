@@ -219,8 +219,40 @@ export function parseWelcome(body) {
     throwIfInvalid(details);
   }
   const clean = commitments.map((item, i) => readCommitment(item, details, `commitments[${i}].`));
+  const answers = readWelcomeAnswers(source, details);
   throwIfInvalid(details);
-  return { ...profile, commitments: clean };
+  return { ...profile, commitments: clean, answers };
+}
+
+const DEBT_KINDS = ['tarjeta', 'cuotas', 'prestamo_banco', 'prestamo_informal'];
+const IMPROVE_FIRST = ['gastos', 'ahorro', 'deudas', 'aprender'];
+const USUALLY_ENOUGH = ['si', 'a_veces', 'casi_nunca'];
+
+/**
+ * Respuestas nuevas de la bienvenida (contrato B04-1 §5.2). Un campo que no viene no se devuelve,
+ * para no borrar lo que ya estaba; `null` sí se devuelve: la persona prefirió omitir.
+ * @param {Record<string, unknown>} source
+ * @param {FieldProblem[]} details
+ * @returns {{ debts?: string[]|null, improveFirst?: string|null, usuallyEnough?: string|null }}
+ */
+function readWelcomeAnswers(source, details) {
+  const answers = {};
+  if ('debts' in source) {
+    const { debts } = source;
+    const valid =
+      debts === null ||
+      (Array.isArray(debts) &&
+        ((debts.length === 1 && debts[0] === 'ninguna') ||
+          (debts.length > 0 && debts.every((d) => DEBT_KINDS.includes(d)) && new Set(debts).size === debts.length)));
+    if (valid) answers.debts = debts;
+    else details.push({ field: 'debts', problem: t('Debe ser ["ninguna"] o de 1 a 4 tipos de deuda distintos') });
+  }
+  for (const [field, values] of [['improveFirst', IMPROVE_FIRST], ['usuallyEnough', USUALLY_ENOUGH]]) {
+    if (!(field in source)) continue;
+    if (source[field] === null || values.includes(source[field])) answers[field] = source[field];
+    else details.push({ field, problem: t('Valor no permitido') });
+  }
+  return answers;
 }
 
 /**

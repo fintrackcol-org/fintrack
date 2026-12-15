@@ -54,6 +54,8 @@
   "Debe ser \"create\", \"update\" o \"delete\"": "Must be \"create\", \"update\" or \"delete\"",
   "Debe ser \"dueno\", \"editor\" o \"lector\"": "Must be \"dueno\", \"editor\" or \"lector\"",
   "Debe ser \"fecha_fija\" o \"sin_fecha\"": "Must be \"fecha_fija\" or \"sin_fecha\"",
+  "Debe ser [\"ninguna\"] o de 1 a 4 tipos de deuda distintos": "Must be [\"ninguna\"] or 1 to 4 different debt types",
+  "Valor no permitido": "Value not allowed",
   "Debe ser \"igual\" o \"personalizado\"": "Must be \"igual\" or \"personalizado\"",
   "Debe ser \"ingreso\" o \"gasto\"": "Must be \"ingreso\" or \"gasto\"",
   "Debe ser \"personal\" o \"grupo\"": "Must be \"personal\" or \"grupo\"",

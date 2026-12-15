@@ -148,3 +148,41 @@ test('el parche 042 acepta hasta 360 cuotas, rechaza 361 y sobrevive otro arranq
     await pool.query('DELETE FROM usuarios WHERE id = $1', [user[0].id]);
   }
 });
+
+test('el parche 044 agrega las respuestas de la bienvenida, limita sus valores y sobrevive otro arranque', options, async () => {
+  await runMigrations();
+  for (const column of ['deudas_declaradas', 'que_mejorar', 'te_alcanza', 'perfil_inicial', 'perfil_reglas_version']) {
+    assert.ok(await columnExists('perfiles_financieros', column), column);
+  }
+  const email = `migra-044-${Date.now()}@migrations-test.fintrack.test`;
+  const { rows: user } = await pool.query("INSERT INTO usuarios (email, password_hash) VALUES ($1, 'x') RETURNING id", [email]);
+  try {
+    await pool.query(
+      `INSERT INTO perfiles_financieros (usuario_id, deudas_declaradas, que_mejorar, te_alcanza, perfil_inicial, perfil_reglas_version)
+       VALUES ($1, ARRAY['tarjeta', 'prestamo_informal'], 'deudas', 'casi_nunca', 'prioritario', 'perfil-1')`,
+      [user[0].id],
+    );
+    for (const [column, value] of [
+      ['deudas_declaradas', "ARRAY['hipoteca']"],
+      ['deudas_declaradas', 'ARRAY[]::text[]'],
+      ['deudas_declaradas', "ARRAY['ninguna', 'tarjeta']"],
+      ['deudas_declaradas', "ARRAY['tarjeta', 'cuotas', 'prestamo_banco', 'prestamo_informal', 'tarjeta']"],
+      ['deudas_declaradas', "ARRAY['tarjeta', NULL]"],
+      ['que_mejorar', "'todo'"],
+      ['te_alcanza', "'no'"],
+      ['perfil_inicial', "'otro'"],
+    ]) {
+      await assert.rejects(
+        pool.query(`UPDATE perfiles_financieros SET ${column} = ${value} WHERE usuario_id = $1`, [user[0].id]),
+        { code: '23514' },
+        column,
+      );
+    }
+    // Volver a arrancar no duplica los CHECK ni toca la fila.
+    await runMigrations();
+    const { rows: kept } = await pool.query('SELECT te_alcanza, perfil_inicial FROM perfiles_financieros WHERE usuario_id = $1', [user[0].id]);
+    assert.deepEqual(kept[0], { te_alcanza: 'casi_nunca', perfil_inicial: 'prioritario' });
+  } finally {
+    await pool.query('DELETE FROM usuarios WHERE id = $1', [user[0].id]);
+  }
+});

@@ -334,6 +334,16 @@ CREATE TABLE perfiles_financieros (
   aviso_liquidez_fecha DATE NULL,
   aviso_liquidez_dias SMALLINT NULL,
   aviso_liquidez_monto NUMERIC(12,2) NULL,
+  -- Respuestas nuevas de la bienvenida (parche 044, B04-1 §5.2). NULL = omitió o no la ha visto.
+  deudas_declaradas TEXT[] NULL
+    CHECK (deudas_declaradas <@ ARRAY['ninguna', 'tarjeta', 'cuotas', 'prestamo_banco', 'prestamo_informal']
+      AND cardinality(deudas_declaradas) BETWEEN 1 AND 4
+      AND (cardinality(deudas_declaradas) = 1 OR NOT 'ninguna' = ANY(deudas_declaradas))),
+  que_mejorar VARCHAR(10) NULL CHECK (que_mejorar IN ('gastos', 'ahorro', 'deudas', 'aprender')),
+  te_alcanza VARCHAR(10) NULL CHECK (te_alcanza IN ('si', 'a_veces', 'casi_nunca')),
+  -- Perfil interno: lo calcula el servidor (B02-7) y nunca sale por la API (B04-1 §5.4).
+  perfil_inicial VARCHAR(13) NULL CHECK (perfil_inicial IN ('estable', 'por_organizar', 'prioritario')),
+  perfil_reglas_version VARCHAR(20) NULL,
   -- Sube con cada escritura del perfil; los clientes la mandan como expectedVersion (parche 039).
   version INTEGER NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

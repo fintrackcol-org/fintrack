@@ -1567,6 +1567,31 @@ paths:
                       type: array
                       maxItems: 30
                       items: { $ref: "#/components/schemas/CommitmentInput" }
+                    debts:
+                      description: >-
+                        B04-1 §5.2. `["ninguna"]`, o de 1 a 4 tipos distintos. `null` = prefirió omitir.
+                        Si la clave no viene, no cambia lo guardado. `[]`, repetidos o `ninguna` con otro: 422.
+                      nullable: true
+                      oneOf:
+                        - type: array
+                          minItems: 1
+                          maxItems: 1
+                          items: { type: string, enum: [ninguna] }
+                        - type: array
+                          minItems: 1
+                          maxItems: 4
+                          uniqueItems: true
+                          items: { type: string, enum: [tarjeta, cuotas, prestamo_banco, prestamo_informal] }
+                    improveFirst:
+                      description: "`null` = prefirió omitir. Si la clave no viene, no cambia lo guardado."
+                      type: string
+                      nullable: true
+                      enum: [gastos, ahorro, deudas, aprender]
+                    usuallyEnough:
+                      description: "`null` = prefirió omitir. Si la clave no viene, no cambia lo guardado."
+                      type: string
+                      nullable: true
+                      enum: [si, a_veces, casi_nunca]
       responses:
         "200":
           description: Perfil actualizado (o repetición de una llave ya aplicada)
@@ -4415,7 +4440,7 @@ components:
       description: "Opcional: la `version` leída en `GET /money-profile`. Si ya no es la guardada, 409 `PROFILE_CHANGED`."
     MoneyProfile:
       type: object
-      required: [incomeType, payDays, balance, balanceAt, money, totals, welcomeDone, tutorialDone, commitments]
+      required: [incomeType, payDays, balance, balanceAt, money, totals, welcomeDone, tutorialDone, debts, improveFirst, usuallyEnough, commitments]
       properties:
         incomeType: { type: string, nullable: true, enum: [fecha_fija, sin_fecha] }
         payDays:
@@ -4436,6 +4461,13 @@ components:
           description: "Sube en 1 con cada escritura del perfil (PUT, bienvenida y fuentes; el tutorial no). 0 si aún no hay perfil."
         welcomeDone: { type: boolean }
         tutorialDone: { type: boolean, description: "Ya terminó u omitió el tutorial de primera vez (FT-0071)" }
+        debts:
+          description: "Respuesta de la bienvenida (B04-1 §5.1); `null` si omitió o no ha respondido. La clave siempre viene: la app la usa para saber que el servidor ya tiene B02-8."
+          type: array
+          nullable: true
+          items: { type: string, enum: [ninguna, tarjeta, cuotas, prestamo_banco, prestamo_informal] }
+        improveFirst: { type: string, nullable: true, enum: [gastos, ahorro, deudas, aprender] }
+        usuallyEnough: { type: string, nullable: true, enum: [si, a_veces, casi_nunca] }
         commitments:
           type: array
           items: { $ref: "#/components/schemas/Commitment" }

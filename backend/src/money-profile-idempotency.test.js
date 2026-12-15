@@ -161,6 +161,25 @@ test('la misma llave con otros datos responde 409 y no aplica nada', options, as
   });
 });
 
+test('las respuestas nuevas van detrás de la misma llave: repetir no cambia nada y otras respuestas dan 409 (B02-8)', options, async () => {
+  await withApi(async (api) => {
+    const { token } = await newUser();
+    const key = `welcome-${randomUUID()}`;
+    const withAnswers = { ...WELCOME, debts: ['cuotas'], improveFirst: 'ahorro', usuallyEnough: 'si' };
+    const first = await welcome(api, token, key, withAnswers);
+    assert.equal(first.status, 200);
+    const again = await welcome(api, token, key, withAnswers);
+    assert.equal(again.replayed, 'true');
+    assert.deepEqual(again.body, first.body);
+    const other = await welcome(api, token, key, { ...withAnswers, debts: ['tarjeta'] });
+    assert.equal(other.status, 409);
+    assert.equal(other.body.error.code, 'IDEMPOTENCY_KEY_REUSED');
+    const { body } = await api('/money-profile', { token });
+    assert.deepEqual(body.debts, ['cuotas']);
+    assert.equal(body.commitments.length, 2);
+  });
+});
+
 test('la misma llave en otro usuario es independiente', options, async () => {
   await withApi(async (api) => {
     const a = await newUser();
