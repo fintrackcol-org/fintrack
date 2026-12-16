@@ -107,6 +107,15 @@ function anchorOf(dueDate, paymentDay) {
 }
 
 /**
+ * Vencimiento del ciclo que sigue al de `dueDate`, con el mismo ancla de B12-1 R6 (lo usa B03-2, D11).
+ * @param {string} dueDate AAAA-MM-DD
+ * @param {number} paymentDay
+ * @returns {string}
+ */
+export const followingDue = (dueDate, paymentDay) =>
+  nextDue(anchorOf(dueDate, paymentDay), paymentDay);
+
+/**
  * El extracto, si es fiable (B12-1 R5), con lo abonado en su ventana (R7 y R8). Todo en centavos.
  * @param {{ card: object, payments: Array<{ date: string, amount: number }>, today: string }} input
  * @returns {{ total: number, dueDate: string, paid: number, anchor: string, covered: boolean, stale: boolean }|null}

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { followingDue } from './services/cards.logic.js';
 import { FreeNumberError, freeNumber, toCents } from './services/free-number.logic.js';
 
 // Los 67 casos del contrato B03-1 V1.2 con la respuesta del programa de referencia (anticipacion-sprints/verificacion).
@@ -188,4 +189,17 @@ test('D11: el ciclo siguiente de una tarjeta se aparta si vence dentro del horiz
     cards: [{ ...card, used: 100000 }],
   });
   assert.equal(r3.deducted.cards, 200000);
+});
+
+test('D11: el ciclo siguiente sale del mismo ancla de B12-1, también con fechas corridas', () => {
+  // [fecha límite del extracto, día de pago, vencimiento siguiente]
+  for (const [due, day, next] of [
+    ['2026-12-22', 22, '2027-01-22'],
+    ['2027-01-31', 31, '2027-02-28'],
+    ['2026-11-16', 1, '2026-12-01'], // empate entre 1-nov y 1-dic: ancla el anterior
+    ['2027-02-14', 31, '2027-02-28'],
+    ['2027-02-15', 1, '2027-03-01'],
+    ['2027-04-16', 1, '2027-05-01'],
+  ])
+    assert.equal(followingDue(due, day), next, `${due} día ${day}`);
 });

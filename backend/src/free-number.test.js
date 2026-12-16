@@ -39,9 +39,18 @@ const newUser = async () => {
 const tx = async (userId, tipo, monto, descripcion, fecha, extra = {}) =>
   (
     await q(
-      `INSERT INTO transacciones (usuario_id, tipo, monto, descripcion, fecha, origen, tarjeta_id, deleted_at)
-       VALUES ($1, $2, $3, $4, $5, 'manual', $6, $7) RETURNING id`,
-      [userId, tipo, monto, descripcion, fecha, extra.cardId ?? null, extra.deletedAt ?? null],
+      `INSERT INTO transacciones (usuario_id, tipo, monto, descripcion, fecha, origen, tarjeta_id, deleted_at, registrado_at)
+       VALUES ($1, $2, $3, $4, $5, 'manual', $6, $7, $8) RETURNING id`,
+      [
+        userId,
+        tipo,
+        monto,
+        descripcion,
+        fecha,
+        extra.cardId ?? null,
+        extra.deletedAt ?? null,
+        extra.registeredAt ?? null,
+      ],
     )
   ).rows[0].id;
 const profile = (
@@ -208,6 +217,27 @@ test('B03-2: deuda sin fecha (D10), saldo corregido y vaca sin moneda', options,
   assert.deepEqual(missing.missing, ['currency_unsupported']);
   assert.equal(missing.free, null);
 });
+
+test(
+  'B03-2: con saldo corregido solo cuenta lo anotado después y desde ese día',
+  options,
+  async () => {
+    const me = await newUser();
+    // Corrigió a 500.000 el 1-dic a medianoche de Bogotá (05:00Z).
+    await profile(me.id, { balance: '500000.00', corrected: true });
+    await tx(me.id, 'ingreso', '1000000', 'Sueldo', '2026-11-30', {
+      registeredAt: '2026-11-30T15:00:00Z',
+    }); // antes
+    await tx(me.id, 'ingreso', '200000', 'Venta', '2026-12-01', {
+      registeredAt: '2026-12-01T04:30:00Z',
+    }); // anotado antes
+    await tx(me.id, 'gasto', '70000', 'Taxi', '2026-11-28'); // anotado después, pero de antes del día del saldo
+    await tx(me.id, 'gasto', '50000', 'Mercado', '2026-12-05'); // cuenta
+    await tx(me.id, 'gasto', '90000', 'Cine', '2026-12-20'); // futuro: no cuenta
+    // Lo anotado sumaría 1.080.000: aun así manda el saldo corregido.
+    assert.equal((await service.getFree(me.id)).money, 450000);
+  },
+);
 
 test(
   'GET /liquidity/free: 401, no-store en todas las respuestas y solo la persona del token',

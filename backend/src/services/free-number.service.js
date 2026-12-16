@@ -4,27 +4,11 @@ import { listDebts } from '../repositories/debts.repository.js';
 import * as repo from '../repositories/free-number.repository.js';
 import { listMembers, listVacasForUser } from '../repositories/vacas.repository.js';
 import { shiftMonth } from './analytics.service.js';
-import { cardState } from './cards.logic.js';
+import { cardState, followingDue } from './cards.logic.js';
 import { remaining, progress } from './debt-schedule.js';
 import { FreeNumberError, freeNumber } from './free-number.logic.js';
 import { todayIso } from './insights.service.js';
-import { dateInMonth } from './money-plan.service.js';
 import { buildDetail } from './vacas.service.js';
-
-/**
- * Fecha de pago habitual del ciclo que sigue a `due` (D11). Se busca a más de 15 días para no tomar
- * como «siguiente» la fecha habitual de un extracto que el banco corrió unos días por un festivo.
- * @param {string} due AAAA-MM-DD
- * @param {number} paymentDay 1-31
- * @returns {string}
- */
-function followingDue(due, paymentDay) {
-  const month = due.slice(0, 7);
-  return [month, shiftMonth(month, 1), shiftMonth(month, 2)]
-    .map((m) => dateInMonth(m, paymentDay))
-    .filter((d) => Date.parse(d) - Date.parse(due) > 15 * 86_400_000)
-    .sort()[0];
-}
 
 /**
  * Tarjetas con la reserva única de B12-1 R13 (`cardState`, con el mismo «hoy» de toda la petición).
