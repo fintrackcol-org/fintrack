@@ -57,6 +57,8 @@ tags:
     description: Lo que viene — ideas de los usuarios y sus votos (FT-0026)
   - name: WhatsApp
     description: Registro de movimientos por WhatsApp (FT-0029)
+  - name: Liquidity
+    description: El número libre hasta el próximo ingreso (B03-1, B03-2)
   - name: MoneyProfile
     description: Mi plata — cómo le entra la plata al usuario y sus compromisos mensuales (FT-0036)
   - name: Sync
@@ -1339,6 +1341,66 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
+  /liquidity/free:
+    get:
+      tags: [Liquidity]
+      summary: Libre hasta tu próximo ingreso (B03-1, reglas libre-1.2)
+      description: |
+        Un solo número: la plata de hoy menos todo lo que vence hasta el próximo ingreso, incluido
+        ese día y lo atrasado (pagos fijos de cualquier frecuencia, lo que falta de cada extracto de
+        tarjeta, cuotas de deudas y vacas compartidas). Sin fecha de ingreso, hasta fin de mes con piso
+        de 14 días. La plata de hoy solo cuenta movimientos con fecha hasta hoy. Lo calcula solo el
+        servidor, sin IA, en centavos exactos, en una sola lectura. No cambia ningún dato ni `free` de
+        `/money-profile/plan`. Si falta un dato responde 200 con `status: missing_data` y sin cifras
+        derivadas. Ignora parámetros: solo usa la persona del token. Todas las respuestas llevan
+        `Cache-Control: private, no-store`. Si la fecha de pago siguiente de una tarjeta también
+        cae dentro del horizonte, aparta además lo usado de ese ciclo (D11, David, 15-dic).
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: El número o los datos que faltan
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FreeUntilIncome" }
+              examples:
+                normal:
+                  summary: Normal (caso L01)
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 190000, "shortfall": 0, "perDay": 11875, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 460000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 0, "total": 660000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                faltaUnDato:
+                  summary: Falta un dato (caso T22b)
+                  value: {"status": "missing_data", "today": "2026-12-14", "currency": "COP", "money": 500000, "free": null, "shortfall": null, "perDay": null, "days": null, "horizonKind": null, "horizonEnd": null, "nextIncomeDate": null, "deducted": null, "missing": ["next_income_date"], "warnings": [], "rulesVersion": "libre-1.2"}
+                negativo:
+                  summary: Negativo (caso L03)
+                  value: {"status": "negative", "today": "2026-12-14", "currency": "COP", "money": 300000, "free": -300000, "shortfall": 300000, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 400000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 0, "total": 600000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                finDeMes:
+                  summary: Hasta fin de mes (caso L02M, D1)
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 450000, "shortfall": 0, "perDay": 25000, "days": 18, "horizonKind": "month_end", "horizonEnd": "2026-12-31", "nextIncomeDate": null, "deducted": {"commitments": 400000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 400000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                decimales:
+                  summary: Decimales (caso L10)
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 100000.5, "free": 0.34, "shortfall": 0, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 33333.33, "cards": 0, "debts": 33333.33, "vacas": 33333.5, "setAside": 0, "total": 100000.16}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                conAdvertencia:
+                  summary: Con advertencia (caso T16, D4)
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 1500000, "free": 500000, "shortfall": 0, "perDay": 31250, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 0, "cards": 1000000, "debts": 0, "vacas": 0, "setAside": 0, "total": 1000000}, "missing": [], "warnings": ["card_without_statement"], "rulesVersion": "libre-1.2"}
+        "401":
+          description: Falta el token o venció
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: "INTERNAL_ERROR — no se pudo leer una fuente, un dato es inválido o dos datos con la misma identidad no coinciden. Nunca trae cifra."
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: { code: INTERNAL_ERROR, message: Error interno del servidor } }
   /money-profile/plan:
     get:
       tags: [MoneyProfile]
@@ -4493,6 +4555,43 @@ components:
         commitments:
           type: array
           items: { $ref: "#/components/schemas/Commitment" }
+    FreeUntilIncome:
+      type: object
+      additionalProperties: false
+      required: [status, today, currency, money, free, shortfall, perDay, days, horizonKind, horizonEnd, nextIncomeDate, deducted, missing, warnings, rulesVersion]
+      properties:
+        status: { type: string, enum: [ok, negative, missing_data] }
+        today: { type: string, format: date }
+        currency: { type: string, pattern: "^[A-Z]{3}$", description: "Moneda principal de la persona (ISO 4217); todos los montos van en ella" }
+        money: { type: number, format: double, nullable: true, description: "Plata de hoy según lo anotado con fecha hasta hoy, hasta 2 decimales. Con missing_data es solo informativa (o null)" }
+        free: { type: number, format: double, nullable: true, description: "`money` menos `deducted.total`, hasta 2 decimales; puede ser negativo" }
+        shortfall: { type: number, format: double, nullable: true, minimum: 0 }
+        perDay: { type: integer, nullable: true, minimum: 0, description: "piso(free ÷ days) en unidades enteras de currency si free > 0; si no, 0" }
+        days: { type: integer, nullable: true, minimum: 1 }
+        horizonKind: { type: string, nullable: true, enum: [next_income, month_end, null] }
+        horizonEnd: { type: string, format: date, nullable: true, description: Último día que cubre el número (incluido) }
+        nextIncomeDate: { type: string, format: date, nullable: true, description: "Igual a horizonEnd con next_income; null con month_end" }
+        deducted:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [commitments, cards, debts, vacas, setAside, total]
+          properties:
+            commitments: { type: number, format: double, minimum: 0 }
+            cards: { type: number, format: double, minimum: 0 }
+            debts: { type: number, format: double, minimum: 0 }
+            vacas: { type: number, format: double, minimum: 0 }
+            setAside: { type: number, format: double, minimum: 0, description: "Siempre 0 en libre-1.2 (B17-2)" }
+            total: { type: number, format: double, minimum: 0 }
+        missing:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [income_type, balance, next_income_date, currency_unsupported] }
+        warnings:
+          type: array
+          uniqueItems: true
+          items: { type: string, enum: [card_without_statement, debt_without_due_date, overdue, commitments_history_incomplete] }
+        rulesVersion: { type: string, enum: [libre-1.2] }
     MoneyPlan:
       type: object
       required: [ready]

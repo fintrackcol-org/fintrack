@@ -81,10 +81,11 @@ export async function insertDebt(data, client = pool) {
  * Cuentas del usuario: primero las pendientes (por fecha límite, las sin fecha al final) y luego
  * las saldadas, de la más reciente a la más vieja.
  * @param {string} userId
+ * @param {import('pg').PoolClient} [client] Dentro de una transacción, lee con ella.
  * @returns {Promise<DebtRecord[]>}
  */
-export async function listDebts(userId) {
-  const { rows } = await pool.query(
+export async function listDebts(userId, client = pool) {
+  const { rows } = await client.query(
     `SELECT ${COLUMNS} FROM cuentas_personales WHERE usuario_id = $1
      ORDER BY saldada_at IS NOT NULL, saldada_at DESC, fecha_limite ASC NULLS LAST, created_at DESC`,
     [userId],

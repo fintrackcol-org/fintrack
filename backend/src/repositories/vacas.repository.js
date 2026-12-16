@@ -115,10 +115,11 @@ export async function insertVaca(data) {
  * La más reciente (por último cambio) primero.
  * @param {string} userId
  * @param {boolean} [personal] `true`: solo metas personales; `false`: solo vacas en grupo; sin dato: todas.
+ * @param {import('pg').PoolClient} [client] Dentro de una transacción, lee con ella.
  * @returns {Promise<Array<VacaRecord & { role: 'admin'|'miembro', quota: number|null, myContributed: number }>>}
  */
-export async function listVacasForUser(userId, personal) {
-  const { rows } = await pool.query(
+export async function listVacasForUser(userId, personal, client = pool) {
+  const { rows } = await client.query(
     `SELECT x.*, m.rol AS role, m.cuota::float8 AS quota,
        COALESCE((SELECT SUM(monto) FROM vaca_aportes
                   WHERE vaca_id = x.id AND usuario_id = $1 AND deleted_at IS NULL), 0)::float8
@@ -163,10 +164,11 @@ export async function findVacaByCode(code) {
 /**
  * Miembros de una vaca con lo que ha aportado cada uno, del más antiguo al más reciente.
  * @param {string} vacaId
+ * @param {import('pg').PoolClient} [client] Dentro de una transacción, lee con ella.
  * @returns {Promise<MemberRecord[]>}
  */
-export async function listMembers(vacaId) {
-  const { rows } = await pool.query(
+export async function listMembers(vacaId, client = pool) {
+  const { rows } = await client.query(
     `SELECT m.usuario_id AS "userId", u.nombre AS name, u.email, m.rol AS role,
        m.cuota::float8 AS quota, m.created_at AS "joinedAt",
        COALESCE((SELECT SUM(monto) FROM vaca_aportes a
