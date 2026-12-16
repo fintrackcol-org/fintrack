@@ -81,10 +81,11 @@ export async function insertCard(data) {
 /**
  * Tarjetas no borradas del usuario, de la más antigua a la más nueva.
  * @param {string} userId
+ * @param {import('pg').PoolClient} [client] Dentro de una transacción, lee con ella.
  * @returns {Promise<CardRecord[]>}
  */
-export async function listCards(userId) {
-  const { rows } = await pool.query(
+export async function listCards(userId, client = pool) {
+  const { rows } = await client.query(
     `SELECT ${COLUMNS} FROM tarjetas WHERE usuario_id = $1 AND deleted_at IS NULL
      ORDER BY created_at, id`,
     [userId],

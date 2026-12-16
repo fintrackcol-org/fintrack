@@ -43,7 +43,7 @@ const FREQUENCY_DB = {
  * @param {string} [p] Alias de la tabla con punto (`'c.'`).
  * @returns {string}
  */
-const commitmentColumns = (p = '') => `${p}id, ${p}nombre AS name, ${p}monto::float8 AS amount, ${p}dia_mes::int AS "dayOfMonth",
+export const commitmentColumns = (p = '') => `${p}id, ${p}nombre AS name, ${p}monto::float8 AS amount, ${p}dia_mes::int AS "dayOfMonth",
   CASE ${p}tipo WHEN 'suscripcion' THEN 'subscription' ELSE 'fixed' END AS kind,
   CASE ${p}frecuencia ${Object.entries(FREQUENCY_DB).map(([api, db]) => `WHEN '${db}' THEN '${api}'`).join(' ')} END AS frequency,
   ${p}mes::int AS month, to_char(${p}fecha_inicio, 'YYYY-MM-DD') AS "startDate", ${p}dia_mes_2::int AS "secondDay"`;

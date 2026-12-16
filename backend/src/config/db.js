@@ -25,13 +25,15 @@ pool.on('error', (err) => {
  * ROLLBACK también falla (la conexión se cayó), el cliente se descarta en vez de volver al pool.
  * @template T
  * @param {(client: import('pg').PoolClient) => Promise<T>} fn
+ * @param {{ snapshot?: boolean }} [options] `snapshot`: solo lectura y una sola foto de los datos
+ *   (REPEATABLE READ READ ONLY), para que todas las consultas vean el mismo momento (B03-1 R4).
  * @returns {Promise<T>}
  */
-export async function withTransaction(fn) {
+export async function withTransaction(fn, { snapshot = false } = {}) {
   const client = await pool.connect();
   let broken = false;
   try {
-    await client.query('BEGIN');
+    await client.query(snapshot ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
     const result = await fn(client);
     await client.query('COMMIT');
     return result;
