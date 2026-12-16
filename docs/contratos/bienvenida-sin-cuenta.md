@@ -1,15 +1,15 @@
-# Contrato · Bienvenida sin cuenta (B04-1) — V1.3
+# Contrato · Bienvenida sin cuenta (B04-1) — V1.4
 
 | | |
 |---|---|
-| **Tarjeta** | B04-1 · Contrato de la bienvenida sin cuenta. La V1.2 y la V1.3 las hace **B04-6** |
+| **Tarjeta** | B04-1 · Contrato de la bienvenida sin cuenta. La V1.2, la V1.3 y la V1.4 las hace **B04-6** |
 | **Dueño** | David (servidor). V1.1 aprobada por David el 12-dic-2026. Solo David aprueba contratos (decisión del 12-dic) |
-| **Versión** | **V1.3**, 16-dic-2026. Corrige la V1.2 con la auditoría de ChatGPT del 16-dic (21 hallazgos, `anticipacion-sprints/bienvenida-invitado/B04-6_MATRIZ_AUDITORIA.md`). La V1.2 cambió la V1.1 para el diseño aprobado de la bienvenida como invitado (vistas P01A a P12B): la persona ve su cifra antes de crear cuenta |
-| **Estado** | V1.2 aprobada por David y fusionada el 16-dic (fintrack#289). La V1.3 la aprobó David el 16-dic en la matriz de la auditoría («Sí, todo recomendado»), con las decisiones DB23 a DB26 (§11) |
+| **Versión** | **V1.4**, 16-dic-2026. Corrige la V1.3 con la segunda revisión de ChatGPT (6 correcciones, B1 a B6, `anticipacion-sprints/bienvenida-invitado/B04-6_MATRIZ_REVISION_2.md`). La V1.3 corrigió la V1.2 con su auditoría (21 hallazgos, `B04-6_MATRIZ_AUDITORIA.md`). La V1.2 cambió la V1.1 para el diseño aprobado de la bienvenida como invitado (vistas P01A a P12B): la persona ve su cifra antes de crear cuenta |
+| **Estado** | V1.2 aprobada por David y fusionada el 16-dic (fintrack#289). La V1.3 la aprobó David el 16-dic en la matriz de la auditoría («Sí, todo recomendado»), con las decisiones DB23 a DB26 (§11). La V1.4 la aprobó David el 16-dic en la matriz de la segunda revisión («Sí, todo recomendado»), con DB27 a DB30. **Queda como versión final:** no hay tercera ronda de ChatGPT (DB30) |
 | **Tareas que dependen** | B01-1, B01-2, B02-1, B02-2, B02-3, B02-12, B04-2, B04-3, B04-12 y B04-14 (Nicolás) · B02-8, B02-7, B04-7, B04-8, B04-9, B04-10 y E0-16 (David) · B02-6 y B02-6b (Felipe) · B04-5 (Julián) |
 
 Cómo leer este documento:
-- **Verificado** = lo leí en el código y cito archivo y línea. Citas de la V1.1: servidor `develop` faadf64 y app `main` 2fbd52c. Citas nuevas de la V1.2: servidor `develop` 18bee09 y app `main` 8e6c98d. Citas nuevas de la V1.3: servidor `develop` d79b76f.
+- **Verificado** = lo leí en el código y cito archivo y línea. Citas de la V1.1: servidor `develop` faadf64 y app `main` 2fbd52c. Citas nuevas de la V1.2: servidor `develop` 18bee09 y app `main` 8e6c98d. Citas nuevas de la V1.3 y la V1.4: servidor `develop` d79b76f.
 - **Regla** = lo que este contrato fija para B04-3 y B02-8.
 - Nada de esto está programado. Ninguna regla se probó contra el software: las pruebas del §10 son criterios de aceptación para las tarjetas que lo construyen.
 
@@ -21,6 +21,22 @@ Este documento fija, antes de programar:
 - qué pasa en los casos raros.
 
 Lo legal (Ley 1581) es de E0-15.
+
+## Qué cambió en la V1.4 (16-dic-2026, segunda revisión de ChatGPT)
+
+La segunda revisión dejó 5 hallazgos cerrados, 16 en parte y ninguno abierto, y pidió 6 correcciones (B1 a B6) antes de fusionar. Ninguna cambia las pantallas aprobadas.
+
+| # | Cambio | Dónde | Corrección |
+|---|---|---|---|
+| 52 | La etapa 3 solo escribe con la versión **propia** de la bienvenida (la que se mandó + 1). Si la repetición trae una versión mayor, alguien editó después y la etapa 3 se detiene. El 409 de la etapa 3 nunca vuelve al §4.3. La etapa 1 también compara el idioma | §4.1, §4.2, §4.3, §4.5, §5.5 | B1 |
+| 53 | Marca «copia completa» antes de borrar lo anónimo. Pasar gastos con otro borrador en la cuenta exige plan y moneda confirmados | §3.3 | B2 |
+| 54 | La cola de un borrador dañado se aparta con él y solo se borra al reinstalar. El invitado siguiente empieza con una cola limpia | A2, A4, §6 | B2 |
+| 55 | Riesgo aceptado de DB3 escrito con su ejemplo; el caso 5 se acota | §3.2, §6 | B2 |
+| 56 | Margen de 2 minutos entre cada gasto y el saldo, para que la demora de la red no invierta el orden | §2.5 | B3 |
+| 57 | **Cambia DB26:** a la ruta de invitado van los anotados después del saldo **y además** los que tienen fecha desde el día 1 del mes anterior. Sin los segundos, una cuota ya pagada se restaba otra vez | §5.6, §4.1, §11 | B4 |
+| 58 | Sin fuentes, la etapa 3 se salta y nunca manda una lista vacía. La comparación sin saldo, con 422 o en otro día tiene regla. El resultado y el permiso de borrar se guardan por separado. La meta pendiente nunca entra en un borrado general | §4.1, §4.2, §4.3 | B5 |
+| 59 | Lotes de hasta 200 gastos y 90 kB; con 413 se parte el lote. `E0-16` entra en la puerta de publicación | §4.1, §5.5, §7 | B6 |
+| 60 | Casos Q19 a Q30 | §10 | B1 a B6 |
 
 ## Qué cambió en la V1.3 (16-dic-2026, auditoría de ChatGPT)
 
@@ -123,13 +139,14 @@ Cada fila dice el hallazgo de la auditoría (H01 a H21). Ninguno cambia las pant
 
 **A2. Dañado y bloqueado.**
 - Ilegible porque el llavero está bloqueado: no se escribe encima ni se borra (como hoy). Se ofrece «Intentar de nuevo».
-- Dañado (no es JSON) o con versión mayor que 2: **ya no se borra** (cambia en la V1.3, H10). Ahora puede tener la meta del invitado y ser el único ejemplar. Se mueve tal cual a la clave `rinde.bienvenida.<id>.danado`, sin leer ni registrar su contenido. La bienvenida empieza en blanco con «No pudimos abrir lo que tenías guardado» y «Empezar de nuevo», que borra la copia apartada. La copia apartada **no vence** (A3 no se puede aplicar a algo que no se lee); se borra con «Empezar de nuevo» o al reinstalar (A4). La cola de gastos vive en otra clave y no se borra, pero **mientras exista la copia apartada no se muestra ni se pasa a ninguna cuenta**, porque no se sabe si tenía dueño.
+- Dañado (no es JSON) o con versión mayor que 2: **ya no se borra** (cambia en la V1.3, H10). Ahora puede tener la meta del invitado y ser el único ejemplar. Se mueve tal cual a la clave `rinde.bienvenida.<id>.danado`, sin leer ni registrar su contenido. La bienvenida empieza en blanco con «No pudimos abrir lo que tenías guardado» y «Empezar de nuevo», que borra la copia apartada. La copia apartada **no vence** (A3 no se puede aplicar a algo que no se lee); se borra con «Empezar de nuevo» o al reinstalar (A4).
+- **La cola se aparta con él (V1.4, B2; DB28).** No se sabe si el borrador dañado tenía dueño, así que en el mismo momento la cola `rinde.pendientes.anon` se mueve a `rinde.pendientes.anon.apartada.<fecha>`. Esa cola apartada **no se muestra ni se pasa a ninguna cuenta**, y solo se borra al reinstalar. «Empezar de nuevo» **no** la libera ni la borra. El invitado siguiente usa una `rinde.pendientes.anon` nueva y vacía.
 
 **A3. Vencimiento del borrador anónimo (DB2, cambiado por DB14).** Si nadie lo reclamó, el borrador `anon` se borra 30 días después de su última edición (`updatedAt`). Lo revisa la app cada vez que abre. El borrador de una persona con sesión no vence.
 - **Excepción (16-dic):** si hay gastos en la cola `rinde.pendientes.anon` o una meta en el borrador, **no vence**. Se queda hasta que se guarde en una cuenta o la persona lo borre. Sin gastos ni meta sigue la regla de 30 días.
 
 **A4. Reinstalación.**
-- La primera vez que la app abre después de instalarse (no hay una marca en `SharedPreferences`, que el sistema sí borra al desinstalar), borra `rinde.bienvenida.anon`, `rinde.bienvenida.anon.danado`, `rinde.permiso.pendiente` y la cola anónima `rinde.pendientes.anon` (V1.3, H10: la cola también vive en el llavero, `movement_saver.dart:312`, y en iOS sobreviviría a la desinstalación). Una actualización de la app no es una reinstalación: la marca de `SharedPreferences` sigue ahí y no se borra nada. **Excepción:** si `rinde.bienvenida.anon` ya tiene `claim.userId` (paso a medias del §3.3, o «Ahora no» con dueño), se conservan ese borrador y su cola: son de `U`, no del invitado.
+- La primera vez que la app abre después de instalarse (no hay una marca en `SharedPreferences`, que el sistema sí borra al desinstalar), borra `rinde.bienvenida.anon`, `rinde.bienvenida.anon.danado`, `rinde.permiso.pendiente`, la cola anónima `rinde.pendientes.anon` y las colas apartadas `rinde.pendientes.anon.apartada.*` (V1.4) (V1.3, H10: la cola también vive en el llavero, `movement_saver.dart:312`, y en iOS sobreviviría a la desinstalación). Una actualización de la app no es una reinstalación: la marca de `SharedPreferences` sigue ahí y no se borra nada. **Excepción:** si `rinde.bienvenida.anon` ya tiene `claim.userId` (paso a medias del §3.3, o «Ahora no» con dueño), se conservan ese borrador y su cola: son de `U`, no del invitado.
 - Así, en iOS, un borrador viejo no reaparece después de reinstalar.
 
 **A5. Copias de seguridad (DB5).** `android:allowBackup="false"` en el manifiesto de la app. Lo cifrado no debe restaurarse en otro teléfono: allá queda ilegible y la bienvenida se quedaría en «Intentar de nuevo» para siempre.
@@ -230,9 +247,11 @@ Cambiar el objetivo desde P03B cambia el orden y conserva lo ya respondido.
 - **Saldo de más de 180 días (DB23, cambia DB13 en el saldo; V1.3, H04):** antes de guardar en la cuenta, y antes de llamar a la ruta de invitado, la app pide el saldo de hoy («Tu saldo es de hace más de 6 meses. ¿Cuánto tienes hoy?»). No se recorta a 180 días: recortar dos cosas viejas al mismo límite borraba cuál fue primero, y un gasto anterior al saldo se habría restado. Con el saldo nuevo, todo lo anotado antes queda antes y no se resta. «Completar después» deja `balance: null`.
 - **Gasto de más de 180 días:** su `pendingMs` se manda en el límite. Como el saldo es de los últimos 180 días (regla de arriba), ese gasto sigue quedando antes del saldo.
 - **Pago de más de 31 días:** la app manda `createdOn` = hoy − 31 (DB13, sin cambios), calculado en el **primer** envío y guardado en el borrador; los reintentos mandan el mismo (V1.3). El guardado no falla y la cuota sigue restando como vencida. Ese `createdOn` es solo la fecha de alta para el transporte: no cambia el día de pago (`dayOfMonth` o `startDate`) ni la frecuencia del pago.
-- **Orden saldo-gasto:** las dos edades (`balancePendingMs` y el `pendingMs` de cada gasto) se calculan con el reloj del celular en el momento de enviar. El servidor las vuelve hora con su propio reloj al recibirlas. Entre dos llamadas solo se cuela la demora de la red (segundos), no el orden entre algo que se anotó antes y algo que se anotó después.
+- **Orden saldo-gasto:** las dos edades (`balancePendingMs` y el `pendingMs` de cada gasto) se calculan con el reloj del celular en el momento de enviar. El servidor las vuelve hora con su propio reloj al recibirlas. Entre dos llamadas se cuela la demora de la red, que es distinta en cada una.
+- **Margen de 2 minutos (V1.4, B3).** Con un gasto a las 10:00:00 y un saldo a las 10:00:02, una demora de 5 segundos en el gasto lo haría parecer posterior y se restaría dos veces. La app conoce las dos horas en el mismo reloj. Por eso, al enviar un gasto anotado **antes** del saldo, manda `pendingMs` ≥ edad del saldo + 2 minutos; si se anotó **después**, `pendingMs` ≤ edad del saldo − 2 minutos, sin bajar de 0. Si el gasto es de menos de 2 minutos después del saldo, el servidor lo ve 2 minutos después. Solo cambia la hora registrada, nunca la fecha ni el monto. Una petición nunca tarda 2 minutos: la app corta a los 20 s de conectar y a los 45 s de recibir (`api_client.dart:24-26`, app local). No hace falta una columna nueva.
+- **El saldo no se vuelve a pedir a mitad del respaldo (V1.4).** Si cumple 180 días después de guardarse en la etapa 2, el que quedó guardado sirve.
 - **Reintento de otro día con `createdOn` en el límite:** si el servidor responde 422 en `commitments[i].createdOn`, la app primero reconcilia (§4.2). Si la bienvenida no quedó, recalcula el límite y la manda **con una llave nueva**. `expectedVersion` sigue impidiendo que se pise un perfil.
-- **La llave se busca antes de revisar las fechas (V1.3; regla para B04-8).** Hoy `postWelcome` valida el cuerpo **antes** de buscar la llave (`money-profile.controller.js:85-86`). Si B04-8 agrega ahí el rango de `createdOn` y `balancePendingMs`, reenviar días después una llave **ya aplicada** respondería 422 y no la repetición: la app concluiría «no quedó», mandaría una llave nueva y la cuota quedaría **dos veces**. Por eso B04-8 revisa el rango de esas dos fechas **solo si la llave es nueva**: una llave ya aplicada con la misma huella responde 200 con `Idempotent-Replayed: true` aunque las fechas ya estén fuera de rango. Así, un 422 de fechas prueba que la llave nunca se aplicó y la llave nueva es segura. Caso en Q11.
+- **La llave se busca antes de revisar las fechas (V1.3; regla para B04-8).** Hoy `postWelcome` valida el cuerpo **antes** de buscar la llave (`money-profile.controller.js:85-86`). Si B04-8 agrega ahí el rango de `createdOn` y `balancePendingMs`, reenviar días después una llave **ya aplicada** respondería 422 y no la repetición: la app concluiría «no quedó» y mandaría una llave nueva. Esa llave chocaría con `409 PROFILE_CHANGED`, la app creería que su propio plan es de otro intento (§4.3) y dejaría por fuera las fuentes. *(Corregido en la V1.4: la V1.3 decía que la cuota quedaba dos veces. No es así: la versión lo frena y el nombre del pago es único por persona, `01_schema.sql:363`.)* Por eso B04-8 revisa el rango de esas dos fechas **solo si la llave es nueva**: una llave ya aplicada con la misma huella responde 200 con `Idempotent-Replayed: true` aunque las fechas ya estén fuera de rango. Así, un 422 de fechas prueba que la llave nunca se aplicó y la llave nueva es segura. Caso en Q11.
 - **La app manda el saldo que la persona escribió** (por ejemplo $300.000), **nunca el saldo menos los gastos**. Los gastos viajan aparte con su `pendingMs`; el servidor resta solo los anotados después de decir el saldo. Así el gasto no se resta dos veces.
 
 - **Nombres.** La API usa camelCase y la base snake_case: `deudas_declaradas`, `que_mejorar`, `te_alcanza` (B02-8).
@@ -258,7 +277,7 @@ Al tocar «Crear cuenta con Google» o «Crear cuenta con correo» en «Guardar 
 
 - Con correo, `email` es el correo escrito, en minúsculas.
 - Si esa escritura falla (A1), no se abre el inicio de sesión y se muestra el error.
-- Tocar otra vez «Crear cuenta» reemplaza el intento (nuevo `attemptId`).
+- Tocar otra vez «Crear cuenta» reemplaza el intento (nuevo `attemptId`), **solo si el anterior no tiene `userId`** (V1.4).
 - **Se anula (V1.3, H08)** si la persona cancela el inicio de sesión, si falla, si toca «No es mi cuenta» o si entra otra identidad. Anular = borrar `claim` mientras no tenga `userId`. El avance se conserva. Una respuesta del inicio de sesión que llega después de anularlo se descarta.
 - **Vence a las 24 h:** lo que dura el enlace del correo (`VERIFY_TOKEN_HOURS`, `auth.service.js:42`). Si vence, el borrador sigue `anon` y hay que volver a tocar «Guardar en mi cuenta».
 
@@ -276,6 +295,8 @@ Con un inicio de sesión cualquiera, o si se cancela, falla o abre otra identida
 
 **Lo que este contrato no puede prometer (V1.3, H08; DB24):** el modo invitado no prueba identidad. Quien tenga el celular desbloqueado puede abrir el modo invitado y ver, anotar o borrar lo que hay. Lo que protege lo anotado sin cuenta es **el bloqueo del celular**. Las reglas de este §3 evitan que el borrador pase **por error** a una cuenta que no es; no lo protegen de quien ya tiene el celular en la mano. Por eso se mantiene DB3 (§6, caso 3).
 
+**Riesgo aceptado (V1.4, B2; DB29).** En un celular compartido, Ana anota una cuota sin cuenta. Después Bruno inicia sesión, cree que la pregunta «¿Son tuyas?» habla de lo suyo y confirma su correo: la cuota de Ana queda en la cuenta de Bruno. Confirmar el correo prueba a qué cuenta va, no quién anotó. Se acepta porque la posesión del celular desbloqueado y la doble confirmación bastan para datos de verdad anónimos. Lo que **sí** se garantiza: nada pasa solo, y nunca se pasa un borrador que ya tiene dueño ni una cola apartada.
+
 ### 3.3 Cómo se pasa (se puede retomar en cualquier punto)
 
 Son claves separadas en el llavero (borrador, cola de gastos), así que no hay una transacción que las cubra. Se hace en este orden, y cada paso solo sigue si el anterior quedó escrito (A1). **Cambia en la V1.3 (H03):** antes el paso 2 escribía en `rinde.bienvenida.U` sin mirar si ya había algo, y la meta y la cola no tenían pasos propios.
@@ -286,12 +307,12 @@ Son claves separadas en el llavero (borrador, cola de gastos), así que no hay u
 | 2 | **Mira el destino antes de escribir.** Lee `rinde.bienvenida.U`. Si no existe, o tiene el mismo `attemptId`, sigue. Si tiene otro borrador, **no escribe**: aplica la última viñeta de esta sección | Al abrir, repite el paso 2 |
 | 3 | Escribe en `rinde.bienvenida.U` el mismo borrador (con `claim`, la meta y `guestPlan`) | Al abrir, sigue en el paso 4 |
 | 4 | Lee `rinde.bienvenida.U` y comprueba el mismo `attemptId`, las mismas respuestas y la misma meta (`goal.localId`) | Si no coincide, repite el paso 3 |
-| 5 | **Pasa la cola gasto por gasto:** copia cada gasto de `rinde.pendientes.anon` a **`rinde.respaldo.pendientes.U`** con su mismo `localId` (si ese `localId` ya está ahí, no lo duplica) y comprueba que quedó. **No** va a `rinde.pendientes.U`: esa es la cola sin conexión de la cuenta, que se sube sola cada 30 s y con tope de 50 (`movement_saver.dart:22`, `:312`, `:341-358`). Si fueran ahí, subirían antes de la etapa 2, sin el «sí» del §4.3 y aunque la moneda fuera otra. La cola de respaldo solo la sube la etapa 4 o el «Sí, pasarlos» del §4.3 | Al abrir, repite el paso 5: un `localId` ya copiado no se copia dos veces |
-| 6 | Borra `rinde.pendientes.anon` y después `rinde.bienvenida.anon` | Si un borrado falla, al abrir se ve un `anon` con dueño cuyo `attemptId` ya está en `U`: se vuelve a intentar borrar |
+| 5 | **Pasa la cola gasto por gasto:** copia cada gasto de `rinde.pendientes.anon` a **`rinde.respaldo.pendientes.U`** con su mismo `localId` (si ese `localId` ya está ahí, no lo duplica) y comprueba que quedó. **No** va a `rinde.pendientes.U`: esa es la cola sin conexión de la cuenta, que se sube sola cada 30 s y con tope de 50 (`movement_saver.dart:22`, `:312`, `:341-358`). Si fueran ahí, subirían antes de la etapa 2, sin el «sí» del §4.3 y aunque la moneda fuera otra. La cola de respaldo solo la sube la etapa 4 o el «Sí, pasarlos» del §4.3. **Cuando comprobó que están todos**, escribe la marca `claim.colaCompleta = true` en `rinde.bienvenida.U` (V1.4, B2) | Sin la marca: repite el paso 5 entero. Un `localId` ya copiado no se copia dos veces |
+| 6 | **Solo con `claim.colaCompleta` (V1.4, B2):** borra `rinde.pendientes.anon` y después `rinde.bienvenida.anon` | Si un borrado falla, al abrir se ve un `anon` con dueño y la marca en `U`: se vuelve a intentar borrar. **Sin la marca no se borra nada:** un corte a mitad de la copia se ve igual que un corte antes de borrar, y sin ella se perderían gastos |
 
 - Los pasos 2 a 6 no necesitan sesión: el destino ya quedó fijo en el paso 1. Se terminan en el siguiente arranque, haya o no sesión, y nunca reemplazan algo más nuevo que ya esté en `U`.
 - Un `anon` con `claim.userId` **no se muestra** en la bienvenida sin cuenta ni en el modo invitado, y **no lo puede reclamar nadie más**. Lo mismo su cola: el modo invitado no muestra los gastos de una cola que ya tiene dueño.
-- Si `rinde.bienvenida.U` ya tenía **otro** borrador sin enviar: no se mezclan ni se pisa ninguno. Se conserva el de `U` y el `anon` queda aparte, con dueño `U`, junto con su cola y su meta: no se hacen los pasos 3 a 6. El `anon` **no se borra sin preguntar** (DB16): «Ya tenías respuestas guardadas en esta cuenta; seguimos con esas. ¿Borramos las de este celular?» (si hay gastos o meta, la pregunta dice cuántos), con «Sí, borrar» y «Ahora no». Esta pregunta se hace solo con la sesión de `U` abierta. Con «Ahora no» se quedan con su dueño `U` y no se muestran a nadie más. **Si hay gastos o meta, antes de esa pregunta se ofrece pasarlos** como en el §4.3, punto 1 (etapas 4 y 5, sin comparación), para que la persona no tenga que elegir entre borrarlos o dejarlos guardados para siempre (V1.3).
+- Si `rinde.bienvenida.U` ya tenía **otro** borrador sin enviar: no se mezclan ni se pisa ninguno. Se conserva el de `U` y el `anon` queda aparte, con dueño `U`, junto con su cola y su meta: no se hacen los pasos 3 a 6. El `anon` **no se borra sin preguntar** (DB16): «Ya tenías respuestas guardadas en esta cuenta; seguimos con esas. ¿Borramos las de este celular?» (si hay gastos o meta, la pregunta dice cuántos), con «Sí, borrar» y «Ahora no». Esta pregunta se hace solo con la sesión de `U` abierta. Con «Ahora no» se quedan con su dueño `U` y no se muestran a nadie más. **Si hay gastos o meta, antes de esa pregunta se ofrece pasarlos** como en el §4.3, punto 1 (etapas 4 y 5, sin comparación), para que la persona no tenga que elegir entre borrarlos o dejarlos guardados para siempre (V1.3). **Solo si la etapa 0 confirma que la cuenta ya tiene plan y la misma moneda (V1.4, B2):** si no, se quedan aparte hasta que la cuenta termine su bienvenida, porque subirlos antes sería lo que la etapa 4 prohíbe. El «sí» vale solo para esos gastos, aunque `U` tenga otra cola.
 - Mientras pasa el borrador, las respuestas son de solo lectura. Lo que quiera cambiar después lo cambia en Mi plata.
 
 ### 3.4 Cambio de cuenta a mitad de camino
@@ -309,27 +330,28 @@ Con el borrador ya en `U`:
 | # | Llamada | Lleva | Para qué y en qué orden |
 |---|---|---|---|
 | 0 | `GET /api/v1/users/me` y `GET /api/v1/money-profile` | — | **Leer antes de escribir (V1.3, H11).** Con esto se sabe la moneda de la cuenta y si ya tenía bienvenida (§4.3). Una cuenta con plan **no pasa por la etapa 1**: no se le cambian país, idioma ni moneda por importar lo del invitado |
-| 1 | `PATCH /api/v1/users/me` | `country: "CO"`, `language`, `currency: "COP"` (como hoy `saveRegion`, `onboarding_repository.dart:130-142`) | Solo si la cuenta no tenía bienvenida. Fija la moneda antes de guardar montos (R-M1 del §4.4) |
+| 1 | `PATCH /api/v1/users/me` | `country: "CO"`, `language`, `currency: "COP"` (como hoy `saveRegion`, `onboarding_repository.dart:130-142`) | Solo si la cuenta no tenía bienvenida. Está hecha cuando `GET /users/me` trae país, **idioma** y moneda iguales (V1.4). Fija la moneda antes de guardar montos (R-M1 del §4.4) |
 | 2 | `POST /api/v1/money-profile/welcome` + `Idempotency-Key` | `balance` (el que escribió la persona), `balancePendingMs` (fuera de la huella), `commitments` con `createdOn`, `incomeType: null`, `payDays: []`, `debts`, `improveFirst`, `usuallyEnough`, **`expectedVersion`** | Guarda el perfil. Se envía la `version` leída en `GET /money-profile` justo antes |
-| 3 | `PUT /api/v1/money-profile/sources` | `sources`, **`expectedVersion`** (la `version` que devolvió la etapa 2) | Va **después** de la 2: la 2 manda `incomeType: null` y borraría el tipo de ingreso |
-| 4 | `POST /api/v1/sync/batch` | Los gastos de la cola, en lotes de hasta 200 (`sync.validator.js:6`), cada uno con su `localId`, su `pendingMs` y **siempre con categoría** | Van **después** de las fuentes: si suben antes, la cuenta queda con movimientos y sin bienvenida (B04-12). Un gasto sin categoría manda su descripción a la IA; por eso siempre lleva una. **Cada gasto se confirma solo** (V1.3, H02): ver la viñeta de abajo |
-| — | Comparación (DB22, DB25) | La ruta de invitado (§5.6) con el borrador y la cola **tal como se subieron**, y `GET /api/v1/liquidity/free` de la cuenta, uno detrás del otro | **Cambia en la V1.3 (H05).** Ya no se compara con la última cifra que vio el invitado (`guestPlan`), que puede ser de otro día o no existir. Las dos cifras salen en el mismo momento y con los mismos datos, y deben ser iguales. **No aplica** (se salta y queda anotado así) si no hay fuentes, si hay más de 200 gastos posteriores al saldo (DB26), si la ruta de invitado responde 404, 413, 5xx o no hay red, o si la cuenta ya tenía plan (§4.3). Con 429 se espera y se repite. Con 422 cuenta como «no cuadra». Si no aplica, bastan las confirmaciones de cada etapa. Si no cuadra: ver la viñeta de abajo |
+| 3 | `PUT /api/v1/money-profile/sources` | `sources`, **`expectedVersion`** = la versión **propia** de la etapa 2 | Va **después** de la 2: la 2 manda `incomeType: null` y borraría el tipo de ingreso. **Versión propia (V1.4, B1)** = la que se mandó en la etapa 2 + 1, porque cada escritura del perfil sube la versión en 1 (`money-profile.repository.js:82`). Si la etapa 2 se confirmó por repetición y el perfil ya trae una versión **mayor**, alguien editó después desde otro teléfono: la etapa 3 **no se manda**, se conservan las fuentes del celular y se avisa (ver la viñeta «Si la etapa 3 se detiene»). Nunca se usa la versión más nueva. **Sin fuentes (V1.4, B5), la etapa 3 se salta** (`skipped`): una lista vacía borraría las de la cuenta (`money-profile.validator.js:376-391`) |
+| 4 | `POST /api/v1/sync/batch` | Los gastos de la cola, en lotes de hasta 200 (`sync.validator.js:6`) **y hasta 90 kB** de JSON (V1.4, B6), cada uno con su `localId`, su `pendingMs` y **siempre con categoría** | Van **después** de las fuentes: si suben antes, la cuenta queda con movimientos y sin bienvenida (B04-12). Un gasto sin categoría manda su descripción a la IA; por eso siempre lleva una. **Cada gasto se confirma solo** (V1.3, H02): ver la viñeta de abajo |
+| — | Comparación (DB22, DB25) | La ruta de invitado (§5.6) con el borrador y la cola **tal como se subieron**, y `GET /api/v1/liquidity/free` de la cuenta, uno detrás del otro | **Cambia en la V1.3 (H05).** Ya no se compara con la última cifra que vio el invitado (`guestPlan`), que puede ser de otro día o no existir. Las dos cifras salen en el mismo momento y con los mismos datos, y deben ser iguales. **No aplica** (se salta y queda anotado así) si no hay fuentes, si hay más de 200 gastos para la ruta de invitado (DB27), si **ninguna** de las dos tiene cifra porque no hay saldo (V1.4, B5), si la persona siguió con los ingresos de la cuenta (V1.4, B1), si la ruta de invitado responde 404, 413, 5xx o no hay red, o si la cuenta ya tenía plan (§4.3). Con 429 se espera y se repite. Con 422 cuenta como «no cuadra» y se guarda la causa: no hay segunda cifra que mostrar, y no se inventa. Si solo una de las dos tiene cifra, no cuadra. Se comparan montos solo si traen la misma moneda y la misma fecha de cálculo: si las dos llamadas cruzaron la medianoche de Bogotá, se repiten las dos una vez (V1.4, B5). Si no aplica, bastan las confirmaciones de cada etapa. Si no cuadra: ver la viñeta de abajo |
 | 5 | `POST /api/v1/vacas` + `Idempotency-Key` (B04-9) | La meta del borrador con `personal: true` | Va después de la comparación (DB22). **Corrección de la V1.3 (H20):** la V1.2 decía que una meta con fecha cambia la cifra. Es falso para una meta personal: el cálculo no aparta metas personales (D9, `free-number.logic.js:234`, `free-number.service.js:62`). El orden se mantiene porque no hace daño. Si la fecha ya pasó, el servidor responde 422 y la meta queda **pendiente de corregir** (B04-14): ver la viñeta de abajo |
 | 6 | `PUT /api/v1/users/me/data-consent` (E0-15 §4.2) | `{ granted: true, version, source: "bienvenida" }` | **Solo si `dataConsent` es `true`.** Con `null` o `false` se salta: el servidor ya tiene `false`. La analítica se enciende solo si la respuesta trae el permiso **efectivo** en `true` (§9, V1.3, H16) |
 | Cierre | `POST /api/v1/money-profile/first-step` (§5.3) | sin cuerpo | Pide el primer paso con bienvenida, fuentes y gastos ya guardados. No espera a la meta: la meta personal no cambia la cifra (D9) y, **como regla**, las reglas del primer paso (B02-6, B02-7) no usan la meta |
 
 - **Una etapa por vez.** No se salta a la siguiente sin la confirmación de la anterior. La meta pendiente de corregir es la única que no frena a las siguientes.
 - Sin gastos o sin meta, esa etapa queda `skipped`.
-- **Gastos confirmados uno por uno (V1.3, H02).** La respuesta del lote trae `synced[]` con el `localId` de cada gasto aplicado, y repetir un `localId` no crea otro movimiento: devuelve el que ya estaba (verificado, `sync.service.js:115-135`). Un gasto queda subido solo si su `localId` vino en `synced[]`. Los que no vinieron se reenvían con el mismo `localId`. Un gasto subido **no se borra del celular**: queda marcado como subido hasta la limpieza. Un gasto de la cola ya no se edita desde que empezó el respaldo (§3.3: solo lectura).
-- **Si la comparación no cuadra (V1.3, H05).** La app no sigue sola y no borra nada. Muestra lo que ya quedó guardado en la cuenta, la cifra del celular y la de la cuenta, con dos botones. «Seguir» continúa con las etapas 5, 6 y el cierre, pero el borrador y la cola se quedan en el celular hasta que la persona diga «Sí, borrar». «Revisar después» deja todo como está para retomarlo. Reintentar no vuelve a enviar lo ya confirmado.
+- **Gastos confirmados uno por uno (V1.3, H02).** La respuesta del lote trae `synced[]` con el `localId` de cada gasto aplicado, y repetir un `localId` no crea otro movimiento: devuelve el que ya estaba (verificado, `sync.service.js:115-135`). Un gasto queda subido solo si su `localId` vino en `synced[]`. Los que no vinieron se reenvían con el mismo `localId`, y solo esos. Con **413** la app parte el lote en dos y sigue, con los mismos `localId` (el tope de 100 kB de `app.js:72` vale también para esta ruta; V1.4, B6). Si un `localId` vuelve con un contenido distinto del que está en el celular, ese gasto se detiene y se conservan los dos. Un gasto subido **no se borra del celular**: queda marcado como subido hasta la limpieza. Un gasto de la cola ya no se edita desde que empezó el respaldo (§3.3: solo lectura).
+- **Si la etapa 3 se detiene (V1.4, B1).** El respaldo no puede quedar trabado. La app dice que los ingresos de la cuenta se cambiaron desde otro teléfono y da dos botones. «Seguir con los de mi cuenta» descarta los ingresos del celular, deja la etapa 3 como `skipped` y continúa con la 4; la comparación **no aplica**, porque los ingresos son otros. «Revisar después» deja todo como está. En ningún caso se escribe encima de lo que está en la cuenta.
+- **Si la comparación no cuadra (V1.3, H05).** La app no sigue sola y no borra nada. Muestra lo que ya quedó guardado en la cuenta, la cifra del celular y la de la cuenta, con dos botones. «Seguir» continúa con las etapas 5, 6 y el cierre, pero el borrador y la cola se quedan en el celular hasta que la persona diga «Sí, borrar». «Seguir» **no** es permiso de borrar. «Revisar después» deja todo como está para retomarlo. Reintentar no vuelve a enviar lo ya confirmado.
 - **Meta pendiente de corregir (V1.3, H06).** Con 422 en la etapa 5, la meta no se omite en silencio y no se pierde. La persona usa el Inicio con su cuenta, y la meta espera en el borrador con «Corregir la fecha», «Guardarla después» o «Descartar la meta». Solo «Descartar» o una meta guardada con 2xx la sacan del borrador.
 - **Limpieza (cambia en la V1.3).** El borrador y la cola se borran solo cuando se cumplen **todas** estas condiciones:
   1. El cierre respondió 200.
   2. Cada gasto vino en `synced[]`.
-  3. La meta quedó guardada, o la persona la descartó.
-  4. La comparación cuadró, no aplicaba, o la persona dijo «Sí, borrar».
+  3. No había meta, quedó guardada, o la persona la descartó **expresamente**. Una meta pendiente de corregir o aplazada no se borra con ningún «Sí, borrar» general, ni aquí, ni en el §3.3, ni en el §4.3 (V1.4, B5).
+  4. La comparación cuadró, no aplicaba, o la persona dijo «Sí, borrar» después de ver la diferencia.
 
-  Antes de borrar se escribe `{v: 0}` y después se borra, como hace hoy `_done` (`onboarding_controller.dart:716-722`). En la cuenta que ya tenía plan (§4.3) no hay cierre: se borra solo con «Sí, borrar».
+  Antes de borrar se escribe `{v: 0}` y después se borra, como hace hoy `_done` (`onboarding_controller.dart:716-722`). El orden es: `{v: 0}`, la cola `rinde.respaldo.pendientes.U` y el borrador. Si la app se cierra en medio, al ver `{v: 0}` termina de borrar los dos: un intento siguiente nunca hereda esa cola (V1.4, B2). En la cuenta que ya tenía plan (§4.3) no hay cierre: se borra solo con «Sí, borrar».
 - **No hay reintento automático en bucle** (como hoy, `:524-527`). Si una etapa falla, el borrador queda, la pantalla muestra el error con «Intentar de nuevo», y al reabrir la app se retoma desde la etapa pendiente.
 
 ### 4.2 Estado por etapa (`stages`)
@@ -348,15 +370,15 @@ Cada etapa tiene uno de estos estados: `pending`, `sent`, `done` o `skipped`.
 
 | Etapa | Cómo se comprueba | Reenviar es seguro porque |
 |---|---|---|
-| 1 Región | `GET /users/me` trae `country` y `currency` iguales | Poner lo mismo otra vez no cambia nada |
+| 1 Región | `GET /users/me` trae `country`, `language` y `currency` iguales (V1.4) | Poner lo mismo otra vez no cambia nada |
 | 2 Bienvenida | Reenviar **la misma llave con el mismo cuerpo**: 200 con `Idempotent-Replayed: true` = la aplicó este intento (§4.3) | La llave ya aplicada no se aplica dos veces (`money-profile.repository.js:245-252`) |
-| 3 Fuentes | `GET /money-profile`: la `version` avanzó y las fuentes son las enviadas | Si no están, se reenvía con la `version` actual. Si la versión avanzó y las fuentes son otras, es otro intento: §4.3. **Si la etapa 2 fue propia y la 3 recibe `409 PROFILE_CHANGED`** (alguien editó Mi plata desde otro teléfono entre las dos), se detiene: conserva las fuentes en el celular, avisa a la persona y no reintenta, para no quedar en un bucle |
+| 3 Fuentes | `GET /money-profile`: la `version` es mayor que la propia y las fuentes son las enviadas | Si la `version` sigue siendo la propia, se reenvía con ella. Si es mayor y las fuentes no son las enviadas, alguien editó después: se detiene (V1.4, B1), nunca se reenvía con la versión nueva. **Si la etapa 2 fue propia y la 3 recibe `409 PROFILE_CHANGED`** (alguien editó Mi plata desde otro teléfono entre las dos), se detiene igual: conserva las fuentes en el celular, avisa a la persona y no reintenta, para no quedar en un bucle. No vuelve al §4.3 |
 | 4 Gastos | Reenviar los gastos que faltan con su mismo `localId`; vuelven en `synced[]` | Un `localId` repetido devuelve el que ya estaba |
 | 5 Meta | Reenviar con la misma `Idempotency-Key` (B04-9) | La llave de B04-9 no crea otra meta |
 | 6 Permiso | El estado **efectivo** del permiso que devuelve E0-16 | E0-15 R12: un `true` viejo no pisa una decisión posterior |
 | Cierre | Repetir la llamada | Siempre devuelve el primer paso ya guardado (§5.3) |
 
-- La comparación se guarda como hecha (`stages.compare = done` o `skipped`) **antes** de enviar la meta, para que una respuesta perdida de la meta no obligue a comparar otra vez.
+- El resultado de la comparación se guarda con su valor: `igual`, `distinto` o `no_aplica` (V1.4, B5), **antes** de enviar la meta, para que una respuesta perdida de la meta no obligue a comparar otra vez. El permiso de borrar (`cleanupAuthorized`) se guarda **aparte**. Un `distinto` no cambia a `no_aplica` aunque después falle la red. Así, reabrir la app nunca confunde «las cifras eran iguales» con «la persona dio permiso».
 - Un 422 definitivo deja corregir esa operación sin repetir las que ya quedaron confirmadas.
 
 ### 4.3 La cuenta ya tenía bienvenida
@@ -366,13 +388,13 @@ En la etapa 0 (§4.1), antes de escribir nada, la app lee `GET /money-profile`:
 | Lo que ve | Qué hace |
 |---|---|
 | `welcomeDone = false` | Sigue normal |
-| `welcomeDone = true` **y** el borrador tiene una marca `sentWelcome` con su llave | **Puede** ser su propio envío que se cortó, o el de otro teléfono. **Cambia en la V1.3 (H01):** la marca sola no lo prueba, porque el otro teléfono también tiene la suya. La app reenvía **la misma llave con el mismo cuerpo** (el `balancePendingMs` y `expectedVersion` van fuera de la huella). Hay tres salidas. **200 con `Idempotent-Replayed: true`:** el servidor ya había aplicado esa llave, es su envío, y sigue con la etapa 3. **`409 PROFILE_CHANGED`:** esa llave nunca se aplicó y el plan es de otro intento; se aplica la fila de abajo. **Llave de más de 30 días, o sin respuesta comprobable:** resultado incierto; se detiene, conserva todo y le dice a la persona que no se pudo comprobar. Nunca se usa la `version` que trajo otro intento para forzar una escritura |
+| `welcomeDone = true` **y** el borrador tiene una marca `sentWelcome` con su llave | **Puede** ser su propio envío que se cortó, o el de otro teléfono. **Cambia en la V1.3 (H01):** la marca sola no lo prueba, porque el otro teléfono también tiene la suya. La app reenvía **la misma llave con el mismo cuerpo** (el `balancePendingMs` y `expectedVersion` van fuera de la huella). Hay tres salidas. **200 con `Idempotent-Replayed: true`:** el servidor ya había aplicado esa llave, es su envío, y sigue con la etapa 3, que se manda solo si el perfil sigue en la versión propia (§4.1, V1.4). **`409 PROFILE_CHANGED`:** esa llave nunca se aplicó y el plan es de otro intento; se aplica la fila de abajo. **Llave de más de 30 días, o sin respuesta comprobable:** resultado incierto; se detiene, conserva todo y le dice a la persona que no se pudo comprobar. Nunca se usa la `version` que trajo otro intento para forzar una escritura |
 | `welcomeDone = true` **sin** marca propia, o la salida «otro intento» de la fila de arriba | La bienvenida la hizo otro intento (otro teléfono, otra vez). El plan de la cuenta **no se sobrescribe ni se combina**: no se envían las etapas 1, 2 y 3. Muestra: «Ya tenías un plan guardado en esta cuenta; seguimos con ese. Tus respuestas de ahora no se guardaron». Después sigue como dice la lista de abajo. No hay cierre |
 
 Verificado: el servidor responde `Idempotent-Replayed: true` cuando la llave ya se había aplicado con esa huella (`money-profile.controller.js:86-87`, `money-profile.repository.js:245-252`). Una llave que no se aplicó vuelve a pasar por el control de versión y choca con `409 PROFILE_CHANGED` sin quedar reclamada (`:255-258`).
 
 **Cuenta que ya tenía plan (DB16, caso Q07):**
-1. **Gastos y meta suben solo con un sí.** La app muestra cuántos gastos e ingresos son, con su total, y la meta, y pregunta: «Anotaste N movimientos y una meta en este celular. ¿Los pasamos a tu cuenta? Van a cambiar tu saldo» (V1.3, H11: un ingreso lo sube). La confirmación vale para esa cuenta y ese contenido. Con «Sí, pasarlos» hace las etapas 4 y 5 (sin la comparación, porque la cifra de la cuenta es otra). Con «No» se quedan en el celular, con su dueño `U`. Respuestas y fuentes nunca pasan por esta vía.
+1. **Gastos y meta suben solo con un sí.** La app muestra cuántos gastos e ingresos son, con su total, y la meta, y pregunta: «Anotaste N movimientos y una meta en este celular. ¿Los pasamos a tu cuenta? Van a cambiar tu saldo» (V1.3, H11: un ingreso lo sube). La confirmación vale para esa cuenta y ese contenido. Con «Sí, pasarlos» hace las etapas 4 y 5 (sin la comparación, porque la cifra de la cuenta es otra). Si la meta recibe 422, queda pendiente y fuera del borrado general (§4.1). Con «No» se quedan en el celular, con su dueño `U`. Respuestas y fuentes nunca pasan por esta vía.
 2. Hace la etapa 6 si `dataConsent` es `true` (E0-15 caso 7).
 3. **El borrador no se borra sin preguntar:** «¿Borramos de este celular lo que anotaste como invitado?», con «Sí, borrar» y «Ahora no». Con «Ahora no» se queda con dueño `U`; no vence (§3.3, paso 1).
 
@@ -394,7 +416,7 @@ Verificado:
 
 Reglas:
 - Las etapas 2 y 3 del flujo nuevo **siempre** llevan `expectedVersion`.
-- Con `409 PROFILE_CHANGED`: no se reintenta con otra llave. Se vuelve a leer el perfil y se aplica el §4.3, que distingue envío propio, de otro intento o incierto reenviando la misma llave (V1.3, H01).
+- Con `409 PROFILE_CHANGED`: no se reintenta con otra llave. Se vuelve a leer el perfil y se aplica el §4.3, que distingue envío propio, de otro intento o incierto reenviando la misma llave (V1.3, H01). **Excepción (V1.4, B1):** un 409 en la etapa 3 después de una etapa 2 propia **no** vuelve al §4.3: se detiene (§4.2).
 - Una llave nueva nunca sirve para saltarse el control de versión.
 
 ## 5. Qué responde el servidor
@@ -471,7 +493,9 @@ Si la bienvenida no está hecha: `409 WELCOME_PENDING` (nombre propuesto) y no s
 | `400 VALIDATION_ERROR` | 2, 5 | Llave mal formada: error de la app. No reintenta; se reporta sin datos |
 | `401 TOKEN_EXPIRED` | Todas | Renueva la sesión. Si la sesión renovada es de otra persona (no debería), no sigue |
 | `409 IDEMPOTENCY_KEY_REUSED` | 2, 5 | La llave ya se usó con otro cuerpo: se trata como **en duda** y se reconcilia, como hoy (`onboarding_controller.dart:636-639`) |
-| `409 PROFILE_CHANGED` | 2, 3 | Otro teléfono cambió el perfil: se aplica el §4.3. No se usa una llave nueva para forzar |
+| `409 PROFILE_CHANGED` | 2 | Otro teléfono cambió el perfil: se aplica el §4.3. No se usa una llave nueva para forzar |
+| `409 PROFILE_CHANGED` | 3 | Si la etapa 2 fue propia: se detiene y se conservan las fuentes del celular (§4.2). No vuelve al §4.3 (V1.4, B1) |
+| `413 PAYLOAD_TOO_LARGE` | 4 | Se parte el lote en dos con los mismos `localId` (§4.1, V1.4, B6) |
 | `409 CURRENCY_LOCKED` | 1 | R-M3 |
 | `409 CONSENT_OUTDATED` | 6 | La etapa queda `done` sin permiso; el interruptor de Cuenta queda apagado (E0-15 §5) |
 | `409 WELCOME_PENDING` | Cierre | Primero reconcilia la etapa 2 con la misma llave (§4.2). Solo si no quedó la vuelve a enviar (V1.3, H07) |
@@ -505,7 +529,7 @@ Calcula la cifra libre y el primer paso con lo que manda el celular, con la mism
 | `commitments` | lista | Sí | Hasta **30** (`MAX_COMMITMENTS`). Mismos campos y reglas que `readCommitment` (`money-profile.validator.js:97-151`), cada uno **con** `createdOn` obligatorio (sin él `freeNumber` falla, `free-number.logic.js:128`). Un pago de una sola vez (P05A, P09A) viaja con `frequency: "once"` y su `startDate` (`:35`, `:38`), nunca como mensual |
 | `sources` | lista | No | De **1 a 8** (`MAX_SOURCES`, `money-profile.validator.js:310`). Mismas reglas que `PUT /money-profile/sources` (`readSource`, `:348-367`): **el monto es opcional** y el diseño no lo pide, así que no se manda ni se inventa. Pueden ir dos fuentes a la vez (por ejemplo «Trabajo por mi cuenta» y «Otra fuente»), cada una con sus `payDays` o con `[]`. Tipo de ingreso y días de pago salen de `legacyIncomeType`, igual que con cuenta. Sin fuentes la app no llama a la ruta |
 | `debts`, `improveFirst`, `usuallyEnough` | como §5.2 | Sí | Solo para el primer paso; no cambian la cifra |
-| `expenses` | lista | Sí | **Solo los anotados después del saldo** (DB26, V1.3, H12): los anteriores ya están dentro del saldo que escribió la persona y no cambian la cifra. Hasta **200** (como `/sync/batch`, `sync.validator.js:6`). Si después del saldo hay más de 200, la app **no llama** a la ruta, no recorta la lista y no suma cálculos por partes: guarda todo, muestra la cifra como pendiente e invita a «Guardar en mi cuenta», donde suben en lotes. Sin saldo (`balance: null`) no hay cifra y no se mandan gastos. Cada uno: `amount`, `type` (`gasto` o `ingreso`), `date` (AAAA-MM-DD), `description`, `category` y `pendingMs` (0 a 180 días). Mismas reglas que `parseCreateTransaction` (`transactions.validator.js`) |
+| `expenses` | lista | Sí | **Los gastos e ingresos que cumplan al menos una de estas dos condiciones** (DB27, V1.4, B4; cambia DB26): (a) se anotaron **después** del saldo, con cualquier fecha; (b) su fecha es del día 1 del mes anterior en adelante, la ventana que usa el motor para saber si un pago fijo ya se pagó (`free-number.logic.js:98-125`). Hacen falta las dos: el saldo puede tener hasta 180 días, y la cuenta resta todo lo anotado después de él (`money-profile.repository.js:124-128`), aunque sea de hace tres meses. Cada uno va **una sola vez**. El servidor aplica la misma regla que en la cuenta: solo los anotados **después** del saldo cambian la plata; los anteriores sirven solo para reconocer pagos. *Por qué cambió:* si la persona anotó «Cuota del celular» $180.000 y después dijo que le quedan $300.000, la cuota ya salió. Sin ese gasto, la ruta la restaba otra vez y mostraba $120.000 en vez de $300.000. Hasta **200** (como `/sync/batch`, `sync.validator.js:6`). Si entre los dos grupos hay más de 200, la app **no llama** a la ruta, no recorta la lista y no suma cálculos por partes: guarda todo, muestra la cifra como pendiente e invita a «Guardar en mi cuenta», donde suben en lotes. Sin saldo (`balance: null`) no hay cifra y no se mandan gastos. Cada uno: `amount`, `type` (`gasto` o `ingreso`), `date` (AAAA-MM-DD), `description`, `category` y `pendingMs` (0 a 180 días). Mismas reglas que `parseCreateTransaction` (`transactions.validator.js`) |
 
 ```json
 {
@@ -546,14 +570,14 @@ Calcula la cifra libre y el primer paso con lo que manda el celular, con la mism
 |---|---|---|
 | 1 | **Registro con correo.** No hay sesión hasta confirmar el correo | El intento queda en el `anon` con `method: email` y el correo (§3.1). Se reclama solo en un inicio de sesión **con ese correo**, antes de 24 h y con la confirmación del §3.2. Con otro correo no se reclama |
 | 2 | **La cuenta ya tenía bienvenida** | §4.3: si el envío es propio, se retoma; si no, se avisa, se respeta el plan guardado y no se pisa nada |
-| 3 | **Inicio de sesión normal con respuestas sin guardar en el celular** (por ejemplo, «Ya tengo cuenta») | No se reclama solo (DB3). Después del inicio de sesión, si el `anon` tiene respuestas, la app pregunta sin mostrarlas: «Hay respuestas sin guardar en este celular. ¿Son tuyas?». «Sí, guardarlas aquí» anota un intento para esta cuenta (§3.1) y pide la confirmación del §3.2 (condición 3). «No, borrarlas» las borra. Si no responde, se quedan hasta que venzan (A3). **Se mantiene en la V1.3 (DB24, H08):** quien tenga el celular desbloqueado ya puede ver y borrar todo desde el modo invitado, así que quitar esta pregunta no protege nada. Lo que protege es el bloqueo del celular (§3.2) |
+| 3 | **Inicio de sesión normal con respuestas sin guardar en el celular** (por ejemplo, «Ya tengo cuenta») | No se reclama solo (DB3). Después del inicio de sesión, si el `anon` tiene respuestas, la app pregunta sin mostrarlas: «Hay respuestas sin guardar en este celular. ¿Son tuyas?». «Sí, guardarlas aquí» anota un intento para esta cuenta (§3.1) y pide la confirmación del §3.2 (condición 3). «No, borrarlas» dice cuántos gastos y meta se van a borrar, y los borra junto con las respuestas; así no queda una cola sin dueño que otra persona reutilice (V1.4). Si no responde, se quedan hasta que venzan (A3). **Se mantiene en la V1.3 (DB24, H08):** quien tenga el celular desbloqueado ya puede ver y borrar todo desde el modo invitado, así que quitar esta pregunta no protege nada. Lo que protege es el bloqueo del celular (§3.2) |
 | 4 | **¿Cuándo se borra el borrador?** | En la limpieza del §4.1 (cierre 200, cada gasto confirmado, meta guardada o descartada, comparación bien o aceptada), con «Sí, borrar» en el §3.3 o en el §4.3, con «No, borrarlas» en el caso 3, o cuando vence (A3; con gastos o meta no vence). Si la comparación no cuadró, solo con «Sí, borrar» (§4.1). **Llavero bloqueado: nunca. Dañado: se aparta y se borra con «Empezar de nuevo» o al reinstalar (A2, A4, V1.3)** |
-| 5 | **Otra persona inicia sesión en el mismo celular** | No recibe el borrador: no tiene intento vigente ni lo confirma (§3.2). Un `anon` con dueño no se muestra a nadie (§3.3) |
+| 5 | **Otra persona inicia sesión en el mismo celular** | Nada pasa solo. Un `anon` con dueño, una cola de respaldo y una cola apartada **nunca** pasan a otra cuenta (§3.3, A2). Los datos de verdad anónimos solo pasan si esa persona confirma dos veces (caso 3): es el riesgo aceptado del §3.2 (V1.4, DB29) |
 | 6 | **La app se cierra en cualquier punto** | §3.3 para el paso del borrador y §4.2 para las etapas: se retoma desde la marca guardada, sin duplicar |
 | 7 | **Dos teléfonos con la misma cuenta** | §4.5: el segundo recibe 409 y aplica el §4.3 |
 | 8 | **App vieja o servidor viejo** | §7 |
 | 9 | **Respaldo cortado en la cuenta A y entra la cuenta B** | B no recibe nada. Todo sigue con dueño A y se retoma cuando A vuelve (§3, un solo dueño) |
-| 10 | **Cuenta con plan y gastos o meta de invitado** | No se pisa ni se combina. Gastos y meta suben solo con un sí, avisando que bajan el saldo. El borrador no se borra sin preguntar (§4.3, Q07) |
+| 10 | **Cuenta con plan y gastos o meta de invitado** | No se pisa ni se combina. Gastos y meta suben solo con un sí, avisando que van a cambiar el saldo. El borrador no se borra sin preguntar (§4.3, Q07) |
 | 11 | **Invitado sin red o con el servidor caído** | Entra al Inicio, conserva lo anotado y ve la última cifra marcada como pendiente de actualizar (§5.6, P12) |
 | 12 | **Pago anotado hace más de 31 días o saldo de hace más de 180** | Pago: se manda el límite, el guardado no falla y la cuota sigue como vencida. Saldo: **se pide el saldo de hoy** antes de guardar o calcular (DB23, V1.3) (§2.5) |
 | 13 | **Meta con fecha vencida al guardar** (V1.3, H06) | El resto se guarda y el cierre sigue. La meta queda pendiente de corregir en el borrador, que no se borra hasta que se corrija o se descarte (§4.1) |
@@ -566,7 +590,8 @@ Calcula la cifra libre y el primer paso con lo que manda el celular, con la mism
   - La app habilita «Guardar en mi cuenta» solo si `GET /money-profile` trae la clave `debts`, aunque sea `null`. Eso prueba que B02-8 está desplegado, **y nada más** (V1.3, H17): no prueba que existan el cierre, la llave de la meta ni la ruta de invitado. Esas las garantiza la puerta de salida de abajo, porque la app con B04-3 y B04-10 no se publica sin todo eso en producción. No se agrega una ruta de «capacidades».
   - Si no la trae, la persona puede crear la cuenta, pero el borrador no se sube y la app muestra «Estamos actualizando Rinde; tus respuestas quedan guardadas».
   - Si la ruta de invitado responde 404 (apagada o servidor viejo), la app sigue sin cifra, como el caso 11 del §6.
-  - **Puerta de salida:** B02-8, B02-7 (cierre y `llegar`), B04-7, B04-8 y B04-9 deben estar en producción antes de publicar en las tiendas la versión de la app con B04-3 y B04-10. La ruta de invitado, además, encendida con la puerta legal del §9.
+  - **Puerta de salida:** B02-8, B02-7 (cierre y `llegar`), B04-7, B04-8, B04-9 y E0-16 (V1.4) deben estar en producción antes de publicar en las tiendas la versión de la app con B04-3 y B04-10. La ruta de invitado, además, encendida con la puerta legal del §9.
+  - La comprobación de `debts` frena la primera escritura después del inicio de sesión, nunca el registro. Si una de estas piezas se retira con la app ya publicada, su etapa queda pendiente, no se borra nada, y se retoma con sus mismas llaves cuando vuelva (V1.4, B6).
 - **App vieja con servidor nuevo.** Los campos nuevos son opcionales: la app vieja no los manda y el servidor no toca esas columnas (§5.2). Sin `balancePendingMs` ni `createdOn`, la bienvenida queda igual que hoy.
 - **Borrador v1 en una app nueva:** §2.3.
 
@@ -618,7 +643,7 @@ Los 36 casos de la auditoría (T01-T36), con su resultado esperado, la tarjeta q
 
 | # | Caso | Resultado esperado | Lo corre |
 |---|---|---|---|
-| Q10 | Dos teléfonos, una cuenta (H01, H18) | A y B tienen borrador. A guarda primero. B recibe 409 en la etapa 2, reenvía su misma llave, vuelve a recibir 409 y aplica DB16: no manda fuentes ni toma el plan de A como suyo. Si A pierde la respuesta, su misma llave da 200 con `Idempotent-Replayed: true` y sigue. Si los dos llegan al cierre a la vez, ven el mismo primer paso | B04-3, B04-12, B02-7 |
+| Q10 | Dos teléfonos, una cuenta (H01, H18) | A y B tienen borrador. A guarda primero. B recibe 409 en la etapa 2, reenvía su misma llave, vuelve a recibir 409 y aplica DB16: no manda fuentes ni toma el plan de A como suyo. Si A pierde la respuesta, su misma llave da 200 con `Idempotent-Replayed: true` y sigue. B nunca pide el cierre. **Aparte (V1.4):** dos llamadas de cierre a la vez, de la misma cuenta y del intento que ganó, devuelven el mismo primer paso | B04-3, B04-12, B02-7 |
 | Q11 | Lote con respuesta perdida (H02, H07) | Con 3 gastos se pierde la respuesta del lote. Al retomar se reenvían con el mismo `localId`: en la cuenta quedan exactamente 3. Ninguno sale del celular antes de la limpieza. Variante: la respuesta de la etapa 2 se pierde con un pago de hace 28 días y la app vuelve 5 días después; la misma llave da la repetición y la cuota queda **una sola vez** | B04-12, B04-8 |
 | Q12 | Destino con otro borrador y cortes en el paso (H03) | `rinde.bienvenida.U` ya tenía otro borrador: reclamar no lo pisa y pregunta antes de borrar. Cortar después de cada paso del §3.3 y reabrir: cada gasto queda una sola vez en `U`, y la cola y la meta no aparecen en el modo invitado | B04-3 |
 | Q13 | Meta rechazada (H06) | Meta con fecha pasada: 422. El Inicio funciona, el cierre corre y el borrador no se borra. Corregir la fecha guarda la meta una sola vez (también si se pierde la respuesta). «Descartar la meta» permite la limpieza | B04-14, B04-9 |
@@ -626,7 +651,24 @@ Los 36 casos de la auditoría (T01-T36), con su resultado esperado, la tarjeta q
 | Q15 | Cuenta con plan (H11) | Cuenta con plan, otro país e idioma: no cambian. Con moneda distinta no sube nada. Con un ingreso en la cola, el aviso dice «Van a cambiar tu saldo» | B04-3, B04-12 |
 | Q16 | Permiso ignorado (H16) | El permiso se retiró desde otro equipo. La etapa 6 manda `true`, responde 200 con el permiso efectivo en `false`, y la analítica sigue apagada. Una respuesta tardía de A después de entrar B no enciende nada | E0-16, B04-3 |
 | Q17 | Reinstalar y borrador dañado (H10) | En iPhone, reinstalar no deja ver gastos anónimos de antes. Actualizar la app no borra nada. Un borrador dañado se aparta: «Empezar de nuevo» lo borra y la cola no se toca | B04-3, B04-10 |
-| Q18 | «Lo reviso después» y más de 200 gastos (H12) | Con una cuota de $180.000 ya anotada, «Lo reviso después» no la borra. Con 201 gastos después del saldo, la ruta no se llama, la cifra queda pendiente y los 201 se conservan. Con 200 sí se llama | B04-10, B04-7 |
+| Q18 | «Lo reviso después» y más de 200 gastos (H12) | Con una cuota de $180.000 ya anotada, «Lo reviso después» no la borra. Con 201 gastos que deban ir a la ruta (DB27), no se llama, la cifra queda pendiente y los 201 se conservan. Con 200 sí se llama | B04-10, B04-7 |
+
+**Casos de la segunda revisión (Q19 a Q30), agregados en la V1.4.** Propuestos por ChatGPT el 16-dic y unidos a la corrección que prueban. Las reglas de arriba valen igual: datos ficticios y «hoy» fijo en prueba automática.
+
+| # | Caso | Resultado esperado | Corrección | Lo corre |
+|---|---|---|---|---|
+| Q19 | Se pierde la respuesta de la bienvenida (v1) y otro teléfono edita las fuentes (v2). Se repite la llave. Probar también fuentes borradas y un 409 en la etapa 3 | Se conserva v2. La etapa 3 no escribe, las fuentes del celular quedan guardadas y se avisa. Sin bucle. Con «Seguir con los de mi cuenta» el respaldo termina | B1 | B04-3, B04-12 |
+| Q20 | Cortar la copia con 1 de 3 gastos, después de comprobar los 3, entre los dos borrados y después de escribir `{v:0}`. Reabrir con B y, pasadas 24 h, con A | B no recibe nada. A tiene exactamente 3 gastos y una meta. Ninguna cola vieja se reutiliza | B2 | B04-3, B04-12 |
+| Q21 | La cuenta tiene otro borrador sin enviar: sin plan, con plan en otra moneda y con plan compatible. Elegir «Ahora no» y reabrir | Sin plan o con otra moneda no sube nada antes de tiempo. Con plan compatible sube solo lo confirmado. «Ahora no» se respeta | B2 | B04-3, B04-14 |
+| Q22 | Se daña el borrador con dueño antes de terminar la copia. «Empezar de nuevo», B anota un gasto y guarda. Aparte, probar DB3 con dos personas y un intento cancelado | La cola apartada no pasa a nadie. B recibe solo su gasto. El intento cancelado no vuelve. DB3 se comporta como el riesgo aceptado del §3.2 | B2 | B04-3, B04-10 |
+| Q23 | Gasto a las 10:00:00 y saldo a las 10:00:02 con demoras de 5 s y 0,2 s, y al revés. Empate. Ingreso posterior. Cruce de los 180 días entre lotes | Con cuota de $180.000 y saldo de $300.000: el gasto anterior deja $120.000 y el posterior $112.000. Un ingreso posterior de $8.000 deja $128.000. Cada movimiento queda una sola vez | B3 | B04-8, B04-12 |
+| Q24 | La cuota ya está anotada como pagada antes del saldo, con el mismo nombre. Comparar con la misma cuota sin pagar. Repetir con dos pagos que el motor lee igual («Teléfono» y «Telefono»). Aparte: saldo de hace 90 días y un gasto de $8.000 anotado hace 80 | $300.000 en el primero y $120.000 en el segundo. Con dos nombres que se leen igual, el motor no adivina cuál se pagó y resta los dos (regla actual). El gasto de hace 80 días sí se resta, igual que en la cuenta | B4 | B04-7, B04-10 |
+| Q25 | Entrar directo, anotar un gasto y guardar sin fuentes. Después: fuentes sin saldo, saldo cero, cambio de día entre las dos llamadas y 422 | El respaldo termina con el gasto, sin fuente ni saldo inventados. Cero y «no respondido» no se confunden. Nunca se muestra una cifra que no existe | B5 | B04-3, B04-12 |
+| Q26 | La comparación sale distinta, la persona toca «Seguir» y se reinicia. Repetir con cuenta con plan, meta vencida y «Guardarla después» más borrado general | Sin permiso expreso no se borra nada. La meta aplazada sobrevive hasta guardarla o descartarla | B5 | B04-12, B04-14 |
+| Q27 | Crear la meta antes de la fecha, perder la respuesta y repetir después de la fecha. Aparte, repetir con la llave vencida | La meta queda una sola vez: B04-9 busca la llave antes de revisar la fecha. Con la llave vencida y sin prueba, no se crea otra | B5 | B04-9, B04-14 |
+| Q28 | Lote de 200 con 199 en `synced[]`. Contenido en conflicto. 413 por peso. 201 gastos | Se reenvía solo el que faltó, con su mismo `localId`. El conflicto conserva las dos versiones. Los lotes partidos dejan 200 o 201 gastos únicos | B6 | B04-12 |
+| Q29 | Una pieza del servidor falta o se retira con la app publicada. Incluir E0-16 sin desplegar con la casilla marcada | Nada se borra, la analítica sigue apagada y se retoma lo pendiente cuando vuelve | B6 | B04-3, E0-16, B02-7 |
+| Q30 | Pago anotado hace 31 días: primera simulación hoy y primer guardado mañana. Repetir una llave aplicada y otra que nunca se aplicó | La fecha de pago no cambia, el pago queda una sola vez, y la fecha original se distingue de la de transporte | B3 (B04-8) | B04-7, B04-8 |
 
 **Cómo se reporta cada caso.** Se anota la compilación o el commit, la evidencia (captura o prueba automática), quién lo corrió y el resultado. **Un caso sin correr no cuenta como superado.** Hoy ninguno se ha corrido: el contrato está especificado, no implementado ni probado.
 
@@ -673,7 +715,18 @@ David aprobó la matriz de los 21 hallazgos con «Sí, todo recomendado» (`anti
 | DB23 | Saldo de más de 180 días al guardar o calcular | Se pide el saldo de hoy; ya no se recorta a 180 días. **Cambia DB13 en el saldo**; los pagos siguen con el límite de 31 días (§2.5) |
 | DB24 | ¿Se cambia DB3 como pedía la auditoría (H08)? | **No.** Se mantiene DB3. Cancelar o «No es mi cuenta» anula el intento, y el contrato dice que el modo invitado no prueba identidad (§3.1, §3.2, §6 caso 3) |
 | DB25 | ¿Contra qué se compara la cifra al guardar? | Contra un cálculo nuevo de la ruta de invitado, hecho en el mismo momento que la cifra de la cuenta. Sin fuentes, con más de 200 gastos, con la ruta caída o con una cuenta que ya tenía plan, no aplica. **Cambia el cómo de DB22**, no el orden (§4.1) |
-| DB26 | Más de 200 gastos sin cuenta | A la ruta de invitado van solo los gastos posteriores al saldo. Si pasan de 200, la cifra queda pendiente y se invita a guardar en la cuenta; nada se recorta (§5.6) |
+| DB26 | Más de 200 gastos sin cuenta | **Cambiada por DB27 (V1.4).** A la ruta de invitado van solo los gastos posteriores al saldo. Si pasan de 200, la cifra queda pendiente y se invita a guardar en la cuenta; nada se recorta (§5.6) |
+
+### Tomadas por David el 16-dic-2026 (V1.4, segunda revisión de ChatGPT)
+
+David aprobó la matriz de B1 a B6 con «Sí, todo recomendado» (`anticipacion-sprints/bienvenida-invitado/B04-6_MATRIZ_REVISION_2.md`).
+
+| # | Pregunta | Decisión |
+|---|---|---|
+| DB27 | ¿Qué gastos van a la ruta de invitado? (B4) | Los que tienen fecha desde el día 1 del mes anterior, la ventana del motor, **sin dejar por fuera** los anotados después del saldo (precisión hecha al redactar: con un saldo de hace más de dos meses se habrían perdido). **Cambia DB26.** Más de 200 en total = cifra pendiente (§5.6) |
+| DB28 | ¿Qué se hace con la cola de un borrador dañado sin dueño conocido? (B2) | Queda apartada, no pasa a nadie y solo se borra al reinstalar (A2, A4) |
+| DB29 | ¿Se mantiene DB3 con el riesgo de un celular compartido? (B2) | Sí. Se mantiene DB24 y se escribe el riesgo aceptado (§3.2, §6 caso 5) |
+| DB30 | ¿Hay tercera ronda de ChatGPT? | No. La V1.4 queda final con la aprobación de David |
 
 ## 12. Criterios de aceptación de ClickUp
 
@@ -710,6 +763,14 @@ David aprobó la matriz de los 21 hallazgos con «Sí, todo recomendado» (`anti
 | Q10 a Q18 en el contrato y en el documento de casos | En el contrato (§10). Drive: con este PR |
 | Las pantallas aprobadas no cambian | Cumple: solo se agregan textos de error y de confirmación dentro de las mismas pantallas |
 
+**De la segunda revisión del 16-dic (V1.4):**
+
+| Criterio | Estado |
+|---|---|
+| B1 a B6 tienen una regla en el contrato, contrastada con el código | Cumple: «Qué cambió en la V1.4» |
+| Lo que choca con una decisión anterior tiene el sí de David | Cumple: DB27 a DB30 |
+| Q19 a Q30 en el contrato y en el documento de casos | En el contrato (§10). Drive: con este PR |
+
 ## 13. Pendiente de aprobar
 
 - [x] David: DB1 a DB6 (11-dic).
@@ -718,7 +779,8 @@ David aprobó la matriz de los 21 hallazgos con «Sí, todo recomendado» (`anti
 - [x] David: DB7 a DB22 (16-dic).
 - [x] David aprobó la V1.2 y se fusionó el 16-dic (fintrack#289).
 - [x] David: matriz de la auditoría y DB23 a DB26 (16-dic).
-- [ ] Fusionar el PR de la V1.3.
+- [x] David: matriz de la segunda revisión y DB27 a DB30 (16-dic).
+- [ ] Fusionar el PR #290 con la V1.4.
 - [ ] Respuesta del abogado sobre el aviso (PUB-13). No frena el contrato; frena el encendido de la ruta en producción (§9).
 - [ ] `TRUST_PROXY` bien puesto en Render antes de encender la ruta (§5.6).
 
@@ -761,6 +823,7 @@ David aprobó la matriz de los 21 hallazgos con «Sí, todo recomendado» (`anti
   - `backend/src/services/sync.service.js`: 115-135 (`synced[]` por `localId`, sin duplicar).
   - `backend/src/services/free-number.logic.js`: 9 (`libre-1.2`), 100 (pago reconocido por nombre), 234 (D9: metas personales no se apartan).
   - `backend/src/services/free-number.service.js`: 62.
+  - V1.4: `money-profile.repository.js`: 82-85 (la versión sube en 1); `free-number.logic.js`: 98-125 (ventana para reconocer pagos); `money-profile.validator.js`: 376-391 (una lista vacía borra las fuentes); `money-profile.repository.js`: 124-128 (qué resta la cuenta después del saldo); `01_schema.sql`: 363 (nombre de pago único).
   - `backend/src/validators/money-profile.validator.js`: 10 (nombre, 60), 35 y 38 (`once` con `startDate`), 97-151 (`readCommitment`), 348-367 (`readSource`, monto opcional).
   - `backend/src/validators/transactions.validator.js`: 4 (descripción, 200).
   - `backend/src/app.js`: 72 (`express.json()`, 100 kB por defecto).
@@ -779,3 +842,4 @@ David aprobó la matriz de los 21 hallazgos con «Sí, todo recomendado» (`anti
 | V1.1 aprobada | 12-dic-2026 | David la aprueba; Nicolás y Felipe ya no aprueban contratos. §9: la casilla se vuelve a mostrar en la confirmación (E0-15 PE2) |
 | V1.2 | 16-dic-2026 | B04-6: bienvenida como invitado. Revoca la decisión del 10-dic (cifra sin cuenta), agrega la ruta de invitado, los valores de cada opción, la hora del saldo y la fecha de los pagos, el dueño único y el orden del respaldo con gastos y meta, y Q01 a Q09. David toma DB7 a DB22. Ver «Qué cambió en la V1.2» |
 | V1.3 | 16-dic-2026 | Aplica la auditoría de ChatGPT a la V1.2 (21 hallazgos): 6 aceptados, 14 con ajuste y 1 descartado en lo principal (H08, se mantiene DB3). David toma DB23 a DB26. Corrige el motivo de DB22 (la meta personal no cambia la cifra). Agrega Q10 a Q18. Ver «Qué cambió en la V1.3» |
+| V1.4 | 16-dic-2026 | Aplica la segunda revisión de ChatGPT (B1 a B6). David toma DB27 (cambia DB26: además de los posteriores al saldo, van los gastos desde el día 1 del mes anterior), DB28, DB29 y DB30 (sin tercera ronda: versión final). Agrega Q19 a Q30. Ver «Qué cambió en la V1.4» |
