@@ -1,0 +1,3058 @@
+[
+ {
+  "id": "L01",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 850000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 400000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    },
+    {
+     "id": "Gimnasio",
+     "name": "Gimnasio",
+     "amount": 60000,
+     "dayOfMonth": 30,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 120000,
+     "used": null,
+     "due": "2026-12-22"
+    }
+   ],
+   "vacas": [
+    {
+     "id": "v1",
+     "remaining": 30000,
+     "deadline": "2026-12-24",
+     "currency": "COP"
+    }
+   ],
+   "debts": [
+    {
+     "id": "d1",
+     "amount": 50000,
+     "date": "2026-12-28"
+    }
+   ]
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 850000,
+   "free": 190000,
+   "shortfall": 0,
+   "perDay": 11875,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 460000,
+    "cards": 120000,
+    "debts": 50000,
+    "vacas": 30000,
+    "setAside": 0,
+    "total": 660000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L02M",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 850000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 400000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 850000,
+   "free": 450000,
+   "shortfall": 0,
+   "perDay": 25000,
+   "days": 18,
+   "horizonKind": "month_end",
+   "horizonEnd": "2026-12-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 400000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 400000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L02M0",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 850000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 850000,
+   "free": 850000,
+   "shortfall": 0,
+   "perDay": 47222,
+   "days": 18,
+   "horizonKind": "month_end",
+   "horizonEnd": "2026-12-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L03",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 300000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 400000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 120000,
+     "used": null,
+     "due": "2026-12-22"
+    }
+   ],
+   "vacas": [
+    {
+     "id": "v1",
+     "remaining": 30000,
+     "deadline": "2026-12-24",
+     "currency": "COP"
+    }
+   ],
+   "debts": [
+    {
+     "id": "d1",
+     "amount": 50000,
+     "date": "2026-12-28"
+    }
+   ]
+  },
+  "expected": {
+   "status": "negative",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 300000,
+   "free": -300000,
+   "shortfall": 300000,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 400000,
+    "cards": 120000,
+    "debts": 50000,
+    "vacas": 30000,
+    "setAside": 0,
+    "total": 600000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L04",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Internet",
+     "name": "Internet",
+     "amount": 80000,
+     "dayOfMonth": 5,
+     "createdOn": "2026-11-01"
+    }
+   ],
+   "expenses": [
+    {
+     "description": "Internet",
+     "amount": 80000,
+     "date": "2026-11-05"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": [
+    {
+     "id": "d1",
+     "amount": 45000,
+     "date": "2026-11-28"
+    }
+   ]
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 375000,
+   "shortfall": 0,
+   "perDay": 23437,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 80000,
+    "cards": 0,
+    "debts": 45000,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 125000
+   },
+   "missing": [],
+   "warnings": [
+    "overdue"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L05",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Agua",
+     "name": "Agua",
+     "amount": 100000,
+     "dayOfMonth": 29,
+     "createdOn": "2026-12-01"
+    },
+    {
+     "id": "Luz",
+     "name": "Luz",
+     "amount": 70000,
+     "dayOfMonth": 30,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 90000,
+     "used": null,
+     "due": "2026-12-31"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 330000,
+   "shortfall": 0,
+   "perDay": 20625,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 170000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 170000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L06",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": null,
+   "payDays": [],
+   "money": null,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": null,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "income_type",
+    "balance"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L07",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": null,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": null,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "balance"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L08",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    15
+   ],
+   "money": 200000,
+   "commitments": [
+    {
+     "id": "Plan",
+     "name": "Plan",
+     "amount": 50000,
+     "dayOfMonth": 14,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 200000,
+   "free": 150000,
+   "shortfall": 0,
+   "perDay": 150000,
+   "days": 1,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-15",
+   "nextIncomeDate": "2026-12-15",
+   "deducted": {
+    "commitments": 50000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 50000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L09",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 600000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 400000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 200000,
+     "used": null,
+     "due": "2026-12-22"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 600000,
+   "free": 0,
+   "shortfall": 0,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 400000,
+    "cards": 200000,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 600000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L10",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 100000.5,
+   "commitments": [
+    {
+     "id": "Plan",
+     "name": "Plan",
+     "amount": 33333.33,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [
+    {
+     "id": "v1",
+     "remaining": 33333.5,
+     "deadline": "2026-12-22",
+     "currency": "COP"
+    }
+   ],
+   "debts": [
+    {
+     "id": "d1",
+     "amount": 33333.33,
+     "date": "2026-12-21"
+    }
+   ]
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 100000.5,
+   "free": 0.34,
+   "shortfall": 0,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 33333.33,
+    "cards": 0,
+    "debts": 33333.33,
+    "vacas": 33333.5,
+    "setAside": 0,
+    "total": 100000.16
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L11",
+  "input": {
+   "today": "2027-02-10",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    31
+   ],
+   "money": 400000,
+   "commitments": [
+    {
+     "id": "Plan",
+     "name": "Plan",
+     "amount": 150000,
+     "dayOfMonth": 27,
+     "createdOn": "2027-02-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2027-02-10",
+   "currency": "COP",
+   "money": 400000,
+   "free": 250000,
+   "shortfall": 0,
+   "perDay": 13888,
+   "days": 18,
+   "horizonKind": "next_income",
+   "horizonEnd": "2027-02-28",
+   "nextIncomeDate": "2027-02-28",
+   "deducted": {
+    "commitments": 150000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 150000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L12",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": -20000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "negative",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": -20000,
+   "free": -20000,
+   "shortfall": 20000,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L13",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 300000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 310000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "negative",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 300000,
+   "free": -10000,
+   "shortfall": 10000,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 310000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 310000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "L14",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 250000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 0,
+     "used": null,
+     "due": "2026-12-20"
+    }
+   ],
+   "vacas": [
+    {
+     "id": "v1",
+     "remaining": -5000,
+     "deadline": "2026-12-20"
+    }
+   ],
+   "debts": []
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ },
+ {
+  "id": "L14b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 250000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 0,
+     "used": null,
+     "due": "2026-12-20"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 250000,
+   "free": 250000,
+   "shortfall": 0,
+   "perDay": 15625,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T01",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 700000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 400000,
+     "used": null,
+     "due": "2026-12-22"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 700000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 400000,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 400000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T02",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 300000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 0,
+     "used": null,
+     "due": "2026-12-22"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 300000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T03",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 700000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": true,
+     "remaining": 400000,
+     "used": null,
+     "due": "2026-12-22"
+    },
+    {
+     "id": "k2",
+     "hasStatement": true,
+     "remaining": 50000,
+     "used": null,
+     "due": "2026-12-25"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 700000,
+   "free": 250000,
+   "shortfall": 0,
+   "perDay": 15625,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 450000,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 450000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T04",
+  "input": {
+   "today": "2027-01-01",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    15
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Internet",
+     "name": "Internet",
+     "amount": 80000,
+     "dayOfMonth": 31,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2027-01-01",
+   "currency": "COP",
+   "money": 500000,
+   "free": 420000,
+   "shortfall": 0,
+   "perDay": 30000,
+   "days": 14,
+   "horizonKind": "next_income",
+   "horizonEnd": "2027-01-15",
+   "nextIncomeDate": "2027-01-15",
+   "deducted": {
+    "commitments": 80000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 80000
+   },
+   "missing": [],
+   "warnings": [
+    "overdue"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T05",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 400000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "description": "Arriendo carro",
+     "amount": 30000,
+     "date": "2026-12-02"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 400000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 100000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 100000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T06",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 360000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "description": "arriendo",
+     "amount": 40000,
+     "date": "2026-12-10"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 360000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 60000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 60000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T07",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Luz",
+     "name": "Luz",
+     "amount": 70000,
+     "dayOfMonth": 30,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 430000,
+   "shortfall": 0,
+   "perDay": 26875,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 70000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 70000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T08",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    14,
+    30
+   ],
+   "money": 300000,
+   "commitments": [
+    {
+     "id": "Luz",
+     "name": "Luz",
+     "amount": 50000,
+     "dayOfMonth": 30,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 300000,
+   "free": 250000,
+   "shortfall": 0,
+   "perDay": 15625,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 50000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 50000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T09a",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 0,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 0,
+   "free": 0,
+   "shortfall": 0,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T09b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": -20000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "negative",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": -20000,
+   "free": -20000,
+   "shortfall": 20000,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T10",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": null,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": null,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "balance"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T15a",
+  "input": {
+   "today": "2028-02-10",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    31
+   ],
+   "money": 190000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2028-02-10",
+   "currency": "COP",
+   "money": 190000,
+   "free": 190000,
+   "shortfall": 0,
+   "perDay": 10000,
+   "days": 19,
+   "horizonKind": "next_income",
+   "horizonEnd": "2028-02-29",
+   "nextIncomeDate": "2028-02-29",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T15b",
+  "input": {
+   "today": "2026-12-31",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    31
+   ],
+   "money": 310000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-31",
+   "currency": "COP",
+   "money": 310000,
+   "free": 310000,
+   "shortfall": 0,
+   "perDay": 10000,
+   "days": 31,
+   "horizonKind": "next_income",
+   "horizonEnd": "2027-01-31",
+   "nextIncomeDate": "2027-01-31",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T15c",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    15,
+    15
+   ],
+   "money": 100000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 100000,
+   "free": 100000,
+   "shortfall": 0,
+   "perDay": 100000,
+   "days": 1,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-15",
+   "nextIncomeDate": "2026-12-15",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T16",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 1500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [
+    {
+     "id": "k1",
+     "hasStatement": false,
+     "remaining": null,
+     "used": 1000000,
+     "due": "2026-12-22"
+    }
+   ],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 1500000,
+   "free": 500000,
+   "shortfall": 0,
+   "perDay": 31250,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 1000000,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 1000000
+   },
+   "missing": [],
+   "warnings": [
+    "card_without_statement"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T17",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [
+    {
+     "id": "m1",
+     "remaining": 100000,
+     "deadline": "2026-12-20",
+     "personal": true
+    }
+   ],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 500000,
+   "shortfall": 0,
+   "perDay": 31250,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T19",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 100,
+   "commitments": [
+    {
+     "id": "Plan",
+     "name": "Plan",
+     "amount": 100.01,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "negative",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 100,
+   "free": -0.01,
+   "shortfall": 0.01,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 100.01,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 100.01
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T20a",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": "NaN",
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ },
+ {
+  "id": "T20b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Plan",
+     "name": "Plan",
+     "amount": 0.001,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ },
+ {
+  "id": "T20c",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 1000000000000000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ },
+ {
+  "id": "T20e",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 10000000000000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 10000000000000,
+   "free": 10000000000000,
+   "shortfall": 0,
+   "perDay": 625000000000,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T20d",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [
+    {
+     "id": "v1",
+     "remaining": 50,
+     "deadline": "2026-12-20",
+     "currency": "USD"
+    }
+   ],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "currency_unsupported"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T22a",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": null,
+   "payDays": [],
+   "money": null,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": null,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "income_type",
+    "balance"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T22b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "next_income_date"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T22c",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    0,
+    32
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "next_income_date"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T22d",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    1,
+    5,
+    10,
+    15,
+    20
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "next_income_date"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T25",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 300000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": [
+    {
+     "id": "d1",
+     "amount": 50000,
+     "date": "2026-12-28"
+    },
+    {
+     "id": "d1",
+     "amount": 50000,
+     "date": "2026-12-28"
+    }
+   ]
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 300000,
+   "free": 250000,
+   "shortfall": 0,
+   "perDay": 15625,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 50000,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 50000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "T27",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": [],
+   "failSource": true
+  },
+  "expected": {
+   "error": "SOURCE_FAILED"
+  }
+ },
+ {
+  "id": "X01",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 25,
+     "createdOn": "2026-10-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 200000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 200000
+   },
+   "missing": [],
+   "warnings": [
+    "overdue",
+    "commitments_history_incomplete"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "X02",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 25,
+     "createdOn": "2026-10-01"
+    }
+   ],
+   "expenses": [
+    {
+     "description": "Arriendo",
+     "amount": 100000,
+     "date": "2026-11-25"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 400000,
+   "shortfall": 0,
+   "perDay": 25000,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 100000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 100000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "M01",
+  "input": {
+   "today": "2026-12-28",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 600000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 500000,
+     "dayOfMonth": 2,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "description": "Arriendo",
+     "amount": 500000,
+     "date": "2026-12-02"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-28",
+   "currency": "COP",
+   "money": 600000,
+   "free": 100000,
+   "shortfall": 0,
+   "perDay": 2857,
+   "days": 35,
+   "horizonKind": "month_end",
+   "horizonEnd": "2027-01-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 500000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 500000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "M02",
+  "input": {
+   "today": "2026-12-18",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 600000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-18",
+   "currency": "COP",
+   "money": 600000,
+   "free": 600000,
+   "shortfall": 0,
+   "perDay": 42857,
+   "days": 14,
+   "horizonKind": "month_end",
+   "horizonEnd": "2026-12-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "M03",
+  "input": {
+   "today": "2027-02-16",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 600000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2027-02-16",
+   "currency": "COP",
+   "money": 600000,
+   "free": 600000,
+   "shortfall": 0,
+   "perDay": 13636,
+   "days": 44,
+   "horizonKind": "month_end",
+   "horizonEnd": "2027-03-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N01",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Internet",
+     "name": "Internet",
+     "amount": 100000,
+     "dayOfMonth": 15,
+     "createdOn": "2026-12-01",
+     "frequency": "weekly",
+     "startDate": "2026-12-15"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 200000,
+   "shortfall": 0,
+   "perDay": 12500,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 300000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 300000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N01b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Gym",
+     "name": "Gym",
+     "amount": 100000,
+     "dayOfMonth": 1,
+     "createdOn": "2026-12-01",
+     "frequency": "biweekly",
+     "startDate": "2026-12-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 200000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 200000
+   },
+   "missing": [],
+   "warnings": [
+    "overdue"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N01c",
+  "input": {
+   "today": "2027-02-10",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    28
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Seguro",
+     "name": "Seguro",
+     "amount": 50000,
+     "dayOfMonth": 30,
+     "createdOn": "2027-02-01",
+     "frequency": "twice_monthly",
+     "secondDay": 31
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2027-02-10",
+   "currency": "COP",
+   "money": 500000,
+   "free": 450000,
+   "shortfall": 0,
+   "perDay": 25000,
+   "days": 18,
+   "horizonKind": "next_income",
+   "horizonEnd": "2027-02-28",
+   "nextIncomeDate": "2027-02-28",
+   "deducted": {
+    "commitments": 50000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 50000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N01d",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Soat",
+     "name": "Soat",
+     "amount": 120000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01",
+     "frequency": "yearly",
+     "month": 12
+    },
+    {
+     "id": "Predial",
+     "name": "Predial",
+     "amount": 999000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01",
+     "frequency": "yearly",
+     "month": 6
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 380000,
+   "shortfall": 0,
+   "perDay": 23750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 120000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 120000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N01e",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Matricula",
+     "name": "Matricula",
+     "amount": 70000,
+     "dayOfMonth": 24,
+     "createdOn": "2026-12-01",
+     "frequency": "once",
+     "startDate": "2026-12-24"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 430000,
+   "shortfall": 0,
+   "perDay": 26875,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 70000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 70000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N01f",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Internet",
+     "name": "Internet",
+     "amount": 100000,
+     "dayOfMonth": 1,
+     "createdOn": "2026-12-01",
+     "frequency": "weekly",
+     "startDate": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "id": "e1",
+     "description": "Internet",
+     "amount": 150000,
+     "date": "2026-12-05"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 150000,
+   "shortfall": 0,
+   "perDay": 9375,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 350000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 350000
+   },
+   "missing": [],
+   "warnings": [
+    "overdue"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N02",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "a",
+     "name": "Café",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    },
+    {
+     "id": "b",
+     "name": "Cafe",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "id": "e1",
+     "description": "cafe",
+     "amount": 100000,
+     "date": "2026-12-12"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 200000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 200000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N03",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-10-01"
+    }
+   ],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 200000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 200000
+   },
+   "missing": [],
+   "warnings": [
+    "overdue",
+    "commitments_history_incomplete"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N04",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "id": "e1",
+     "description": "Arriendo",
+     "amount": 100000,
+     "date": "2026-12-20"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 400000,
+   "shortfall": 0,
+   "perDay": 25000,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 100000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 100000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N04b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 100000,
+     "dayOfMonth": 20,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "id": "e1",
+     "description": "Arriendo",
+     "amount": 100000,
+     "date": "2026-12-10",
+     "linked": true
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 400000,
+   "shortfall": 0,
+   "perDay": 25000,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 100000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 100000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N05",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [
+    {
+     "id": "v",
+     "remaining": 100000,
+     "deadline": "2026-12-20",
+     "currency": null
+    }
+   ],
+   "debts": []
+  },
+  "expected": {
+   "status": "missing_data",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": null,
+   "shortfall": null,
+   "perDay": null,
+   "days": null,
+   "horizonKind": null,
+   "horizonEnd": null,
+   "nextIncomeDate": null,
+   "deducted": null,
+   "missing": [
+    "currency_unsupported"
+   ],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N06",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": [
+    {
+     "id": "d",
+     "amount": 50000,
+     "date": "2026-12-20"
+    },
+    {
+     "id": "d",
+     "amount": 80000,
+     "date": "2026-12-20"
+    }
+   ]
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ },
+ {
+  "id": "N06b",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": [
+    {
+     "id": "d",
+     "amount": 80000,
+     "date": "2026-12-20"
+    },
+    {
+     "id": "d",
+     "amount": 50000,
+     "date": "2026-12-20"
+    }
+   ]
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ },
+ {
+  "id": "N07a",
+  "input": {
+   "today": "2026-12-18",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 600000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 500000,
+     "dayOfMonth": 2,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "id": "e1",
+     "description": "Arriendo",
+     "amount": 500000,
+     "date": "2026-12-02"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-18",
+   "currency": "COP",
+   "money": 600000,
+   "free": 600000,
+   "shortfall": 0,
+   "perDay": 42857,
+   "days": 14,
+   "horizonKind": "month_end",
+   "horizonEnd": "2026-12-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N07b",
+  "input": {
+   "today": "2026-12-19",
+   "incomeType": "sin_fecha",
+   "payDays": [],
+   "money": 600000,
+   "commitments": [
+    {
+     "id": "Arriendo",
+     "name": "Arriendo",
+     "amount": 500000,
+     "dayOfMonth": 2,
+     "createdOn": "2026-12-01"
+    }
+   ],
+   "expenses": [
+    {
+     "id": "e1",
+     "description": "Arriendo",
+     "amount": 500000,
+     "date": "2026-12-02"
+    }
+   ],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-19",
+   "currency": "COP",
+   "money": 600000,
+   "free": 100000,
+   "shortfall": 0,
+   "perDay": 2272,
+   "days": 44,
+   "horizonKind": "month_end",
+   "horizonEnd": "2027-01-31",
+   "nextIncomeDate": null,
+   "deducted": {
+    "commitments": 500000,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 500000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N08",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": null,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": [],
+   "movements": [
+    {
+     "type": "ingreso",
+     "amount": 200000,
+     "date": "2026-12-10"
+    },
+    {
+     "type": "ingreso",
+     "amount": 500000,
+     "date": "2026-12-30"
+    }
+   ]
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 200000,
+   "free": 200000,
+   "shortfall": 0,
+   "perDay": 12500,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 0,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 0
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N09",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "fecha_fija",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": [
+    {
+     "id": "d",
+     "amount": 200000,
+     "date": null
+    }
+   ]
+  },
+  "expected": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 500000,
+   "free": 300000,
+   "shortfall": 0,
+   "perDay": 18750,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 0,
+    "cards": 0,
+    "debts": 200000,
+    "vacas": 0,
+    "setAside": 0,
+    "total": 200000
+   },
+   "missing": [],
+   "warnings": [
+    "debt_without_due_date"
+   ],
+   "rulesVersion": "libre-1.2"
+  }
+ },
+ {
+  "id": "N10",
+  "input": {
+   "today": "2026-12-14",
+   "incomeType": "mensual",
+   "payDays": [
+    30
+   ],
+   "money": 500000,
+   "commitments": [],
+   "expenses": [],
+   "cards": [],
+   "vacas": [],
+   "debts": []
+  },
+  "expected": {
+   "error": "INVALID_DATA"
+  }
+ }
+]
