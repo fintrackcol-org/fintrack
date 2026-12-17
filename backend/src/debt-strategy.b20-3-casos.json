@@ -1,0 +1,422 @@
+[
+  {
+    "id": "C01",
+    "title": "Una deuda, excedente 0",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 0,
+      "debts": [
+        {
+          "id": "a",
+          "balance": 1000000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.02
+          },
+          "minimumPayment": 200000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": true,
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 6,
+          "payoffMonth": "2027-06",
+          "interest": 64538.23,
+          "total": 1064538.23,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["a"],
+          "months": 6,
+          "payoffMonth": "2027-06",
+          "interest": 64538.23,
+          "total": 1064538.23,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["a"],
+          "months": 6,
+          "payoffMonth": "2027-06",
+          "interest": 64538.23,
+          "total": 1064538.23,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "C04",
+    "title": "Una deuda con abono extra mensual",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 100000,
+      "debts": [
+        {
+          "id": "a",
+          "balance": 1000000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.02
+          },
+          "minimumPayment": 200000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 6,
+          "payoffMonth": "2027-06",
+          "interest": 64538.23,
+          "total": 1064538.23,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["a"],
+          "months": 4,
+          "payoffMonth": "2027-04",
+          "interest": 45949.76,
+          "total": 1045949.76,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["a"],
+          "months": 4,
+          "payoffMonth": "2027-04",
+          "interest": 45949.76,
+          "total": 1045949.76,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "C02",
+    "title": "Tres deudas, tasas distintas, con extra",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 100000,
+      "debts": [
+        {
+          "id": "banco",
+          "balance": 1500000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.02
+          },
+          "minimumPayment": 150000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "celular",
+          "balance": 600000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.01
+          },
+          "minimumPayment": 100000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "informal",
+          "balance": 400000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.1
+          },
+          "minimumPayment": 80000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 12,
+          "payoffMonth": "2027-12",
+          "interest": 395041.4,
+          "total": 2895041.4,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["informal", "banco", "celular"],
+          "months": 7,
+          "payoffMonth": "2027-07",
+          "interest": 229298.06,
+          "total": 2729298.06,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["informal", "celular", "banco"],
+          "months": 7,
+          "payoffMonth": "2027-07",
+          "interest": 233688.55,
+          "total": 2733688.55,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "C12",
+    "title": "Tres deudas, excedente 0 (dos terminan el mismo mes)",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 0,
+      "debts": [
+        {
+          "id": "a",
+          "balance": 200000,
+          "rate": {
+            "type": "monthly",
+            "value": 0
+          },
+          "minimumPayment": 100000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "b",
+          "balance": 150000,
+          "rate": {
+            "type": "monthly",
+            "value": 0
+          },
+          "minimumPayment": 75000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "c",
+          "balance": 400000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.01
+          },
+          "minimumPayment": 50000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 9,
+          "payoffMonth": "2027-09",
+          "interest": 19047.74,
+          "total": 769047.74,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["c", "b", "a"],
+          "months": 4,
+          "payoffMonth": "2027-04",
+          "interest": 11471.55,
+          "total": 761471.55,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["b", "a", "c"],
+          "months": 4,
+          "payoffMonth": "2027-04",
+          "interest": 11471.55,
+          "total": 761471.55,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "C19",
+    "title": "Tasa E.A. 25 % (conversión a mensual)",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 0,
+      "debts": [
+        {
+          "id": "a",
+          "balance": 1000000,
+          "rate": {
+            "type": "ea",
+            "value": 0.25
+          },
+          "minimumPayment": 100000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": true,
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 12,
+          "payoffMonth": "2027-12",
+          "interest": 118035.23,
+          "total": 1118035.23,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["a"],
+          "months": 12,
+          "payoffMonth": "2027-12",
+          "interest": 118035.23,
+          "total": 1118035.23,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["a"],
+          "months": 12,
+          "payoffMonth": "2027-12",
+          "interest": 118035.23,
+          "total": 1118035.23,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "R01",
+    "title": "Propio: cuatro deudas, tasas distintas (una E.A.), con extra",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 150000,
+      "debts": [
+        {
+          "id": "tarjeta",
+          "balance": 800000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.028
+          },
+          "minimumPayment": 80000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2026-03-10"
+        },
+        {
+          "id": "libre",
+          "balance": 1200000,
+          "rate": {
+            "type": "ea",
+            "value": 0.24
+          },
+          "minimumPayment": 120000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2025-11-02"
+        },
+        {
+          "id": "celular",
+          "balance": 350000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.015
+          },
+          "minimumPayment": 50000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2026-06-20"
+        },
+        {
+          "id": "moto",
+          "balance": 2000000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.019
+          },
+          "minimumPayment": 150000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2025-08-15"
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 16,
+          "payoffMonth": "2028-04",
+          "interest": 638677.23,
+          "total": 4988677.23,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["tarjeta", "moto", "libre", "celular"],
+          "months": 9,
+          "payoffMonth": "2027-09",
+          "interest": 416115.69,
+          "total": 4766115.69,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["celular", "tarjeta", "libre", "moto"],
+          "months": 9,
+          "payoffMonth": "2027-09",
+          "interest": 428759.55,
+          "total": 4778759.55,
+          "limits": []
+        }
+      ]
+    }
+  }
+]
