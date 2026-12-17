@@ -1,7 +1,7 @@
 # Contrato · Motor de deuda (B20-1)
 
 **Versión 2.2** · **Estado:** aprobado por David el 12-dic-2026 (decisión 6: tarjetas después de la beta) · **Dueño:** David (servidor) · **Aprueba:** David (desde el 12-dic-2026 los contratos los aprueba solo él)
-**Tareas que dependen de este contrato:** B20-4, B20-5 y B20-7 (David) · B20-4b, B20-15 y B21-2 (Felipe) · B20-3 y B21-1 (Julián) · B20-3b (César) · B20-6 (Nicolás)
+**Tareas que dependen de este contrato:** B20-4, B20-5 y B20-7 (David) · B20-4b, B20-15 y B21-2 (Felipe) · B21-1 (Julián) · B20-3 y B20-3b (César; Julián recalcula casos al azar) · B20-6 (Nicolás)
 
 Este documento fija, antes de programar, qué recibe y qué devuelve el motor que simula cómo salir de las deudas. Es la única fuente de verdad: si un ejemplo y una regla no coinciden, manda la regla y el ejemplo es un error que se reporta.
 
