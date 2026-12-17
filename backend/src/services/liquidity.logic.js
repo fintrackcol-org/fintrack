@@ -176,12 +176,12 @@ export function longDay(date) {
 }
 
 /**
- * "Tarjeta ($250.000) e Internet ($50.000)": las causas del hueco en una frase.
+ * "Tarjeta e Internet": las causas del hueco en una frase, sin montos (política PUB-13 §9).
  * @param {Flow[]} causes
  * @returns {string}
  */
 function causesText(causes) {
-  const parts = causes.map((c) => `${c.name} (${cop(c.amount)})`);
+  const parts = causes.map((c) => c.name);
   if (parts.length <= 1) return parts.join('');
   const lastPart = parts.pop();
   // "e" antes de palabras que empiezan por el sonido "i" ("e Internet", "e hipoteca").
@@ -190,20 +190,16 @@ function causesText(causes) {
 }
 
 /**
- * Aviso antes del hueco: "El 20 de noviembre te faltarían $300.000 por: Tarjeta ($250.000) e
- * Internet ($50.000). Si gastas $28.000 al día, llegas."
- * @param {{ firstShortfall: { date: string, missing: number, causes: Flow[] }, safeDailySpend: number, pace: number|null }} liquidity
+ * Aviso antes del hueco, sin montos (política PUB-13 §9): "El 20 de noviembre te podría faltar
+ * plata por: Tarjeta e Internet." Cuánto falta y cuánto gastar al día se ven en Rinde.
+ * @param {{ firstShortfall: { date: string, causes: Flow[] } }} liquidity
  * @returns {{ title: string, body: string, url: string }}
  */
-export function liquidityAlertPayload({ firstShortfall, safeDailySpend, pace }) {
+export function liquidityAlertPayload({ firstShortfall }) {
   const why = firstShortfall.causes.length ? t(' por: {causes}', { causes: causesText(firstShortfall.causes) }) : '';
-  const reach =
-    pace !== null && safeDailySpend > 0 && safeDailySpend < pace
-      ? t(' Si gastas {safeDailySpend} al día, llegas.', { safeDailySpend: cop(safeDailySpend) })
-      : '';
   return {
     title: t('Ojo con tu plata'),
-    body: t('El {date} te faltarían {missing}{why}.{reach}', { date: longDay(firstShortfall.date), missing: cop(firstShortfall.missing), why, reach }),
+    body: t('El {date} te podría faltar plata{why}.', { date: longDay(firstShortfall.date), why }),
     url: '/app/liquidez',
   };
 }

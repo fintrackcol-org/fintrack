@@ -27,7 +27,7 @@
   "El soporte": "The receipt",
   "El token expiró": "The token expired",
   "El {date} fue el día de mayor gasto": "{date} was the day with the most spending",
-  "El {date} te faltarían {missing}{why}.{reach}": "On {date} you'd be {missing} short{why}.{reach}",
+  "El {date} te podría faltar plata{why}.": "On {date} you could run short of money{why}.",
   "El {from}": "On {from}",
   "El último mensaje debe ser una pregunta del usuario": "The last message must be a question from the user",
   "Elige de 1 a {MAX_PAY_DAYS} días entre 1 y 31": "Choose 1 to {MAX_PAY_DAYS} days between 1 and 31",

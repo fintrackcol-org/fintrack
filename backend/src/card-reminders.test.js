@@ -185,11 +185,11 @@ test('una cuenta personal que vence mañana avisa una vez, a la hora del usuario
   await scheduler.tick();
   await scheduler.tick();
   assert.deepEqual(sent, [
-    ['u1', { title: 'Te deben', body: 'Mañana Juan te debe pagar $\u00a050.000.', url: '/app/cuentas' }],
+    ['u1', { title: 'Te deben', body: 'Mañana Juan te debe pagar.', url: '/app/cuentas' }],
   ]);
   assert.deepEqual(debtReminderPayload(due[1]), {
     title: 'Tienes que pagar',
-    body: 'Mañana vence lo que le debes a Ana: $\u00a012.500.',
+    body: 'Mañana vence lo que le debes a Ana.',
     url: '/app/cuentas',
   });
 });
@@ -235,39 +235,43 @@ test('el motor entrega por el canal elegido y no pierde el aviso si WhatsApp fal
   const { sent } = await scheduler.tick();
   assert.equal(sent, 4, 'la de las 20:00 no sale a las 09:00');
   assert.deepEqual(pushed, [
-    ['solo-push', 'En 3 días vence lo que le debes a Ana: $\u00a012.500.'],
-    ['ambos', 'Hoy vence lo que le debes a Ana: $\u00a012.500.'],
-    ['sin-bot', 'Mañana vence lo que le debes a Ana: $\u00a012.500.'],
+    ['solo-push', 'En 3 días vence lo que le debes a Ana.'],
+    ['ambos', 'Hoy vence lo que le debes a Ana.'],
+    ['sin-bot', 'Mañana vence lo que le debes a Ana.'],
   ]);
   assert.deepEqual(texted, [
-    ['ambos', 'Tienes que pagar: Hoy vence lo que le debes a Ana: $\u00a012.500.'],
-    ['solo-whatsapp', 'Tienes que pagar: En 7 días vence lo que le debes a Ana: $\u00a012.500.'],
+    ['ambos', 'Tienes que pagar: Hoy vence lo que le debes a Ana.'],
+    ['solo-whatsapp', 'Tienes que pagar: En 7 días vence lo que le debes a Ana.'],
   ]);
   // El que salió solo por WhatsApp también queda en la bandeja; el de 'both' no se guarda dos veces.
-  assert.deepEqual(kept, [['solo-whatsapp', 'En 7 días vence lo que le debes a Ana: $\u00a012.500.']]);
+  assert.deepEqual(kept, [['solo-whatsapp', 'En 7 días vence lo que le debes a Ana.']]);
 });
 
 test('pagos fijos, suscripciones y cuentas avisan en el idioma del usuario; los pagos abren Pagos fijos', () => {
   const fixed = { name: 'Arriendo', amount: 900000, kind: 'fixed', daysBefore: 1 };
   assert.equal(commitmentReminderPayload(fixed).url, '/app/mi-plata/pagos');
   withRegion({ language: 'en' }, () => {
-    assert.match(commitmentReminderPayload(fixed).body, /^Tomorrow Arriendo is due: .*900.*\.$/);
+    assert.match(commitmentReminderPayload(fixed).body, /^Tomorrow Arriendo is due\.$/);
     const netflix = commitmentReminderPayload({ name: 'Netflix', amount: 38900, kind: 'subscription', daysBefore: 3 });
-    assert.match(netflix.body, /^In 3 days Netflix charges you .*38.*\.$/);
+    assert.match(netflix.body, /^In 3 days Netflix charges you\.$/);
     assert.equal(netflix.url, '/app/mi-plata/pagos');
     const debt = { kind: 'payable', person: 'Ana', amount: 12500, dueDate: '2026-11-13', daysBefore: 0 };
-    assert.match(debtReminderPayload(debt).body, /^Today you have to pay Ana .*12.*\.$/);
+    assert.match(debtReminderPayload(debt).body, /^Today you have to pay Ana\.$/);
   });
   withRegion({ language: 'pt' }, () => {
-    assert.match(commitmentReminderPayload(fixed).body, /^Amanhã vence Arriendo: /);
+    assert.match(commitmentReminderPayload(fixed).body, /^Amanhã vence Arriendo\.$/);
   });
 });
 
-test('el aviso de una cuota dice lo que falta de esa cuota, no el total (FT-0064)', () => {
-  // 750.000 en 3 cuotas mensuales, con 300.000 abonados: la cuota 2 vence con 200.000 por pagar.
+test('los avisos de cuentas, pagos fijos y suscripciones no llevan montos (política PUB-13 §9)', () => {
   const debt = { kind: 'payable', person: 'Ana', amount: 750000, dueDate: '2026-12-15', daysBefore: 1, paid: 300000, installments: 3, frequency: 'monthly', firstDueDate: '2026-11-15' };
-  assert.equal(debtReminderPayload(debt).body, 'Mañana vence lo que le debes a Ana: $ 200.000.');
-  // A fecha fija, lo pendiente.
-  const fixed = { kind: 'receivable', person: 'Juan', amount: 50000, dueDate: '2026-11-13', daysBefore: 1, paid: 20000 };
-  assert.equal(debtReminderPayload(fixed).body, 'Mañana Juan te debe pagar $ 30.000.');
+  const receivable = { kind: 'receivable', person: 'Juan', amount: 50000, dueDate: '2026-11-13', daysBefore: 1, paid: 20000 };
+  const bodies = [
+    debtReminderPayload(debt).body,
+    debtReminderPayload(receivable).body,
+    commitmentReminderPayload({ name: 'Arriendo', amount: 900000, kind: 'fixed', daysBefore: 0 }).body,
+    commitmentReminderPayload({ name: 'Netflix', amount: 38900, kind: 'subscription', daysBefore: 3 }).body,
+  ];
+  for (const body of bodies) assert.doesNotMatch(body, /\$|\d{2}/, body);
+  assert.equal(bodies[0], 'Mañana vence lo que le debes a Ana.');
 });
