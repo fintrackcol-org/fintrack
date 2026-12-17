@@ -10,6 +10,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20
+      - key: TRUST_PROXY
+        value: 3 # Cloudflare y 2 proxies de Render; con menos, los límites cuentan una IP interna para todos (comprobado 17-dic-2026)
       - key: CORS_ORIGIN
         sync: false # pegar la URL de Vercel en el dashboard de Render
       - key: ADMIN_EMAILS
