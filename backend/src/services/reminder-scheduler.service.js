@@ -1,5 +1,4 @@
 import { dueExpiryNotice, expiryReminderPayload } from './card-expiry.js';
-import { progress } from './debt-schedule.js';
 import {
   hasMovementSince,
   listCardReminderUsers,
@@ -19,7 +18,7 @@ import * as cardsService from './cards.service.js';
 import { addDays, liquidityAlertDue, liquidityAlertPayload } from './liquidity.logic.js';
 import { commitmentOccurrences } from './money-plan.service.js';
 import { getLiquidity } from './liquidity.service.js';
-import { money, notify as notifyWhatsapp } from './whatsapp.service.js';
+import { notify as notifyWhatsapp } from './whatsapp.service.js';
 import { todayIso } from './insights.service.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { dateLocale, t, withRegion } from '../i18n/index.js';
@@ -115,37 +114,36 @@ export function whenText(daysBefore) {
 
 /**
  * Aviso de una cuenta personal por vencer (FT-0046), con la anticipación que eligió el usuario (FT-0063).
- * Dice lo que falta de la cuota que vence, o lo pendiente a fecha fija; no el total (FT-0064).
- * @param {{ kind: 'receivable'|'payable', person: string, amount: number, dueDate?: string, daysBefore?: number, paid?: number, installments?: number|null }} debt
+ * Sin monto (avisos sin montos, política PUB-13 §9): la cifra se ve en Rinde.
+ * @param {{ kind: 'receivable'|'payable', person: string, daysBefore?: number }} debt
  * @returns {{ title: string, body: string, url: string }}
  */
 export function debtReminderPayload(debt) {
   const { kind, person, daysBefore = 1 } = debt;
-  const amount = progress(debt, debt.paid ?? 0).next?.amount ?? debt.amount;
   const when = whenText(daysBefore);
   return {
     title: kind === 'receivable' ? t('Te deben') : t('Tienes que pagar'),
     body:
       kind === 'receivable'
-        ? t('{when} {person} te debe pagar {amount}.', { when, person, amount: money(amount) })
-        : t('{when} vence lo que le debes a {person}: {amount}.', { when, person, amount: money(amount) }),
+        ? t('{when} {person} te debe pagar.', { when, person })
+        : t('{when} vence lo que le debes a {person}.', { when, person }),
     url: '/app/cuentas',
   };
 }
 
 /**
  * Aviso de un pago fijo o una suscripción de Mi plata (FT-0067). «Pago del mes» solo si es mensual;
- * uno semanal o de una sola vez no es del mes.
- * @param {{ name: string, amount: number, kind: 'fixed'|'subscription', frequency?: string, daysBefore?: number }} commitment
+ * uno semanal o de una sola vez no es del mes. Sin monto (política PUB-13 §9).
+ * @param {{ name: string, kind: 'fixed'|'subscription', frequency?: string, daysBefore?: number }} commitment
  * @returns {{ title: string, body: string, url: string }}
  */
-export function commitmentReminderPayload({ name, amount, kind, frequency = 'monthly', daysBefore = 1 }) {
-  const vars = { when: whenText(daysBefore), name, amount: money(amount) };
+export function commitmentReminderPayload({ name, kind, frequency = 'monthly', daysBefore = 1 }) {
+  const vars = { when: whenText(daysBefore), name };
   if (kind === 'subscription') {
-    return { title: t('Suscripción'), body: t('{when} se cobra {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
+    return { title: t('Suscripción'), body: t('{when} se cobra {name}.', vars), url: '/app/mi-plata/pagos' };
   }
   const title = frequency === 'monthly' ? t('Pago del mes') : t('Pago fijo');
-  return { title, body: t('{when} vence {name}: {amount}.', vars), url: '/app/mi-plata/pagos' };
+  return { title, body: t('{when} vence {name}.', vars), url: '/app/mi-plata/pagos' };
 }
 
 /**

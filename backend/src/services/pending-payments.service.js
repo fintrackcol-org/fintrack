@@ -12,7 +12,6 @@ import { getTransactionAlert } from './budgets.service.js';
 import { resolveCategory } from './categorization.service.js';
 import { todayIso } from './insights.service.js';
 import { pushService } from './push.service.js';
-import { money } from './whatsapp.service.js';
 import { t } from '../i18n/index.js';
 
 // Pagos con Apple Pay que llegan desde Atajos del iPhone (FT-0047). El iPhone no deja que otras
@@ -51,13 +50,14 @@ export function paymentKey({ merchant, amount, date, minute, externalId }) {
 
 /**
  * Aviso que llega al celular y a la campana cuando entra un pago.
- * @param {{ merchant: string, amount: number }} payment
+ * @param {{ merchant: string }} payment
  * @returns {{ title: string, body: string, url: string }}
  */
-export function pendingPaymentPayload({ merchant, amount }) {
+export function pendingPaymentPayload({ merchant }) {
   return {
     title: t('Pago por confirmar'),
-    body: t('{merchant}: {amount}. Confírmalo para anotarlo en tus movimientos.', { merchant, amount: money(amount) }),
+    // Sin monto (política PUB-13 §9): la cifra se ve en Por confirmar.
+    body: t('Llegó un pago en {merchant}. Confírmalo para anotarlo en tus movimientos.', { merchant }),
     url: '/app/por-confirmar',
   };
 }

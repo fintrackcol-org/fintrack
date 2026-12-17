@@ -1,7 +1,6 @@
 {
   "\nAhorro: {total}": "\nSavings: {total}",
   " (sueles hacer {usualIncome})": " (you usually make {usualIncome})",
-  " Si gastas {safeDailySpend} al día, llegas.": " If you spend {safeDailySpend} a day, you'll make it.",
   " del {date}": " on {date}",
   "% del total": "% of total",
   ", el {savingsRate} de tus ingresos": ", {savingsRate} of your income",

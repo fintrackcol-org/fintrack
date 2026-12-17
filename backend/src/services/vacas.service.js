@@ -870,15 +870,16 @@ export async function contribute(userId, id, input) {
   const me = detail.members.find((m) => m.isMe);
   // Una meta personal se abre en Metas (la app y la web tienen /app/metas/:id).
   const url = vaca.personal ? `/app/metas/${id}` : `/app/vacas/${id}`;
+  // Sin montos (política PUB-13 §9): lo aportado y lo que llevan se ve en la vaca.
   if (vaca.total < vaca.goal && updated.total >= vaca.goal) {
     notify(
       detail.members.map((m) => m.userId),
-      () => ({ title: vaca.name, body: t('¡Meta cumplida! Juntaron {total}.', { total: money.format(updated.total) }), url }),
+      () => ({ title: vaca.name, body: t('¡Meta cumplida! Juntaron todo lo de la meta.'), url }),
     );
   } else {
     notify(others, () => ({
       title: vaca.name,
-      body: t('{name} aportó {amount}. Van {total} de {goal}.', { name: me?.name ?? t('Alguien'), amount: money.format(input.amount), total: money.format(updated.total), goal: money.format(vaca.goal) }),
+      body: t('{name} hizo un aporte.', { name: me?.name ?? t('Alguien') }),
       url,
     }));
   }
@@ -995,7 +996,8 @@ export async function remind(userId, id) {
     const result = await asUser(member.userId, () =>
       pushService.sendToUser(member.userId, {
         title: t('Tu aporte a "{name}"', { name: vaca.name }),
-        body: t('Te faltan {remaining} para completar tu parte. ¡Pon tu granito!', { remaining: money.format(member.remaining) }),
+        // Sin monto (política PUB-13 §9): lo que falta se ve en la vaca.
+        body: t('Todavía te falta completar tu parte. ¡Pon tu granito!'),
         url: `/app/vacas/${id}`,
       }),
     ).catch(() => ({ sent: 0 }));

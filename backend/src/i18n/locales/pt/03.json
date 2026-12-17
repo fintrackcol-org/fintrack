@@ -27,7 +27,7 @@
   "El soporte": "O comprovante",
   "El token expiró": "O token expirou",
   "El {date} fue el día de mayor gasto": "{date} foi o dia de maior gasto",
-  "El {date} te faltarían {missing}{why}.{reach}": "Em {date} faltariam {missing}{why}.{reach}",
+  "El {date} te podría faltar plata{why}.": "Em {date} pode faltar dinheiro{why}.",
   "El {from}": "Em {from}",
   "El último mensaje debe ser una pregunta del usuario": "A última mensagem deve ser uma pergunta do usuário",
   "Elige de 1 a {MAX_PAY_DAYS} días entre 1 y 31": "Escolha de 1 a {MAX_PAY_DAYS} dias entre 1 e 31",

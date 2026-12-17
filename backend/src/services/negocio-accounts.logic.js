@@ -1,4 +1,4 @@
-import { currencyDigits, dateLocale, formatMoney, t } from '../i18n/index.js';
+import { dateLocale, t } from '../i18n/index.js';
 // Cuentas por cobrar y por pagar de un negocio (FT-0058): cálculos puros, sin base de datos.
 
 /** `kind` en la API → `tipo` en la base. */
@@ -47,25 +47,24 @@ export function accountTotals(accounts) {
   return totals;
 }
 
-const cop = (n) => formatMoney(n, { digits: currencyDigits() });
 const dayMonth = { format: (date) => new Intl.DateTimeFormat(dateLocale(), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(date) };
 const longDay = (date) => dayMonth.format(new Date(`${date}T12:00:00Z`));
 
 /**
- * Aviso de una cuenta del negocio que vence mañana o que ya venció.
- * @param {{ businessId: string, businessName: string, kind: 'receivable'|'payable', party: string, remaining: number, stage: 'previo'|'vencida' }} alert
+ * Aviso de una cuenta del negocio que vence mañana o que ya venció. Sin monto (política PUB-13 §9).
+ * @param {{ businessId: string, businessName: string, kind: 'receivable'|'payable', party: string, stage: 'previo'|'vencida' }} alert
  * @returns {{ title: string, body: string, url: string }}
  */
-export function accountAlertPayload({ businessId, businessName, kind, party, remaining, stage }) {
+export function accountAlertPayload({ businessId, businessName, kind, party, stage }) {
   const receivable = kind === 'receivable';
   const body =
     stage === 'previo'
       ? receivable
-        ? t('Mañana {party} debe pagarle {remaining} a {businessName}.', { party, remaining: cop(remaining), businessName })
-        : t('Mañana vence el pago de {businessName} a {party}: {remaining}.', { businessName, party, remaining: cop(remaining) })
+        ? t('Mañana {party} debe pagarle a {businessName}.', { party, businessName })
+        : t('Mañana vence el pago de {businessName} a {party}.', { businessName, party })
       : receivable
-        ? t('{party} no ha pagado {remaining} a {businessName}: ya venció.', { party, remaining: cop(remaining), businessName })
-        : t('Venció el pago de {businessName} a {party}: faltan {remaining}.', { businessName, party, remaining: cop(remaining) });
+        ? t('{party} no le ha pagado a {businessName}: ya venció.', { party, businessName })
+        : t('Venció el pago de {businessName} a {party}.', { businessName, party });
   return {
     title: receivable ? t('Por cobrar en tu negocio') : t('Por pagar en tu negocio'),
     body,

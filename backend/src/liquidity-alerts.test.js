@@ -34,7 +34,7 @@ test('no repite el aviso, salvo que lo que falta cambie más del 10 %', () => {
   );
 });
 
-test('el texto dice cuándo, cuánto, por qué y cuánto gastar al día', () => {
+test('el texto dice cuándo y por qué, sin montos (política PUB-13 §9)', () => {
   const payload = liquidityAlertPayload({
     firstShortfall: {
       ...shortfall,
@@ -48,16 +48,16 @@ test('el texto dice cuándo, cuánto, por qué y cuánto gastar al día', () => 
   });
   assert.equal(
     payload.body,
-    'El 20 de noviembre te faltarían $\u00a0300.000 por: Tarjeta ($\u00a0250.000) e Internet ($\u00a050.000). Si gastas $\u00a028.000 al día, llegas.',
+    'El 20 de noviembre te podría faltar plata por: Tarjeta e Internet.',
   );
   assert.equal(payload.url, '/app/liquidez');
-  // Sin gasto normal, o si ni gastando $0 se llega, no promete nada.
   const plain = liquidityAlertPayload({
     firstShortfall: { ...shortfall, causes: [{ name: 'Arriendo', amount: 900_000 }] },
     safeDailySpend: 0,
     pace: null,
   });
-  assert.equal(plain.body, 'El 20 de noviembre te faltarían $\u00a0300.000 por: Arriendo ($\u00a0900.000).');
+  assert.equal(plain.body, 'El 20 de noviembre te podría faltar plata por: Arriendo.');
+  assert.doesNotMatch(payload.body + plain.body, /\$|\d{3}/);
 });
 
 test('el aviso de liquidez dice el porqué en el idioma del usuario', () => {
@@ -67,7 +67,7 @@ test('el aviso de liquidez dice el porqué en el idioma del usuario', () => {
     pace: null,
   };
   withRegion({ language: 'en' }, () => {
-    assert.match(liquidityAlertPayload(liquidity).body, / short because of: Rent \(.+\) and Internet \(.+\)\.$/);
+    assert.match(liquidityAlertPayload(liquidity).body, / short of money because of: Rent and Internet\.$/);
   });
 });
 
@@ -128,7 +128,8 @@ test('el programador avisa una sola vez por bandeja, push y WhatsApp, y guarda e
   assert.equal(sent[0][1].title, 'Ojo con tu plata');
   assert.deepEqual(saved, [{ date: '2026-11-20', daysBefore: 3, missing: 300_000 }]);
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /^El 20 de noviembre te faltarían \$\s300\.000/);
+  assert.match(messages[0], /^El 20 de noviembre te podría faltar plata/);
+  assert.doesNotMatch(messages[0], /\$|300/);
 });
 
 test('si ya se avisó a esa distancia (p. ej. tras reiniciar el servidor) no repite', async () => {

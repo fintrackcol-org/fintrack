@@ -101,10 +101,10 @@ test('paymentKey: el mismo pago da la misma llave; el id del Atajo manda', () =>
   assert.match(paymentKey(base), /^[0-9a-f]{64}$/);
 });
 
-test('pendingPaymentPayload lleva a Por confirmar', () => {
+test('pendingPaymentPayload lleva a Por confirmar, sin el monto', () => {
   assert.deepEqual(pendingPaymentPayload({ merchant: 'Éxito', amount: 45900 }), {
     title: 'Pago por confirmar',
-    body: 'Éxito: $\u00a045.900. Confírmalo para anotarlo en tus movimientos.',
+    body: 'Llegó un pago en Éxito. Confírmalo para anotarlo en tus movimientos.',
     url: '/app/por-confirmar',
   });
 });

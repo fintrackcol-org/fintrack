@@ -1,6 +1,6 @@
 {
-  "Mañana vence el pago de {businessName} a {party}: {remaining}.": "Amanhã vence o pagamento de {businessName} para {party}: {remaining}.",
-  "Mañana {party} debe pagarle {remaining} a {businessName}.": "Amanhã {party} deve pagar {remaining} a {businessName}.",
+  "Mañana vence el pago de {businessName} a {party}.": "Amanhã vence o pagamento de {businessName} para {party}.",
+  "Mañana {party} debe pagarle a {businessName}.": "Amanhã {party} deve pagar a {businessName}.",
   "Mes a mes": "Mês a mês",
   "Mes {v1}.": "Mês {v1}.",
   "Meta: {goal}. Reunido: {total} ({percentage} %). Estado: {status}.": "Meta: {goal}. Reunido: {total} ({percentage} %). Status: {status}.",
