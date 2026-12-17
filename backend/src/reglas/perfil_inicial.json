@@ -107,5 +107,5 @@
       "sinCelebraciones": true
     }
   },
-  "pendiente": "Los nombres de primerPaso (repartir, anotar, pagos) son provisionales: los fijan David y Nicolás antes de B04-2 (contrato B04-1 §5.3). Si cambian, se cambian aquí y en los casos, y se sube la versión."
+  "nombresDePrimerPaso": "Los nombres repartir, anotar y pagos son definitivos (David, 16-dic-2026, DB18 del contrato B04-1 §5.3). Nicolás los usa así en B04-2. Si algún día cambian, se cambian aquí y en los casos, y se sube la versión."
 }
