@@ -150,8 +150,15 @@ test('expectedIncome: el sueldo es seguro y en sus días; lo variable con el fla
   assert.deepEqual(result.filter((r) => !r.sure), [{ date: null, amount: 500_000, sourceId: 'p1', sure: false }]);
 });
 
-test('tipo_ingreso de siempre: fecha fija si alguna fuente fija tiene días', () => {
+test('tipo_ingreso de siempre: fecha fija si alguna fuente, de cualquier tipo, tiene días', () => {
   assert.deepEqual(legacyIncomeType([source('sueldo', { payDays: [30, 15] })]), { incomeType: 'fecha_fija', payDays: [15, 30] });
+  assert.deepEqual(legacyIncomeType([source('proyectos', { payDays: [20] }), source('sueldo', { payDays: [30] })]), {
+    incomeType: 'fecha_fija',
+    payDays: [20, 30],
+  }); // B04-1 DB10
+  // Más de 4 días: el del sueldo no se pierde.
+  const many = [source('proyectos', { payDays: [1, 5, 10, 15] }), source('sueldo', { payDays: [30] })];
+  assert.deepEqual(legacyIncomeType(many).payDays, [1, 5, 10, 30]);
   assert.deepEqual(legacyIncomeType([source('diario')]), { incomeType: 'sin_fecha', payDays: [] });
   assert.deepEqual(legacyIncomeType([]), { incomeType: null, payDays: [] });
 });

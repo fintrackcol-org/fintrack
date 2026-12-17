@@ -30,6 +30,16 @@ export function createAuthRateLimit() {
 }
 
 /**
+ * Crea el límite de la ruta de invitado (`POST /liquidity/free/guest`): 60 por IP y minuto, con su
+ * propio contador para que varios invitados en un mismo wifi no frenen a quien ya tiene cuenta.
+ * @param {{ limit?: number }} [options] `limit` sustituye al valor por defecto (pruebas).
+ * @returns {import('express').RequestHandler}
+ */
+export function createGuestRateLimit({ limit = 60 } = {}) {
+  return createAiRateLimit({ limit });
+}
+
+/**
  * Crea el límite diario de preguntas al asistente financiero, por usuario (no por IP): protege la
  * cuota gratuita de la IA, que también usa la categorización. Va después de `requireAuth`.
  *

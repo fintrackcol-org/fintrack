@@ -16,6 +16,7 @@ datos, así que lo que se haga aquí no toca a los usuarios reales. Es gratis.
 | Base de datos | Supabase, proyecto gratis `rinde-qa` en la organización Fintrack (región `us-west-2`) |
 | Soportes de pago | En el disco del servidor. Se pierden cada vez que Render reinicia o publica; para pruebas está bien |
 | Avisos y WhatsApp | Apagados: `REMINDERS_ENABLED=false` y sin llaves de WhatsApp ni de avisos |
+| Número libre del invitado | Se enciende con `GUEST_FREE_ENABLED=true` y `TRUST_PROXY` bien puesto (contrato B04-1 §5.6); en producción sigue apagado |
 
 Las claves (`DATABASE_URL`, `JWT_SECRET`, etc.) están solo en el panel de Render de QA. Nunca van en
 el repositorio ni en el chat, y nunca son las mismas de producción.

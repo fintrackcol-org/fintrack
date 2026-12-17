@@ -30,12 +30,12 @@ export function errorHandler(err, _req, res, _next) {
     return;
   }
 
-  // express.raw() recibió más bytes de los permitidos (audio del registro por voz).
+  // El cuerpo pasa del tope: JSON de más de 100 kB o audio del registro por voz.
   if (err.type === 'entity.too.large') {
     res.status(413).json({
       error: {
         code: 'PAYLOAD_TOO_LARGE',
-        message: t('El audio es demasiado largo. Di una frase más corta.'),
+        message: t('Lo que enviaste es demasiado grande. Inténtalo con algo más corto.'),
       },
     });
     return;

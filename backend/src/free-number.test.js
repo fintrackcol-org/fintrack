@@ -7,6 +7,7 @@ import { createVerifiedSession } from './verified-session.helper.js';
 import { pool, withTransaction } from './config/db.js';
 import { env } from './config/env.js';
 import { createFreeNumberService } from './services/free-number.service.js';
+import { guestFree } from './services/guest-free.service.js';
 
 // B03-2: el número libre contra la base real (contrato B03-1 V1.2, §11 criterios 2 a 4).
 const { rows } = await pool.query("SELECT to_regclass('public.compromisos') AS tabla");
@@ -65,7 +66,7 @@ const profile = (
 
 /**
  * Levanta la app y ejecuta `fn` con un `api` que devuelve estado, cabeceras y cuerpo.
- * @param {(api: (path: string, token?: string) => Promise<{status: number, headers: Headers, body: object}>) => Promise<void>} fn
+ * @param {(api: (path: string, token?: string) => Promise<{status: number, headers: Headers, body: object}>, base: string) => Promise<void>} fn
  * @returns {Promise<void>}
  */
 async function withApi(fn) {
@@ -79,7 +80,7 @@ async function withApi(fn) {
     return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : null };
   };
   try {
-    await fn(api);
+    await fn(api, base);
   } finally {
     server.close();
   }
@@ -287,16 +288,19 @@ test(
   'B03-1 R4: la foto de solo lectura no ve lo que otra conexión guarda en medio',
   options,
   async () => {
-    const me = await newUser();
-    const count = (c) =>
-      c.query('SELECT count(*)::int AS n FROM transacciones WHERE usuario_id = $1', [me.id]);
+    // Tabla propia: con `transacciones`, si la prueba de migraciones la altera a la vez, las dos se
+    // esperan para siempre y la base no lo detecta.
+    const schema = `foto_${randomUUID().replaceAll('-', '')}`;
+    await q(`CREATE SCHEMA ${schema}`);
+    await q(`CREATE TABLE ${schema}.filas (n int)`);
+    const count = (c) => c.query(`SELECT count(*)::int AS n FROM ${schema}.filas`);
     await withTransaction(
       async (client) => {
         const before = (await count(client)).rows[0].n;
-        await tx(me.id, 'gasto', '1000', 'Café', '2026-12-14'); // otra conexión, ya guardado
+        await q(`INSERT INTO ${schema}.filas VALUES (1)`); // otra conexión, ya guardado
         assert.equal((await count(client)).rows[0].n, before, 'la foto no cambia');
         await assert.rejects(
-          client.query(`DELETE FROM transacciones WHERE usuario_id = $1`, [me.id]),
+          client.query(`DELETE FROM ${schema}.filas`),
           /read-only/,
         );
       },
@@ -305,6 +309,71 @@ test(
       // El DELETE rechazado aborta la transacción; lo que importa son las aserciones de arriba.
       if (!/current transaction is aborted/.test(err.message)) throw err;
     });
-    assert.equal((await count(pool)).rows[0].n, 1);
+    const after = (await count(pool)).rows[0].n;
+    await q(`DROP SCHEMA ${schema} CASCADE`);
+    assert.equal(after, 1);
+  },
+);
+
+test(
+  'B04-7: los mismos datos como invitado y ya guardados en la cuenta dan la misma respuesta',
+  options,
+  async () => {
+    const now = new Date('2026-12-16T17:00:00Z');
+    const MIN = 60_000;
+    const ago = (ms) => new Date(now.getTime() - ms).toISOString();
+    const base = {
+      balance: 1_500_000.55,
+      balancePendingMs: 3 * 24 * 60 * MIN, // 13-dic
+      commitments: [
+        { name: 'Arriendo', amount: 400000.1, dayOfMonth: 20, createdOn: '2026-12-13' },
+        { name: 'ARRIENDO', amount: 1, dayOfMonth: 21, createdOn: '2026-12-13' }, // la cuenta no lo guarda
+        { name: 'Cuota', amount: 180000, frequency: 'once', startDate: '2026-12-18', createdOn: '2026-12-13' },
+        { name: 'Gym', amount: 30000, frequency: 'weekly', startDate: '2026-12-01', createdOn: '2026-12-13' },
+        { name: 'Luz', amount: 50000, frequency: 'twice_monthly', dayOfMonth: 14, secondDay: 28, createdOn: '2026-12-13' },
+      ],
+      sources: [{ kind: 'sueldo', payDays: [30] }, { kind: 'proyectos', payDays: [28] }],
+      expenses: [
+        { type: 'gasto', amount: 400000.1, date: '2026-12-10', description: 'arriendo', pendingMs: 5 * 24 * 60 * MIN }, // paga, no resta
+        { type: 'gasto', amount: 8000.33, date: '2026-12-16', description: 'Almuerzo', pendingMs: 10 * MIN },
+        { type: 'gasto', amount: 7000, date: '2026-12-12', description: 'Taxi', pendingMs: MIN }, // de antes del día del saldo
+        { type: 'ingreso', amount: 20000, date: '2026-12-15', description: 'Venta', pendingMs: 24 * 60 * MIN },
+        { type: 'gasto', amount: 9000, date: '2026-12-20', description: 'Cine', pendingMs: 0 }, // futuro
+      ],
+    };
+    const bodies = [
+      base,
+      { ...base, balance: null },
+      { ...base, balance: null, expenses: base.expenses.filter((e) => e.type === 'gasto') },
+      { ...base, balance: 0, sources: [{ kind: 'mesada' }], expenses: [] },
+    ];
+    const account = createFreeNumberService({ now: () => now });
+    await withApi(async (_api, base_) => {
+      for (const [i, data] of bodies.entries()) {
+        const me = await newUser();
+        // Se guarda por las rutas de siempre: lo mismo que haría la app al pasar el borrador a la cuenta.
+        const send = async (method, path, payload) => {
+          const res = await fetch(base_ + path, {
+            method,
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${me.token}` },
+            body: JSON.stringify(payload),
+          });
+          assert.ok(res.ok, `${path} ${res.status}`);
+        };
+        await send('POST', '/money-profile/welcome', { balance: data.balance, commitments: data.commitments });
+        await send('PUT', '/money-profile/sources', { sources: data.sources });
+        // Las horas reales son las de esta prueba: se llevan a las del «hoy» fijo (`createdOn` es B04-8).
+        await q(`UPDATE perfiles_financieros SET saldo_at = $2 WHERE usuario_id = $1 AND saldo_at IS NOT NULL`, [
+          me.id,
+          ago(data.balancePendingMs),
+        ]);
+        await q(`UPDATE compromisos SET created_at = '2026-12-13T17:00:00Z' WHERE usuario_id = $1`, [me.id]);
+        for (const e of data.expenses) {
+          await tx(me.id, e.type, e.amount, e.description, e.date, { registeredAt: ago(e.pendingMs) });
+        }
+        assert.deepEqual(guestFree(data, now), await account.getFree(me.id), `caso ${i}`);
+      }
+    });
+    assert.equal(guestFree(base, now).money, 1_512_000.22);
   },
 );

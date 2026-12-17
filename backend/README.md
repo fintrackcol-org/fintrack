@@ -133,6 +133,7 @@ Reglas:
 | `REMINDERS_ENABLED` | No | `true` | Con `false` no corre el programador del recordatorio diario. |
 | `REMINDER_CHECK_INTERVAL_MS` | No | `60000` | Cada cuánto revisa qué recordatorios tocan, en milisegundos. |
 | `TRUST_PROXY` | No | `1` | Cantidad de proxies delante del servidor (0 en local). Necesario detrás de un proxy para que el límite de intentos use la IP real del cliente. |
+| `GUEST_FREE_ENABLED` | No | `false` | Con `true` responde `POST /liquidity/free/guest` (número libre sin cuenta); si no, 404. En producción espera la puerta legal del contrato B04-1 §9. |
 | `PORT` | No | `3000` | Puerto HTTP. Render lo define automáticamente. |
 | `CORS_ORIGIN` | No | `http://localhost:5173` | Origen(es) permitidos del frontend, separados por coma y sin barra final. Vacío = cualquier origen (solo desarrollo). |
 | `NODE_ENV` | No | `production` | Entorno de ejecución. Por defecto `development`. |

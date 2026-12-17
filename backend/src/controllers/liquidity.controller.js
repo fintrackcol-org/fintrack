@@ -2,6 +2,7 @@ import { AppError } from '../errors/app-error.js';
 import { MAX_DAYS, getLiquidity as project } from '../services/liquidity.service.js';
 import { t } from '../i18n/index.js';
 import { getFree } from '../services/free-number.service.js';
+import { guestFree } from '../services/guest-free.service.js';
 
 /**
  * Ninguna respuesta del número libre se guarda en una caché (B03-1 R18), tampoco las de error.
@@ -24,6 +25,17 @@ export function noStore(req, res, next) {
  */
 export async function getFreeNumber(req, res) {
   res.json(await getFree(req.userId));
+}
+
+/**
+ * `POST /api/v1/liquidity/free/guest`: el número libre sin cuenta (contrato B04-1 V1.4 §5.6). No mira
+ * `Authorization`, no toca la base y no guarda nada.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {void}
+ */
+export function postGuestFree(req, res) {
+  res.json(guestFree(req.body));
 }
 
 /**

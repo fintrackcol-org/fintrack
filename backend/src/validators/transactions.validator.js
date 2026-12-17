@@ -11,7 +11,7 @@ const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Lo más que un movimiento puede esperar en la cola del dispositivo (180 días). */
-const MAX_PENDING_MS = 180 * 24 * 60 * 60 * 1000;
+export const MAX_PENDING_MS = 180 * 24 * 60 * 60 * 1000;
 const TYPES = ['ingreso', 'gasto'];
 const PERIODS = ['week', 'month', 'year'];
 const MAX_INSTALLMENTS = 48;
