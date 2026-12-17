@@ -170,10 +170,12 @@ Es un **destino** sugerido, no un método de G3. Acciones [P]: `emergency_fund`,
 | D1 | No hay deudas simulables | `no_recommendation` | — | `no_debts` | [P] |
 | D2 | `extra` = 0 | `recommended` | `order_obligations`: el orden por vencimiento, sin abonos | `no_surplus` | [A] B21-2 |
 | D3 | `free.status = "negative"`, o sin capacidad (`even` o `short`) | `recommended` | `order_obligations` | `free_deficit` o `no_capacity` | [A] B21-2 + [H] «nunca abonos sin capacidad» |
-| D4 | Alguna deuda simulada con tasa `unknown` | **`provisional`** | `snowball`, con aviso `rate_unknown` | `rate_unknown` | [David 5]; [H] |
+| D4 | Hay preferencia («ver avances» o «menos intereses») y alguna deuda simulada con tasa `unknown` | **`provisional`** | `snowball`, con aviso `rate_unknown` | `rate_unknown` | [David 5]; [H] |
 | D5 | Preferencia «ver avances» | `recommended` solo con capacidad comprobada y número libre `ok`; si no, `provisional` | `snowball` | `preference_progress` | [H] |
 | D6 | Preferencia «menos intereses», tasas conocidas | `recommended` solo con capacidad comprobada y número libre `ok`; si no, `provisional` | `avalanche` | `preference_interest` | [H] |
-| D7 | Sin preferencia | `no_recommendation` | Sin método. Se muestran las dos opciones comparadas | `no_preference` | [David 5] |
+| D7 | Sin preferencia | `no_recommendation` | Sin método. Se muestran las dos opciones comparadas; con alguna tasa `unknown`, con el aviso `rate_unknown` | `no_preference` | [David 5] |
+
+**Por qué D4 solo aplica con preferencia** [David 5]: sin preferencia no hay método predeterminado, tampoco con tasas desconocidas. Ahí va D7, y la regla del catálogo para tasas desconocidas se cumple con el aviso `rate_unknown`.
 
 **Viabilidad comparada (siempre que haya deudas simulables) [P].** El resultado trae `options` con `avalanche` y `snowball`. De cada una copia del escenario del motor:
 - `finished`: `limits` vacío;
@@ -186,7 +188,7 @@ Así se ve si un escenario no termina o si sus intereses están incompletos, **s
 - Si ninguna de las dos termina, ninguna se presenta como viable.
 
 **Notas.**
-- `negative_amortization` e `interest_only`: el aviso del motor va siempre junto a esa deuda [A: B20-1 §6].
+- `negative_amortization` e `interest_only`: el aviso del motor va siempre junto a esa deuda [A: B20-1 §6]. Si el método indicado (D4, D5 o D6) deja una deuda con `negative_amortization` después de otras, el texto dice que mientras tanto esa deuda sigue creciendo [A: B20-1 §6, «Para B21-1»; caso C03].
 - **Se retira la regla del catálogo de tasas parecidas** («±3 puntos E.A. → bola de nieve»): sería un método predeterminado, y David decidió que no lo hay [David 5].
 - **Nunca** se dice cuánto «ahorra» un método [A: B20-1 §4 y §6].
 - La preferencia es un parámetro opcional de la consulta, no un dato guardado [P].
@@ -345,6 +347,7 @@ Regla [David]: «este método suele servir cuando…», nunca «haz esto», y si
 | `emergency_fund_first_step` | «Un fondo para imprevistos suele ser el primer destino del ahorro. El primer paso es reunir el equivalente a un mes de gastos esenciales.» |
 | `save_first` | «Apartar apenas entra la plata suele ayudar a que el ahorro no dependa de lo que sobre.» |
 | `save_first_lesson_only` | «Apartar apenas entra la plata es una idea que se explica en esta lección.» (abre L19 y no ofrece activar nada) |
+| Deuda que crece y queda después de otras (`negative_amortization`) | «Con lo que se paga hoy, esta deuda sigue creciendo mientras se pagan las que van antes.» |
 | Deuda, opción con `scenario_not_finished` | «Con este monto extra, este escenario no termina dentro de lo que el simulador alcanza a calcular.» |
 | Consecuencia (en `priority_obligations` y `order_obligations`) | «Algunos pagos atrasados pueden traer consecuencias, como el corte de un servicio o un reporte en el historial de crédito. Esas consecuencias cambian de un pago a otro.» [David 6] |
 
@@ -410,7 +413,7 @@ No se usan: «deberías», «tienes que», «revisa», «haz», «tómalo», «g
 | RS14 | Libre > 0, G2 desplegado con `capacityStatus = null` (falta `essential_expenses`), `currentStep = 1` | S6 `provisional`, con `essential_expenses` en `missing`, `actionAvailable: true` (disponibilidad técnica, no capacidad) |
 | RS15 | `missing_data` y G2 `very_high` | S1 (el presupuesto sale por B1; el ahorro no sugiere nada) |
 
-**Deuda, B21-2 (16 casos)**
+**Deuda, B21-2 (18 casos)**
 
 | Caso | Entrada | Sale |
 |---|---|---|
@@ -430,6 +433,8 @@ No se usan: «deberías», «tienes que», «revisa», «haz», «tómalo», «g
 | RD14 | G2 desplegado con `capacityStatus = null`, libre `ok`, preferencia «ver avances» | D5 `provisional`, con el `missing` de G2 |
 | RD15 | Sin preferencia; ninguno de los dos escenarios termina | D7: ninguna opción se presenta como viable; `scenario_not_finished` en las dos |
 | RD16 | Preferencia «ver avances», G2 `surplus`, libre `ok`; bola de nieve da `balance_limit_exceeded` | D5 `provisional` con `scenario_not_finished`; el método sigue siendo `snowball` |
+| RD17 | Sin preferencia y una tasa `unknown` | D7: las dos opciones, sin método, con aviso `rate_unknown` (D4 no aplica) |
+| RD18 | Caso C03 del motor (`gota` en `negative_amortization`, `amigo` sin tasa), preferencia «ver avances» | D4: `snowball` provisional; el texto dice que `gota` sigue creciendo mientras se paga `amigo` |
 
 **Generales (11 casos)**
 
@@ -447,7 +452,7 @@ No se usan: «deberías», «tienes que», «revisa», «haz», «tómalo», «g
 | RG10 | Una fuente no disponible va en `unavailable`, nunca como cero ni «no» |
 | RG11 | Ningún texto de §12 usa formas imperativas ni promesas (revisión de texto) |
 
-**Total: 62 casos** (20 + 15 + 16 + 11).
+**Total: 64 casos** (20 + 15 + 18 + 11).
 
 ---
 
