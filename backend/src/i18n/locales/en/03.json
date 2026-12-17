@@ -1,7 +1,10 @@
 {
   "Días para la fecha límite: {daysLeft}. Hace falta {v2}.": "Days until the deadline: {daysLeft}. Still needed: {v2}.",
   "El archivo pesa más de 5 MB": "The file is larger than 5 MB",
-  "El audio es demasiado largo. Di una frase más corta.": "The audio is too long. Say a shorter sentence.",
+  "Lo que enviaste es demasiado grande. Inténtalo con algo más corto.": "What you sent is too large. Try something shorter.",
+  "Debe ser una fecha AAAA-MM-DD, de hoy a {MAX_CREATED_DAYS} días atrás": "It must be a YYYY-MM-DD date, from today to {MAX_CREATED_DAYS} days ago",
+  "Debe ser una lista de 1 a {MAX_SOURCES}": "It must be a list of 1 to {MAX_SOURCES}",
+  "Debe ser una lista de hasta {MAX_GUEST_EXPENSES}": "It must be a list of up to {MAX_GUEST_EXPENSES}",
   "El correo ya está registrado": "This email is already registered",
   "El cuerpo de la petición no es un JSON válido": "The request body isn't valid JSON",
   "El cuerpo de la petición no es válido": "The request body isn't valid",

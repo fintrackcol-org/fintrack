@@ -1,7 +1,10 @@
 {
   "Días para la fecha límite: {daysLeft}. Hace falta {v2}.": "Dias até o prazo: {daysLeft}. Ainda falta {v2}.",
   "El archivo pesa más de 5 MB": "O arquivo tem mais de 5 MB",
-  "El audio es demasiado largo. Di una frase más corta.": "O áudio é longo demais. Diga uma frase mais curta.",
+  "Lo que enviaste es demasiado grande. Inténtalo con algo más corto.": "O que você enviou é grande demais. Tente com algo mais curto.",
+  "Debe ser una fecha AAAA-MM-DD, de hoy a {MAX_CREATED_DAYS} días atrás": "Deve ser uma data AAAA-MM-DD, de hoje a {MAX_CREATED_DAYS} dias atrás",
+  "Debe ser una lista de 1 a {MAX_SOURCES}": "Deve ser uma lista de 1 a {MAX_SOURCES}",
+  "Debe ser una lista de hasta {MAX_GUEST_EXPENSES}": "Deve ser uma lista de até {MAX_GUEST_EXPENSES}",
   "El correo ya está registrado": "Este e-mail já está cadastrado",
   "El cuerpo de la petición no es un JSON válido": "O corpo da requisição não é um JSON válido",
   "El cuerpo de la petición no es válido": "O corpo da requisição não é válido",

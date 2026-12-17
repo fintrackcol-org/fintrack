@@ -1,5 +1,6 @@
 import { AppError } from '../errors/app-error.js';
 import { parseReminder } from './reminders.validator.js';
+import { MAX_PENDING_MS, parseCreateTransaction } from './transactions.validator.js';
 import { t } from '../i18n/index.js';
 
 const INCOME_TYPES = ['fecha_fija', 'sin_fecha'];
@@ -144,7 +145,7 @@ function readCommitment(source, details, prefix = '') {
     details.push({ field: `${prefix}secondDay`, problem: t('Solo va con un pago dos veces al mes') });
   }
   return {
-    name: name?.trim?.(),
+    name: typeof name === 'string' ? name.trim() : undefined,
     amount: rounded,
     dayOfMonth,
     kind,
@@ -348,7 +349,7 @@ function readSource(source, details, prefix) {
   const { kind, name, frequency = 'mensual', payDays = [], amount, low, high, lastMonths = [], workDays = null } = isObject(source) ? source : {};
   if (!SOURCE_KINDS.includes(kind)) details.push({ field: `${prefix}kind`, problem: t('Debe ser uno de: {join}', { join: SOURCE_KINDS.join(', ') }) });
   if (!FREQUENCIES.includes(frequency)) details.push({ field: `${prefix}frequency`, problem: t('Debe ser uno de: {join}', { join: FREQUENCIES.join(', ') }) });
-  const cleanName = typeof name === 'string' && name.trim() ? name.trim() : DEFAULT_NAMES[kind] ?? t('Ingreso');
+  const cleanName = typeof name === 'string' && name.trim() ? name.trim() : (typeof kind === 'string' && DEFAULT_NAMES[kind]) || t('Ingreso');
   if (cleanName.length > MAX_NAME_LENGTH) details.push({ field: `${prefix}name`, problem: t('Máximo {MAX_NAME_LENGTH} caracteres', { MAX_NAME_LENGTH }) });
   if (!Array.isArray(payDays) || payDays.length > MAX_PAY_DAYS || !payDays.every(isDayOfMonth)) {
     details.push({ field: `${prefix}payDays`, problem: t('Hasta {MAX_PAY_DAYS} días entre 1 y 31', { MAX_PAY_DAYS }) });
@@ -368,7 +369,7 @@ function readSource(source, details, prefix) {
     low: readOptionalAmount(low, `${prefix}low`, details),
     high: readOptionalAmount(high, `${prefix}high`, details),
     lastMonths: Array.isArray(lastMonths)
-      ? lastMonths.map((m, i) => readOptionalAmount(m, `${prefix}lastMonths[${i}]`, details) ?? 0)
+      ? lastMonths.slice(0, MAX_LAST_MONTHS).map((m, i) => readOptionalAmount(m, `${prefix}lastMonths[${i}]`, details) ?? 0)
       : [],
     workDays,
   };
@@ -390,6 +391,89 @@ export function parseSources(body) {
   }
   const details = [];
   const clean = sources.map((s, i) => readSource(s, details, `sources[${i}].`));
+  throwIfInvalid(details);
+  return clean;
+}
+
+/** Lo más viejo que puede ser el alta de un pago anotado sin cuenta (contrato B04-1 §2.5). */
+const MAX_CREATED_DAYS = 31;
+
+/**
+ * Lee `createdOn`: el día en que la persona anotó un pago, de hoy a 31 días atrás (contrato B04-1 §2.5).
+ * @param {unknown} source El pago.
+ * @param {string} today AAAA-MM-DD de la persona.
+ * @param {FieldProblem[]} details
+ * @param {string} [prefix]
+ * @returns {string} Solo sirve si `details` sigue vacío.
+ */
+export function readCreatedOn(source, today, details, prefix = '') {
+  const value = isObject(source) ? source.createdOn : undefined;
+  const oldest = new Date(Date.parse(`${today}T00:00:00Z`) - MAX_CREATED_DAYS * 86_400_000).toISOString().slice(0, 10);
+  if (!isDate(value) || value > today || value < oldest) {
+    details.push({ field: `${prefix}createdOn`, problem: t('Debe ser una fecha AAAA-MM-DD, de hoy a {MAX_CREATED_DAYS} días atrás', { MAX_CREATED_DAYS }) });
+  }
+  return value;
+}
+
+/** Lo mismo que un lote de `/sync/batch`. */
+const MAX_GUEST_EXPENSES = 200;
+
+/** Lo único que se lee de cada gasto del invitado: ni tarjeta, ni otra moneda, ni datos de cuenta. */
+const GUEST_EXPENSE_FIELDS = ['amount', 'type', 'date', 'description', 'category', 'pendingMs'];
+
+/**
+ * @param {unknown} source
+ * @param {FieldProblem[]} details
+ * @param {string} prefix
+ * @returns {ReturnType<typeof parseCreateTransaction>|undefined} `undefined` si algo no sirve.
+ */
+function readGuestExpense(source, details, prefix) {
+  const fields = isObject(source) ? GUEST_EXPENSE_FIELDS.filter((f) => f in source).map((f) => [f, source[f]]) : [];
+  try {
+    return parseCreateTransaction(Object.fromEntries(fields));
+  } catch (err) {
+    if (!(err instanceof AppError)) throw err;
+    details.push(...err.details.map((d) => ({ ...d, field: prefix + d.field })));
+    return undefined;
+  }
+}
+
+/**
+ * Valida el cuerpo de `POST /liquidity/free/guest` (contrato B04-1 V1.4 §5.6). Lo que no está en la
+ * lista (`today`, `userId`, las respuestas del primer paso) se ignora.
+ * @param {unknown} body
+ * @param {string} today AAAA-MM-DD en Bogotá.
+ * @returns {{ balance: number|null, balancePendingMs: number, commitments: Array<NewCommitment & { createdOn: string }>, sources: import('../services/income.logic.js').IncomeSource[], expenses: object[] }}
+ * @throws {AppError} 400 o 422 `VALIDATION_ERROR`.
+ */
+export function parseGuestFree(body, today) {
+  if (!isObject(body)) throw invalidBody();
+  const { balancePendingMs = 0, commitments = [], sources, expenses = [] } = body;
+  const details = [];
+  const { balance } = readProfile({ balance: body.balance }, details);
+  if (!Number.isInteger(balancePendingMs) || balancePendingMs < 0 || balancePendingMs > MAX_PENDING_MS) {
+    details.push({ field: 'balancePendingMs', problem: t('Debe ser un entero de 0 a 180 días en milisegundos') });
+  }
+  if (!Array.isArray(commitments) || commitments.length > MAX_COMMITMENTS) {
+    details.push({ field: 'commitments', problem: t('Debe ser una lista de hasta {MAX_COMMITMENTS}', { MAX_COMMITMENTS }) });
+  }
+  if (!Array.isArray(sources) || sources.length === 0 || sources.length > MAX_SOURCES) {
+    details.push({ field: 'sources', problem: t('Debe ser una lista de 1 a {MAX_SOURCES}', { MAX_SOURCES }) });
+  }
+  if (!Array.isArray(expenses) || expenses.length > MAX_GUEST_EXPENSES) {
+    details.push({ field: 'expenses', problem: t('Debe ser una lista de hasta {MAX_GUEST_EXPENSES}', { MAX_GUEST_EXPENSES }) });
+  }
+  throwIfInvalid(details);
+  const clean = {
+    balance,
+    balancePendingMs,
+    commitments: commitments.map((c, i) => ({
+      ...readCommitment(c, details, `commitments[${i}].`),
+      createdOn: readCreatedOn(c, today, details, `commitments[${i}].`),
+    })),
+    sources: sources.map((s, i) => readSource(s, details, `sources[${i}].`)),
+    expenses: expenses.map((e, i) => readGuestExpense(e, details, `expenses[${i}].`)),
+  };
   throwIfInvalid(details);
   return clean;
 }

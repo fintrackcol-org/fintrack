@@ -295,15 +295,18 @@ export function expectedIncomeFor({ sources, from, to }) {
 }
 
 /**
- * `tipo_ingreso` de siempre (compatibilidad): con fecha fija si alguna fuente fija tiene días.
+ * `tipo_ingreso` de siempre (compatibilidad): con fecha fija si alguna fuente, de cualquier tipo, tiene
+ * días (contrato B04-1 DB10). Sirve igual a la cuenta y al invitado.
  * @param {IncomeSource[]} sources
  * @returns {{ incomeType: 'fecha_fija'|'sin_fecha'|null, payDays: number[] }}
  */
 export function legacyIncomeType(sources) {
   if (sources.length === 0) return { incomeType: null, payDays: [] };
-  const fixedDays = sources
-    .filter((s) => ['sueldo', 'mesada', 'comisiones'].includes(s.kind))
-    .flatMap((s) => s.payDays);
-  const payDays = [...new Set(fixedDays)].sort((a, b) => a - b).slice(0, 4);
+  // shortcut: el perfil guarda hasta 4 días (B03-1). Si hay más, primero los de sueldo, mesada y
+  // comisiones, como siempre; subir el tope exige cambiar ese contrato.
+  const isFixed = (s) => ['sueldo', 'mesada', 'comisiones'].includes(s.kind);
+  const daysOf = (list) => list.flatMap((s) => s.payDays).sort((a, b) => a - b);
+  const days = [...daysOf(sources.filter(isFixed)), ...daysOf(sources.filter((s) => !isFixed(s)))];
+  const payDays = [...new Set(days)].slice(0, 4).sort((a, b) => a - b);
   return payDays.length > 0 ? { incomeType: 'fecha_fija', payDays } : { incomeType: 'sin_fecha', payDays: [] };
 }

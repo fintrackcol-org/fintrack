@@ -1401,6 +1401,92 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               example: { error: { code: INTERNAL_ERROR, message: Error interno del servidor } }
+  /liquidity/free/guest:
+    post:
+      tags: [Liquidity]
+      summary: Libre hasta tu próximo ingreso, sin cuenta (B04-7, contrato B04-1 V1.4 §5.6)
+      description: |
+        El mismo cálculo de `GET /liquidity/free` con los datos que manda el celular. **No guarda nada**,
+        no lee ni escribe la base y no mira `Authorization`. El «hoy» lo pone el servidor en hora de
+        Bogotá; moneda COP; tarjetas, deudas y metas van vacías. Se ignora todo campo que no esté en la
+        lista (`today`, `userId`...), incluidas por ahora `debts`, `improveFirst` y `usuallyEnough`: el
+        primer paso (`firstStep`) lo agrega B02-7. Solo lo anotado después del saldo cambia la plata; lo
+        anterior sirve para reconocer un pago ya hecho con el mismo nombre. Dos pagos con el mismo nombre
+        cuentan como uno, igual que en la cuenta. Límite propio: 60 por IP y minuto. Apagada por defecto
+        (`GUEST_FREE_ENABLED`): responde 404.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GuestFreeInput" }
+            example:
+              balance: 300000
+              balancePendingMs: 5400000
+              commitments: [{ name: Cuota del celular, amount: 180000, frequency: once, startDate: "2026-12-18", createdOn: "2026-12-16" }]
+              sources: [{ kind: sueldo, name: Sueldo, payDays: [30] }]
+              expenses: [{ amount: 8000, type: gasto, date: "2026-12-16", description: Almuerzo, category: Comida, pendingMs: 600000 }]
+      responses:
+        "200":
+          description: El número o los datos que faltan
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FreeUntilIncome" }
+              examples:
+                normal:
+                  summary: El ejemplo de la entrada, si hoy es 16-dic-2026 en Bogotá
+                  value: {"status": "ok", "today": "2026-12-16", "currency": "COP", "money": 292000, "free": 112000, "shortfall": 0, "perDay": 8000, "days": 14, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 180000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 180000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+        "400":
+          description: "VALIDATION_ERROR — el cuerpo no es un objeto JSON"
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: "NOT_FOUND — la ruta está apagada"
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: "PAYLOAD_TOO_LARGE — el cuerpo pasa de 100 kB"
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: "VALIDATION_ERROR — `details[].field` dice el campo, por ejemplo `commitments[0].createdOn`"
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429":
+          description: "RATE_LIMITED — espera lo que diga `Retry-After`"
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: "INTERNAL_ERROR — nunca trae cifra ni datos de la persona"
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /money-profile/plan:
     get:
       tags: [MoneyProfile]
@@ -4555,6 +4641,47 @@ components:
         commitments:
           type: array
           items: { $ref: "#/components/schemas/Commitment" }
+    GuestFreeInput:
+      type: object
+      required: [sources]
+      properties:
+        balance: { type: number, nullable: true, minimum: 0, maximum: 9999999999.99, description: "El saldo que escribió la persona, sin restarle gastos; `null` si no lo dijo" }
+        balancePendingMs: { type: integer, minimum: 0, maximum: 15552000000, default: 0, description: "Hace cuánto dijo el saldo, en ms (hasta 180 días)" }
+        commitments:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [name, amount, createdOn]
+            description: "Mismas reglas que `POST /money-profile/commitments`, más `createdOn`"
+            properties:
+              name: { type: string, maxLength: 60 }
+              amount: { type: number, minimum: 0.01 }
+              kind: { type: string, enum: [fixed, subscription], default: fixed }
+              frequency: { type: string, enum: [monthly, yearly, twice_monthly, biweekly, weekly, once], default: monthly }
+              dayOfMonth: { type: integer, minimum: 1, maximum: 31 }
+              secondDay: { type: integer, nullable: true, minimum: 1, maximum: 31 }
+              month: { type: integer, nullable: true, minimum: 1, maximum: 12 }
+              startDate: { type: string, format: date, nullable: true }
+              createdOn: { type: string, format: date, description: "Día en que se anotó, de hoy a 31 días atrás" }
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: { $ref: "#/components/schemas/IncomeSource" }
+        expenses:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [amount, type, date, description]
+            properties:
+              amount: { type: number, minimum: 0.01 }
+              type: { type: string, enum: [gasto, ingreso] }
+              date: { type: string, format: date }
+              description: { type: string, maxLength: 200 }
+              category: { type: string, nullable: true }
+              pendingMs: { type: integer, minimum: 0, maximum: 15552000000, default: 0, description: "Hace cuánto se anotó, en ms" }
     FreeUntilIncome:
       type: object
       additionalProperties: false

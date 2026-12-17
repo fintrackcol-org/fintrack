@@ -55,6 +55,28 @@ export function toCents(x, limit = FIELD) {
 }
 
 const units = (c) => Number(c) / 100;
+
+/**
+ * La plata de hoy de un invitado (contrato B04-1 V1.4 §5.6), con la misma regla de `readMoney` para una
+ * cuenta recién creada en la bienvenida. Con saldo: el saldo más lo anotado después de decirlo y con
+ * fecha desde ese día. Sin saldo: todo lo anotado, solo si da más de 0. Nada con fecha futura cuenta.
+ * @param {{ balance: number|null, balancePendingMs: number, balanceOn: string, today: string,
+ *   entries: { type: string, amount: number, date: string, pendingMs?: number }[] }} data
+ *   `balanceOn`: día (AAAA-MM-DD) en que dijo el saldo. `pendingMs`: hace cuánto se anotó cada cosa.
+ * @returns {string|null} Monto como el texto exacto que daría la base, o `null` si no hay de dónde partir.
+ */
+export function guestMoney({ balance, balancePendingMs, balanceOn, today, entries }) {
+  const said = balance !== null;
+  let total = said ? toCents(balance.toFixed(2)) : 0n;
+  for (const e of entries) {
+    if (e.date > today) continue;
+    if (said && ((e.pendingMs ?? 0) >= balancePendingMs || e.date < balanceOn)) continue;
+    const amount = toCents(e.amount.toFixed(2));
+    total += e.type === 'ingreso' ? amount : -amount;
+  }
+  return said || total > 0n ? units(total).toFixed(2) : null;
+}
+
 const daysBetween = (from, to) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 

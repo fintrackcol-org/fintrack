@@ -30,7 +30,8 @@ import {
   linkRouter,
   webhookRouter,
 } from './routes/whatsapp.routes.js';
-import { createAiRateLimit, createAuthRateLimit } from './middlewares/rate-limit.middleware.js';
+import { noStore } from './controllers/liquidity.controller.js';
+import { createAiRateLimit, createAuthRateLimit, createGuestRateLimit } from './middlewares/rate-limit.middleware.js';
 import { notFound } from './middlewares/not-found.middleware.js';
 import { securityHeaders } from './middlewares/security-headers.middleware.js';
 import { metricsMiddleware, metricsRouter } from './middlewares/metrics.middleware.js';
@@ -69,6 +70,14 @@ export function createApp() {
   app.use(regionMiddleware);
   // Va antes de `express.json()`: la firma de Meta se valida sobre el cuerpo original (FT-0029).
   app.use('/api/v1/whatsapp/webhook', webhookRouter);
+  // Invitado sin cuenta (B04-7): apagada responde 404. Va antes de `express.json()` para que `no-store`
+  // salga también en un 400 o 413 y para frenar el exceso sin leer el cuerpo.
+  app.post(
+    '/api/v1/liquidity/free/guest',
+    noStore,
+    (req, res, next) => (env.guestFreeEnabled ? next() : notFound(req, res)),
+    createGuestRateLimit(),
+  );
   app.use(express.json());
   app.use(healthRoutes);
   // Un solo contador por IP para todo lo que prueba contraseñas, borrar la cuenta incluido (FT-0017).
