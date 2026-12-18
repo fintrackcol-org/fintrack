@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -73,15 +74,71 @@ def test_esperado_json_al_dia_con_el_codigo():
     assert guardado["personas"] == esperado_sin_base()
 
 
-def test_frena_con_una_base_que_no_es_local(monkeypatch):
-    for url in ["postgresql://u:p@qa.render.com/fintrack", "host=db.supabase.co dbname=fintrack"]:
-        monkeypatch.setenv("DATABASE_URL", url)
-        monkeypatch.delenv("SIMULADOR_PERMITIDO", raising=False)
-        with pytest.raises(SystemExit, match="no es la base local"):
-            generar.url_permitida()
+@pytest.mark.parametrize("url, entorno", [
+    ("postgresql://u:p@qa.render.com/fintrack", {}),
+    ("host=db.supabase.co dbname=fintrack", {}),
+    ("postgresql://u:p@localhost/db?host=prod.example.com", {}),
+    ("postgresql://u:p@/db?host=prod.example.com", {}),
+    ("postgresql://u:p@localhost/db?hostaddr=10.9.9.9", {}),
+    ("host=localhost hostaddr=10.9.9.9 dbname=f", {}),
+    ("host=/tmp,prod.example.com dbname=f", {}),
+    ("dbname=f", {"PGHOST": "prod.example.com"}),
+    ("dbname=f", {"PGHOSTADDR": "10.9.9.9"}),
+    ("dbname=f", {"PGSERVICE": "prod"}),
+    ("service=prod", {}),
+    ("POSTGRES://u:p@[2001:db8::1]/f", {}),
+    ("esto no es una url", {}),
+])
+def test_frena_con_una_base_que_no_es_local(monkeypatch, url, entorno):
+    for var in ("PGHOST", "PGHOSTADDR", "PGSERVICE", "SIMULADOR_PERMITIDO"):
+        monkeypatch.delenv(var, raising=False)
+    for var, valor in entorno.items():
+        monkeypatch.setenv(var, valor)
+    monkeypatch.setenv("DATABASE_URL", url)
+    with pytest.raises(SystemExit, match="no es la base local"):
+        generar.url_permitida()
+
+
+def test_deja_pasar_la_base_local(monkeypatch):
+    for var in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
+        monkeypatch.delenv(var, raising=False)
     for url in ["postgresql://u:p@127.0.0.1:5434/fintrack", "postgresql://u:p@localhost/f", "dbname=fintrack"]:
         monkeypatch.setenv("DATABASE_URL", url)
         assert generar.url_permitida() == url
+
+
+def test_muchas_semillas_respetan_las_reglas_de_la_base():
+    ahora = datetime(2027, 2, 28, 23, 59, tzinfo=generar.ZONA)
+    for semilla in range(400):
+        for p in generar.generar(semilla, ahora):
+            for t in p.filas.get("tarjetas", []):
+                assert t["deuda_base"] >= 0, semilla
+            for tabla, filas in p.filas.items():
+                assert all(f.get("monto", 1) > 0 for f in filas), (semilla, tabla)
+            assert all(t["fecha"] > p.hoy - generar.timedelta(days=generar.DIAS + 5)
+                       for t in p.filas["transacciones"] if t["tipo"] == "ingreso"), semilla
+
+
+def persona_a_mano():
+    p = generar.Persona(generar.np.random.default_rng(0), datetime(2026, 12, 18, 9, tzinfo=generar.ZONA), "x", "A", set())
+    p.movimiento("ingreso", 100_000, "Pago", p.dia(5), "freelance")
+    return p
+
+
+def test_esperado_cuenta_bien_los_bordes():
+    p = persona_a_mano()
+    p.movimiento("gasto", 20_000, "Justo en el borde", p.dia(1), "otros")  # cuenta: hasta 20.000
+    p.movimiento("gasto", 20_100, "Pasado del borde", p.dia(1), "otros")
+    p.movimiento("gasto", 5_000, "Almuerzo", p.dia(1), "alimentacion", kakeibo="necesidad")
+    p.movimiento("gasto", 5_000, "Tinto", p.dia(1), "alimentacion", kakeibo="deseo")
+    p.movimiento("gasto", 60_000, "Borrado", p.dia(1), "otros", deleted_at=p.marca(p.dia(1)))
+    cargo = p.movimiento("gasto", 10_000, "Cargos del banco · X", p.dia(1), "otros")
+    p.fila("ajustes_tarjeta", transaccion_id=cargo["id"])
+    e = generar.esperado_de(p)
+    assert e["compras_pequenas_sin_necesidad"] == 2  # el borde y el tinto; no el cargo ni el borrado
+    assert e["deficit"] is False  # 60.100 vivos frente a 100.000; el borrado de 60.000 no cuenta
+    p.movimiento("gasto", 40_000, "Mercado", p.dia(1), "alimentacion")
+    assert generar.esperado_de(p)["deficit"] is True
 
 
 def test_casos_cubiertos_y_coherentes():
@@ -156,6 +213,12 @@ def revisar_en_la_base(tmp_path):
                           + (SELECT count(*) FROM tarjetas WHERE usuario_id = %(u)s AND deleted_at IS NULL AND deuda_base > 0)""") == p["deudas_activas"], email
             assert uno("""SELECT count(*) FROM vacas v WHERE v.creador_id = %(u)s AND v.personal
                           AND NOT EXISTS (SELECT 1 FROM vaca_aportes a WHERE a.vaca_id = v.id AND a.deleted_at IS NULL)""") == p["metas_sin_aportes"], email
+            assert uno("""SELECT count(*) FROM cuentas_personales c
+                          WHERE c.usuario_id = %(u)s AND c.saldada_at IS NULL
+                            AND coalesce((SELECT sum(a.monto) FROM abonos_cuenta a WHERE a.cuenta_id = c.id), 0)
+                                < c.monto / c.cuotas * (SELECT count(*) FROM generate_series(0, c.cuotas - 1) j
+                                  WHERE (c.primera_cuota + make_interval(months => j))::date
+                                        <= (now() AT TIME ZONE 'America/Bogota')::date)""") == p["deudas_atrasadas"], email
             etiquetados = uno("""SELECT count(*) FILTER (WHERE kakeibo IS NOT NULL)::float / greatest(count(*), 1)
                                  FROM transacciones WHERE usuario_id = %(u)s AND tipo = 'gasto'""")
             assert etiquetados < 0.4, email
@@ -206,8 +269,8 @@ def test_limpiar_no_toca_metas_con_personas_reales(tmp_path):
     codigo, texto = correr("generar.py", "--esperado", str(tmp_path / "e.json"))
     assert codigo == 0, texto
     with psycopg.connect(URL, autocommit=True) as conn:
-        otro = conn.execute("""INSERT INTO usuarios (email, password_hash) VALUES ('otro@cuenta-test.fintrack.test', 'x')
-                               RETURNING id""").fetchone()[0]
+        otro = conn.execute("INSERT INTO usuarios (email, password_hash) VALUES (%s, 'x') RETURNING id",
+                            [f"otro-{uuid.uuid4().hex}@cuenta-test.fintrack.test"]).fetchone()[0]
         vaca = None
         try:
             vaca = conn.execute("""SELECT v.id FROM vacas v JOIN usuarios u ON u.id = v.creador_id
@@ -219,3 +282,4 @@ def test_limpiar_no_toca_metas_con_personas_reales(tmp_path):
         finally:
             conn.execute("DELETE FROM usuarios WHERE id = %s", [otro])
             conn.execute("DELETE FROM vacas WHERE id = %s", [vaca])
+            correr("limpiar.py")

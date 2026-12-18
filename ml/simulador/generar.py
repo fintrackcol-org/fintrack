@@ -17,11 +17,11 @@ import os
 import sys
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
-from urllib.parse import urlsplit
 from pathlib import Path
 
 import numpy as np
 import psycopg
+import psycopg.conninfo
 
 # Dominio reservado para pruebas (RFC 2606): nunca es el correo de una persona real.
 DOMINIO = "@simulador.rinde.test"
@@ -81,7 +81,7 @@ COMPRAS = [
 ]
 KAKEIBO = ["necesidad", "deseo", "cultura", "imprevisto"]
 EMOCIONES = ["valio_la_pena", "normal", "no_lo_necesitaba", "me_arrepiento"]
-METAS = ["Fondo de emergencia", "Viaje de fin de año", "Ahorrar algo"]  # limpiar.py las reconoce por nombre
+METAS = ["Fondo de emergencia", "Viaje de fin de año", "Ahorrar algo"]
 COMERCIOS_ATAJO = ["Supermercado", "Tienda en línea", "Plataforma de música", "Restaurante"]
 
 
@@ -89,6 +89,7 @@ class Persona:
     """Lo que se va a insertar de una persona y lo que se espera de ella."""
 
     def __init__(self, rng, ahora, codigo, perfil, casos):
+        ahora = ahora.astimezone(ZONA)  # «hoy» es el de Bogotá, aunque ahora venga en otra zona
         self.rng, self.ahora, self.hoy = rng, ahora, ahora.date()
         self.codigo, self.perfil, self.casos = codigo, perfil, casos
         self.id = nuevo_id(rng)
@@ -176,12 +177,14 @@ def ingresos_de(p, datos, rng):
                         frecuencia="quincenal" if quincenal else "mensual",
                         dias_pago=[15, 30] if quincenal else [30], monto_dicho=pesos(datos["ingreso"]),
                         monto_bajo=None, monto_alto=None, es_fijo=True, created_at=p.marca(p.dia(DIAS + 5)))
-        # Los últimos 3 meses de pagos en sus días reales (el 30 de febrero cae el último día).
+        # Los últimos 3 meses de pagos (6 quincenas o 3 meses) hasta hoy, en sus días reales: el 30 de
+        # febrero cae el último día. Siempre la misma cantidad, para que los conteos no dependan de la fecha.
         fechas = []
-        for k in range(1, 4):
+        for k in range(0, 5):
             mes = sumar_meses(p.hoy.replace(day=1), -k)
             ultimo = (sumar_meses(mes, 1) - timedelta(days=1)).day
-            fechas += [mes.replace(day=min(d, ultimo)) for d in fuente["dias_pago"]]
+            fechas += [f for d in reversed(fuente["dias_pago"]) if (f := mes.replace(day=min(d, ultimo))) <= p.hoy]
+        fechas = fechas[: 3 * len(fuente["dias_pago"])]
         monto = datos["ingreso"] / len(fuente["dias_pago"])
         return [p.movimiento("ingreso", monto, "Sueldo", f, "salario", fuente_id=fuente["id"]) for f in fechas]
     # Variable: pagos sueltos de proyectos o del día a día, con montos que cambian mucho.
@@ -239,13 +242,15 @@ def deudas_de(p, rng):
         completas = vencidas - 1 if parcial else int(rng.integers(0, vencidas + 1))
         abonos = [cuota] * completas + ([cuota // 2] if parcial else [])
         p.pago_parcial |= parcial
-        p.deudas_atrasadas += len(abonos) < vencidas or parcial
+        if completas < vencidas:  # quedó debiendo alguna cuota vencida (la parcial no la completa)
+            p.deudas_atrasadas += 1
         prestamo = primera - timedelta(days=30)
         cuenta = p.fila("cuentas_personales", id=nuevo_id(rng), usuario_id=p.id, tipo="por_pagar",
                         persona=personas[i], monto=cuota * cuotas,
                         # Como syncNextDueDate: la fecha límite es la próxima cuota sin pagar completa.
                         fecha_limite=sumar_meses(primera, completas), fecha_prestamo=prestamo, cuotas=cuotas,
-                        frecuencia="mensual", primera_cuota=primera, saldada_at=None, created_at=p.marca(prestamo))
+                        frecuencia="mensual", primera_cuota=primera, saldada_at=None,
+                        created_at=p.marca(max(prestamo, p.dia(DIAS))))
         for n, valor in enumerate(abonos):
             fecha = min(sumar_meses(primera, n), p.hoy)
             gasto = p.movimiento("gasto", valor, f"Abono a {cuenta['persona']}", fecha, "otros")
@@ -259,7 +264,7 @@ def deudas_de(p, rng):
                          nivel="clasica", ultimos4=f"{int(rng.integers(0, 10_000)):04d}", cupo_total=3_000_000,
                          dia_pago=int(rng.integers(1, 29)), dia_corte=None, created_at=p.marca(p.dia(DIAS)))
         for atras in (60, 30):
-            pago = pesos(rng.uniform(100_000, 300_000))
+            pago = min(pesos(rng.uniform(100_000, 300_000)), deuda // 3)  # la deuda nunca baja de cero
             deuda -= pago
             p.fila("pagos_tarjeta", id=nuevo_id(rng), usuario_id=p.id, tarjeta_id=tarjeta["id"], monto=pago,
                    fecha=p.dia(atras), created_at=p.marca(p.dia(atras)))
@@ -369,18 +374,38 @@ def generar(semilla, ahora):
     return [armar(rng, ahora, codigo, perfil, casos) for codigo, perfil, casos in PERSONAS]
 
 
+def destino_local(url):
+    """Si todos los servidores a los que iría libpq son de este computador (URL, conninfo o variables PG*)."""
+    try:
+        d = psycopg.conninfo.conninfo_to_dict(url)
+    except psycopg.Error:
+        return False
+    if d.get("service") or os.environ.get("PGSERVICE"):
+        return False
+    hosts = d.get("host") or os.environ.get("PGHOST") or ""
+    direcciones = d.get("hostaddr") or os.environ.get("PGHOSTADDR") or ""
+    return (all(h.lower() in HOSTS_LOCALES or h.startswith("/") for h in hosts.split(",") if h)
+            and all(a in ("127.0.0.1", "::1") for a in direcciones.split(",") if a))
+
+
 def url_permitida():
     """DATABASE_URL, solo si es la base local. En QA, David lo corre con SIMULADOR_PERMITIDO=1."""
     url = os.environ.get("DATABASE_URL")
     if not url:
         sys.exit("Falta DATABASE_URL (ver ml/README.md).")
-    try:
-        host = (urlsplit(url).hostname if "://" in url else psycopg.conninfo.conninfo_to_dict(url).get("host")) or "localhost"
-    except (ValueError, psycopg.Error):
-        sys.exit("DATABASE_URL no se entiende.")
-    if host.lower() not in HOSTS_LOCALES and not host.startswith("/") and os.environ.get("SIMULADOR_PERMITIDO") != "1":
+    if os.environ.get("SIMULADOR_PERMITIDO") != "1" and not destino_local(url):
         sys.exit("DATABASE_URL no es la base local. Si de verdad es QA, pon SIMULADOR_PERMITIDO=1. Nunca en producción.")
     return url
+
+
+def conectar(url):
+    """Conecta y, antes de cualquier consulta, revisa otra vez a qué servidor quedó conectado."""
+    conn = psycopg.connect(url)
+    host = conn.info.host or ""
+    if os.environ.get("SIMULADOR_PERMITIDO") != "1" and not (host in HOSTS_LOCALES or host.startswith("/")):
+        conn.close()
+        sys.exit("La conexión no quedó en la base local. Nada se cambió.")
+    return conn
 
 
 def main():
@@ -397,13 +422,15 @@ def main():
     url = url_permitida()
     personas = generar(args.semilla, datetime.now(ZONA))
     try:
-        with psycopg.connect(url) as conn:  # una sola transacción: o quedan todos o ninguno
+        with conectar(url) as conn:  # una sola transacción: o quedan todos o ninguno
             if conn.execute("SELECT 1 FROM usuarios WHERE email LIKE %s LIMIT 1", ["%" + DOMINIO]).fetchone():
                 sys.exit("Ya hay usuarios simulados. Corre primero: python ml/simulador/limpiar.py")
             insertar(conn, personas)
     except psycopg.Error as error:
         # Sin el texto del error: puede traer valores o pedazos de DATABASE_URL.
-        sys.exit(f"No se pudo generar ({type(error).__name__}, SQLSTATE {getattr(error, 'sqlstate', None)}).")
+        pista = (" Quedaron metas del simulador sin dueño (alguien borró los usuarios a mano): bórralas en psql."
+                 if isinstance(error, psycopg.errors.UniqueViolation) else "")
+        sys.exit(f"No se pudo generar ({type(error).__name__}, SQLSTATE {getattr(error, 'sqlstate', None)}).{pista}")
 
     esperado = {"semilla": args.semilla, "dias": DIAS, "compra_pequena_cop": COMPRA_PEQUENA,
                 "personas": {p.email: esperado_de(p) for p in personas}}

@@ -12,13 +12,13 @@ import sys
 
 import psycopg
 
-from generar import DOMINIO, METAS, url_permitida
+from generar import DOMINIO, conectar, url_permitida
 
 PATRON = "%" + DOMINIO  # el dominio no trae _ ni %, que en LIKE son comodines
 
 
 def limpiar(url):
-    with psycopg.connect(url) as conn:  # una sola transacción
+    with conectar(url) as conn:  # una sola transacción: nunca queda un borrado a medias
         vacas = conn.execute(
             """DELETE FROM vacas v
                WHERE (v.creador_id IN (SELECT id FROM usuarios WHERE email LIKE %(p)s)
@@ -27,12 +27,8 @@ def limpiar(url):
                                       WHERE m.vaca_id = v.id AND u.email NOT LIKE %(p)s)
                       AND NOT EXISTS (SELECT 1 FROM vaca_aportes a
                                       WHERE a.vaca_id = v.id AND (a.usuario_id IS NULL OR a.usuario_id NOT IN
-                                            (SELECT id FROM usuarios WHERE email LIKE %(p)s))))
-                  -- Restos de un borrado a medias: meta personal del simulador sin dueño ni miembros ni aportes.
-                  OR (v.personal AND v.creador_id IS NULL AND v.nombre = ANY(%(metas)s)
-                      AND NOT EXISTS (SELECT 1 FROM vaca_miembros m WHERE m.vaca_id = v.id)
-                      AND NOT EXISTS (SELECT 1 FROM vaca_aportes a WHERE a.vaca_id = v.id AND a.usuario_id IS NOT NULL))""",
-            {"p": PATRON, "metas": METAS},
+                                            (SELECT id FROM usuarios WHERE email LIKE %(p)s))))""",
+            {"p": PATRON},
         ).rowcount
         usuarios = conn.execute("DELETE FROM usuarios WHERE email LIKE %s", [PATRON]).rowcount
     return usuarios, vacas
