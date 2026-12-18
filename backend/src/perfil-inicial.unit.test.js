@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// Reglas del perfil interno inicial (B02-6). El servidor las programa en B02-7: esta prueba trae
+// Reglas del perfil interno inicial (B02-6, perfil-2 en B02-6b). El servidor las programa en B02-7: esta prueba trae
 // un evaluador de referencia, escrito tal cual dice perfil_inicial.json, y comprueba los casos.
 
 const leer = (nombre) =>
@@ -41,7 +41,7 @@ function cumple(condicion, entradas) {
 
 /**
  * Evalúa las reglas en orden: gana la primera que se cumple.
- * @param {{ usuallyEnough: string|null, debts: string[]|null, improveFirst: string|null, pagosAnotados: number, fuentes: string[] }} respuestas
+ * @param {{ usuallyEnough: string|null, debts: string[]|null, improveFirst: string|null, pagosAnotados: number, fuentes: string[], faltante: number|null }} respuestas
  * @returns {{ ingreso: string|null, perfil: string, primerPaso: string, regla: string }}
  */
 function evaluar(respuestas) {
@@ -101,30 +101,32 @@ test('cualquier combinación de respuestas da un perfil, sin errores, incluido o
     ...reglas.entradas.ingreso.ordenDeVariabilidad.map((t) => [t]),
     ['sueldo', 'diario'],
   ];
+  // Sin cifra (null), le alcanza justo (0), le falta un centavo y le faltan $60.000.
+  const faltantes = [null, 0, 0.01, 60000];
   let total = 0;
   for (const usuallyEnough of alcanza)
     for (const debts of deudas)
       for (const improveFirst of mejorar)
         for (const pagosAnotados of [0, 1, 7])
-          for (const f of fuentes) {
-            const r = evaluar({ usuallyEnough, debts, improveFirst, pagosAnotados, fuentes: f });
-            assert.ok(PERFILES.includes(r.perfil));
-            // «Qué quieres mejorar» y la forma de ingreso no cambian el perfil en esta versión.
-            const base = evaluar({
-              usuallyEnough,
-              debts,
-              improveFirst: null,
-              pagosAnotados,
-              fuentes: [],
-            });
-            assert.equal(r.perfil, base.perfil);
-            // Casi nunca le alcanza: siempre prioritario.
-            if (usuallyEnough === 'casi_nunca') assert.equal(r.perfil, 'prioritario');
-            // Préstamo informal: siempre prioritario (aprobado por David, 15-dic-2026).
-            if (debts?.includes('prestamo_informal')) assert.equal(r.perfil, 'prioritario');
-            total += 1;
-          }
-  assert.equal(total, 4 * 17 * 5 * 3 * 7);
+          for (const f of fuentes)
+            for (const faltante of faltantes) {
+              const entradas = { usuallyEnough, debts, improveFirst, pagosAnotados, fuentes: f };
+              const r = evaluar({ ...entradas, faltante });
+              assert.ok(PERFILES.includes(r.perfil));
+              // «Qué quieres mejorar» y la forma de ingreso no cambian el perfil en esta versión.
+              const base = evaluar({ ...entradas, improveFirst: null, fuentes: [], faltante });
+              assert.equal(r.perfil, base.perfil);
+              // Le falta plata para los pagos: siempre prioritario, diga lo que diga (B02-6b).
+              if (faltante >= 0.01) assert.equal(r.perfil, 'prioritario');
+              // Sin faltante, o sin cifra, decide lo mismo que perfil-1: el faltante solo suma.
+              else assert.equal(r.regla, evaluar({ ...entradas, faltante: 0 }).regla);
+              // Casi nunca le alcanza: siempre prioritario.
+              if (usuallyEnough === 'casi_nunca') assert.equal(r.perfil, 'prioritario');
+              // Préstamo informal: siempre prioritario (aprobado por David, 15-dic-2026).
+              if (debts?.includes('prestamo_informal')) assert.equal(r.perfil, 'prioritario');
+              total += 1;
+            }
+  assert.equal(total, 4 * 17 * 6 * 3 * 7 * 4);
   // Omitir todo cae en la regla de respaldo aprobada por David (15-dic-2026).
   const nada = {
     usuallyEnough: null,
@@ -132,6 +134,7 @@ test('cualquier combinación de respuestas da un perfil, sin errores, incluido o
     improveFirst: null,
     pagosAnotados: 0,
     fuentes: [],
+    faltante: null,
   };
   assert.deepEqual(evaluar(nada), {
     ingreso: null,
@@ -180,6 +183,12 @@ test('los casos cubren lo que pide la tarjeta: 15 o más, los 3 perfiles, todo o
       if (entradas.debts.includes('ninguna')) assert.equal(entradas.debts.length, 1, id);
     }
     assert.ok(Number.isInteger(entradas.pagosAnotados) && entradas.pagosAnotados >= 0, id);
+    // perfil-2: todos los casos dicen el faltante; null es «sin cifra».
+    assert.ok(
+      entradas.faltante === null ||
+        (typeof entradas.faltante === 'number' && entradas.faltante >= 0),
+      `${id}: faltante`,
+    );
     assert.ok(
       entradas.fuentes.every((f) => ORDEN_INGRESO.includes(f)),
       id,
@@ -202,4 +211,34 @@ test('el perfil no se cuela en lo que ve la persona: los primeros pasos no lo no
     for (const [campo, texto] of Object.entries(resto))
       if (typeof texto === 'string') assert.doesNotMatch(texto, nombres, `${paso}.${campo}`);
   }
+});
+
+test('con solo las opciones del diseño se llega a los tres perfiles (B02-6b)', () => {
+  // Lo que producen P01A, P01B y P02A/P06A según el contrato B04-1 §2.5: sin casi_nunca, sin
+  // prestamo_informal ni prestamo_banco, sin aprender y nunca «ninguna».
+  const alcanza = ['si', 'a_veces', null];
+  const deudas = [null, ['cuotas'], ['tarjeta'], ['cuotas', 'tarjeta']];
+  const mejorar = ['llegar', 'deudas', 'ahorro', 'gastos', null];
+  const vistos = new Set();
+  for (const usuallyEnough of alcanza)
+    for (const debts of deudas)
+      for (const improveFirst of mejorar)
+        for (const pagosAnotados of [0, 1])
+          for (const faltante of [null, 0, 60000]) {
+            const r = evaluar({
+              usuallyEnough,
+              debts,
+              improveFirst,
+              pagosAnotados,
+              fuentes: [],
+              faltante,
+            });
+            vistos.add(r.perfil);
+            // Con el diseño, prioritario solo llega por el faltante.
+            if (r.perfil === 'prioritario') assert.equal(r.regla, 'R0');
+          }
+  assert.deepEqual([...vistos].sort(), [...PERFILES].sort());
+  // La regla del faltante va primero y no tiene otra condición.
+  assert.deepEqual(reglas.reglas[0].condiciones, [{ campo: 'faltante', minimo: 0.01 }]);
+  assert.ok(reglas.entradas.improveFirst.valores.includes('llegar'));
 });

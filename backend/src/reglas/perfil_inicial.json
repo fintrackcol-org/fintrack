@@ -1,31 +1,37 @@
 {
-  "version": "perfil-1",
-  "tarjeta": "B02-6",
-  "descripcion": "Reglas del perfil interno inicial. Se leen de arriba hacia abajo y gana la primera regla que se cumple; la última no tiene condiciones, así que siempre hay respuesta. El perfil nunca se muestra a la persona ni sale por la API, la analítica o los registros: solo decide el primer paso (contrato B04-1 §5.3 y §5.4).",
+  "version": "perfil-2",
+  "tarjeta": "B02-6b",
+  "descripcion": "Reglas del perfil interno inicial. perfil-2 (B02-6b) suma la regla del faltante y el objetivo «llegar» del diseño de la bienvenida como invitado (contrato B04-1 V1.4 §2.5). Se leen de arriba hacia abajo y gana la primera regla que se cumple; la última no tiene condiciones, así que siempre hay respuesta. El perfil nunca se muestra a la persona ni sale por la API, la analítica o los registros: solo decide el primer paso (contrato B04-1 §5.3 y §5.4).",
   "soloParaElEquipo": "Los campos porQue, queHace y siNoHayPagosAnotados explican las reglas al equipo. No son textos de pantalla: nunca se muestran a la persona ni van en respuestas o errores de la API.",
   "privacidad": "firstStep equivale al perfil (uno a uno), así que se trata igual: ni el perfil ni firstStep van a la analítica ni a los registros (contrato B04-1 §5.4 y prueba T31).",
-  "comoSeLeenLasEntradas": "Se calculan en POST /money-profile/first-step con lo que el perfil tiene guardado en ese momento (contrato B04-1 §5.3). Las entradas ya vienen validadas por B02-8 (§5.2). Un campo ausente o una columna vacía se lee como null; sin fuentes de ingreso es una lista vacía.",
+  "comoSeLeenLasEntradas": "Se calculan en POST /money-profile/first-step con lo que el perfil tiene guardado en ese momento, y en la ruta de invitado con lo que manda la app (contrato B04-1 §5.3 y §5.6). Las entradas ya vienen validadas (B02-8 y B04-7). Un campo ausente o una columna vacía se lee como null; sin fuentes de ingreso es una lista vacía.",
   "entradas": {
     "usuallyEnough": {
-      "deDonde": "Bienvenida, «¿Te suele alcanzar hasta el siguiente ingreso?» (columna te_alcanza)",
+      "deDonde": "Bienvenida, P01B «¿Te suele alcanzar hasta tu próximo ingreso?» (columna te_alcanza). Del diseño: «Me suele sobrar» = si; «Llego con lo justo» y «A veces me falta» = a_veces; «No estoy seguro» y «Prefiero no responder» = null (contrato B04-1 §2.5, DB8)",
       "valores": ["si", "a_veces", "casi_nunca", null],
-      "nulo": "La persona eligió «Prefiero omitir» o no llegó a la pregunta"
+      "nulo": "Eligió «No estoy seguro» o «Prefiero no responder», o no llegó a la pregunta. casi_nunca sigue siendo válido, pero ninguna opción del diseño lo produce"
     },
     "debts": {
-      "deDonde": "Bienvenida, «¿Tienes deudas, cuotas o tarjeta de crédito?» (columna deudas_declaradas)",
+      "deDonde": "Bienvenida, P02A y P06A «¿Qué pagos tienes por delante?», tipo de cada pago (columna deudas_declaradas). Del diseño: «Cuotas» = cuotas; «Tarjeta de crédito» = tarjeta; «Pagos fijos» no agrega nada; «No tengo pagos pendientes» = null. El diseño nunca manda ninguna (contrato B04-1 §2.5, DB9)",
       "valores": ["tarjeta", "cuotas", "prestamo_banco", "prestamo_informal", "ninguna", null],
-      "nulo": "Prefirió omitir. Es una lista: «ninguna» siempre va sola"
+      "nulo": "Prefirió omitir, no tiene pagos pendientes o todos sus pagos son fijos. Es una lista: «ninguna» siempre va sola. prestamo_banco y prestamo_informal siguen siendo válidos, pero ninguna opción del diseño los produce"
     },
     "improveFirst": {
-      "deDonde": "Bienvenida, «¿Qué quieres mejorar primero?» (columna que_mejorar)",
-      "valores": ["gastos", "ahorro", "deudas", "aprender", null],
-      "nulo": "Prefirió omitir",
+      "deDonde": "Bienvenida, P01A «¿Qué quieres resolver con tu plata hoy?» (columna que_mejorar). Del diseño: «Llegar al próximo pago» = llegar; «Organizar mis cuotas» = deudas; «Empezar a ahorrar» = ahorro; «Entender mis gastos» = gastos (contrato B04-1 §2.5, DB8)",
+      "valores": ["gastos", "ahorro", "deudas", "aprender", "llegar", null],
+      "nulo": "Usó «Ir a Inicio como invitado» sin responder, o prefirió omitir. aprender sigue siendo válido, pero ninguna opción del diseño lo produce",
       "usoEnEstaVersion": "No cambia el perfil. Decide la primera lección (B11), no el punto de partida"
     },
     "pagosAnotados": {
       "deDonde": "Número de pagos (commitments) que tiene el perfil al momento del cálculo, de cualquier tipo",
       "valores": "entero desde 0",
       "nulo": "No existe: si no anotó pagos es 0"
+    },
+    "faltante": {
+      "deDonde": "El campo shortfall de la respuesta del número libre, calculada en ese momento: GET /liquidity/free con cuenta (B03-2) y POST /liquidity/free/guest como invitado (B04-7). Es lo que falta para cubrir los pagos hasta el próximo ingreso (free-number.logic.js)",
+      "valores": "monto desde 0, en la moneda de la persona, o null",
+      "nulo": "La respuesta es missing_data: falta el saldo, la fecha del ingreso u otro dato. Sin saldo no hay cifra, así que no hay faltante",
+      "usoEnEstaVersion": "Si falta plata (0,01 o más), el perfil es prioritario aunque las respuestas digan otra cosa. No se guarda: se calcula al momento"
     },
     "ingreso": {
       "deDonde": "Tipo (kind) de las fuentes de ingreso guardadas (PUT /money-profile/sources)",
@@ -43,10 +49,22 @@
   },
   "reglas": [
     {
+      "id": "R0",
+      "perfil": "prioritario",
+      "primerPaso": "pagos",
+      "porQue": "Nueva en perfil-2 (B02-6b): la plata que tiene no alcanza para los pagos que vienen antes del próximo ingreso. Va primero porque es un hecho, no una respuesta. Con faltante null (sin saldo) no se cumple: la pantalla pide el saldo (P08B) y el perfil sale de las demás reglas, sin un cuarto perfil. Se llama R0 para no renumerar R1 a R4, que citan los casos",
+      "condiciones": [
+        {
+          "campo": "faltante",
+          "minimo": 0.01
+        }
+      ]
+    },
+    {
       "id": "R1",
       "perfil": "prioritario",
       "primerPaso": "pagos",
-      "porQue": "Casi nunca le alcanza: le cuesta cumplir sus pagos",
+      "porQue": "Casi nunca le alcanza: le cuesta cumplir sus pagos. Se conserva para respuestas guardadas antes y para quien declare ese valor por otra vía: el diseño de la bienvenida no lo ofrece",
       "condiciones": [
         {
           "campo": "usuallyEnough",
@@ -58,7 +76,7 @@
       "id": "R2",
       "perfil": "prioritario",
       "primerPaso": "pagos",
-      "porQue": "Declaró un préstamo informal (gota a gota): es la deuda más riesgosa (lección L05). Aprobada por David el 15-dic-2026: aplica con cualquier respuesta a ¿te alcanza?",
+      "porQue": "Declaró un préstamo informal (gota a gota): es la deuda más riesgosa (lección L05). Aprobada por David el 15-dic-2026: aplica con cualquier respuesta a «¿te alcanza?». Se conserva para respuestas guardadas antes y para quien declare ese valor por otra vía: el diseño de la bienvenida no lo ofrece",
       "condiciones": [
         {
           "campo": "debts",
@@ -101,11 +119,11 @@
     },
     "pagos": {
       "perfil": "prioritario",
-      "queHace": "Empieza por sus pagos: qué vence primero y cuánto falta. Sin ofertas de Premium ni celebraciones",
+      "queHace": "Empieza por sus pagos: qué vence primero, cuánto falta y, si la plata no alcanza, qué pagar primero. Sin ofertas de Premium ni celebraciones",
       "siNoHayPagosAnotados": "Si no tiene pagos anotados, el primer paso la invita a anotar su primer pago. Si declaró deudas, le propone empezar por una de ellas",
       "sinOfertas": true,
       "sinCelebraciones": true
     }
   },
-  "pendiente": "Los nombres de primerPaso (repartir, anotar, pagos) son provisionales: los fijan David y Nicolás antes de B04-2 (contrato B04-1 §5.3). Si cambian, se cambian aquí y en los casos, y se sube la versión."
+  "nombresDePrimerPaso": "Los nombres repartir, anotar y pagos son definitivos (David, 16-dic-2026, DB18 del contrato B04-1 §5.3). Nicolás los usa así en B04-2. Si algún día cambian, se cambian aquí y en los casos, y se sube la versión."
 }
