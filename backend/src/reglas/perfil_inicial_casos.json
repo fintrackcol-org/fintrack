@@ -1,7 +1,7 @@
 {
-  "version": "perfil-1",
-  "tarjeta": "B02-6",
-  "descripcion": "Casos de prueba de perfil_inicial.json: respuestas de la bienvenida y el perfil, primer paso y regla esperados. «fuentes» trae el tipo de cada fuente de ingreso tal como se guardó; «ingreso» esperado es la más variable. Los usan B02-7 (David, servidor) y B04-5 (Julián, pruebas). Datos inventados, ninguno de una persona real.",
+  "version": "perfil-2",
+  "tarjeta": "B02-6b",
+  "descripcion": "Casos de prueba de perfil_inicial.json: respuestas de la bienvenida y el perfil, primer paso y regla esperados. «fuentes» trae el tipo de cada fuente de ingreso tal como se guardó; «ingreso» esperado es la más variable. Los usan B02-7 (David, servidor) y B04-5 (Julián, pruebas). Datos inventados, ninguno de una persona real. perfil-2: todos los casos traen «faltante» (null = sin cifra). Los casos C22 en adelante usan las opciones del diseño de la bienvenida como invitado (contrato B04-1 V1.4 §2.5) y la Q04 del diseño.",
   "casos": [
     {
       "id": "C01",
@@ -11,7 +11,8 @@
         "debts": ["ninguna"],
         "improveFirst": "ahorro",
         "pagosAnotados": 3,
-        "fuentes": ["sueldo"]
+        "fuentes": ["sueldo"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "sueldo",
@@ -28,7 +29,8 @@
         "debts": ["tarjeta"],
         "improveFirst": "gastos",
         "pagosAnotados": 2,
-        "fuentes": ["comisiones"]
+        "fuentes": ["comisiones"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "comisiones",
@@ -45,7 +47,8 @@
         "debts": null,
         "improveFirst": "aprender",
         "pagosAnotados": 1,
-        "fuentes": ["mesada"]
+        "fuentes": ["mesada"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "mesada",
@@ -62,7 +65,8 @@
         "debts": ["ninguna"],
         "improveFirst": "ahorro",
         "pagosAnotados": 0,
-        "fuentes": ["sueldo"]
+        "fuentes": ["sueldo"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "sueldo",
@@ -79,7 +83,8 @@
         "debts": ["cuotas"],
         "improveFirst": "gastos",
         "pagosAnotados": 2,
-        "fuentes": ["proyectos"]
+        "fuentes": ["proyectos"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "proyectos",
@@ -96,7 +101,8 @@
         "debts": ["ninguna"],
         "improveFirst": "aprender",
         "pagosAnotados": 0,
-        "fuentes": ["diario"]
+        "fuentes": ["diario"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "diario",
@@ -113,7 +119,8 @@
         "debts": ["tarjeta", "cuotas"],
         "improveFirst": "deudas",
         "pagosAnotados": 4,
-        "fuentes": ["sueldo"]
+        "fuentes": ["sueldo"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "sueldo",
@@ -130,7 +137,8 @@
         "debts": null,
         "improveFirst": null,
         "pagosAnotados": 0,
-        "fuentes": ["diario"]
+        "fuentes": ["diario"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "diario",
@@ -147,7 +155,8 @@
         "debts": ["prestamo_informal"],
         "improveFirst": "deudas",
         "pagosAnotados": 1,
-        "fuentes": ["diario"]
+        "fuentes": ["diario"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "diario",
@@ -164,7 +173,8 @@
         "debts": ["prestamo_informal", "cuotas"],
         "improveFirst": null,
         "pagosAnotados": 0,
-        "fuentes": []
+        "fuentes": [],
+        "faltante": null
       },
       "esperado": {
         "ingreso": null,
@@ -181,7 +191,8 @@
         "debts": ["prestamo_informal"],
         "improveFirst": "deudas",
         "pagosAnotados": 2,
-        "fuentes": ["sueldo"]
+        "fuentes": ["sueldo"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "sueldo",
@@ -198,7 +209,8 @@
         "debts": null,
         "improveFirst": null,
         "pagosAnotados": 0,
-        "fuentes": []
+        "fuentes": [],
+        "faltante": null
       },
       "esperado": {
         "ingreso": null,
@@ -215,7 +227,8 @@
         "debts": ["ninguna"],
         "improveFirst": "ahorro",
         "pagosAnotados": 3,
-        "fuentes": ["sueldo"]
+        "fuentes": ["sueldo"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "sueldo",
@@ -232,7 +245,8 @@
         "debts": ["ninguna"],
         "improveFirst": "gastos",
         "pagosAnotados": 2,
-        "fuentes": ["sueldo", "diario"]
+        "fuentes": ["sueldo", "diario"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "diario",
@@ -249,7 +263,8 @@
         "debts": ["tarjeta"],
         "improveFirst": "ahorro",
         "pagosAnotados": 1,
-        "fuentes": ["mesada", "proyectos"]
+        "fuentes": ["mesada", "proyectos"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "proyectos",
@@ -266,7 +281,8 @@
         "debts": ["prestamo_banco"],
         "improveFirst": "deudas",
         "pagosAnotados": 2,
-        "fuentes": ["sueldo", "comisiones"]
+        "fuentes": ["sueldo", "comisiones"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "comisiones",
@@ -283,7 +299,8 @@
         "debts": ["prestamo_banco"],
         "improveFirst": "deudas",
         "pagosAnotados": 1,
-        "fuentes": ["proyectos"]
+        "fuentes": ["proyectos"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "proyectos",
@@ -300,7 +317,8 @@
         "debts": ["prestamo_informal"],
         "improveFirst": "deudas",
         "pagosAnotados": 1,
-        "fuentes": ["mesada"]
+        "fuentes": ["mesada"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "mesada",
@@ -317,7 +335,8 @@
         "debts": ["cuotas"],
         "improveFirst": "gastos",
         "pagosAnotados": 1,
-        "fuentes": ["proyectos", "diario"]
+        "fuentes": ["proyectos", "diario"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "diario",
@@ -334,7 +353,8 @@
         "debts": ["tarjeta"],
         "improveFirst": "ahorro",
         "pagosAnotados": 2,
-        "fuentes": ["comisiones", "proyectos"]
+        "fuentes": ["comisiones", "proyectos"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "proyectos",
@@ -351,13 +371,302 @@
         "debts": ["cuotas", "prestamo_banco"],
         "improveFirst": "deudas",
         "pagosAnotados": 3,
-        "fuentes": ["sueldo", "mesada", "comisiones", "proyectos", "diario"]
+        "fuentes": ["sueldo", "mesada", "comisiones", "proyectos", "diario"],
+        "faltante": null
       },
       "esperado": {
         "ingreso": "diario",
         "perfil": "prioritario",
         "primerPaso": "pagos",
         "regla": "R1"
+      }
+    },
+    {
+      "id": "C22",
+      "descripcion": "Q04, mismo objetivo «Empezar a ahorrar»: «Me suele sobrar», 1 pago y le sobran $260.000 (P07A)",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": null,
+        "improveFirst": "ahorro",
+        "pagosAnotados": 1,
+        "fuentes": ["sueldo"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C23",
+      "descripcion": "Q04, mismo objetivo: «Llego con lo justo», 1 pago y $120.000 libres (P07B)",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["cuotas"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 1,
+        "fuentes": ["sueldo"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C24",
+      "descripcion": "Q04, mismo objetivo: $120.000 de saldo y cuota de $180.000, faltan $60.000 (P08A)",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["cuotas"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 1,
+        "fuentes": ["sueldo"],
+        "faltante": 60000
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R0"
+      }
+    },
+    {
+      "id": "C25",
+      "descripcion": "Le falta plata aunque dijo «Me suele sobrar»: manda el faltante",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["tarjeta"],
+        "improveFirst": "ahorro",
+        "pagosAnotados": 2,
+        "fuentes": ["sueldo"],
+        "faltante": 60000
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R0"
+      }
+    },
+    {
+      "id": "C26",
+      "descripcion": "Sin saldo (faltante null), «Me suele sobrar» y 1 pago: no cae en prioritario",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["cuotas"],
+        "improveFirst": "deudas",
+        "pagosAnotados": 1,
+        "fuentes": ["sueldo"],
+        "faltante": null
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C27",
+      "descripcion": "Sin saldo y «Llego con lo justo»: no cae en prioritario",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["cuotas"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 1,
+        "fuentes": ["mesada"],
+        "faltante": null
+      },
+      "esperado": {
+        "ingreso": "mesada",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C28",
+      "descripcion": "Saldo $0 con un pago antes del ingreso: falta todo el pago",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["cuotas"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 1,
+        "fuentes": ["proyectos"],
+        "faltante": 150000
+      },
+      "esperado": {
+        "ingreso": "proyectos",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R0"
+      }
+    },
+    {
+      "id": "C29",
+      "descripcion": "Faltante de un centavo: ya es prioritario",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": null,
+        "improveFirst": "gastos",
+        "pagosAnotados": 1,
+        "fuentes": ["sueldo"],
+        "faltante": 0.01
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R0"
+      }
+    },
+    {
+      "id": "C30",
+      "descripcion": "Objetivo «llegar» con «Me suele sobrar» y pagos",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": ["cuotas"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 2,
+        "fuentes": ["sueldo"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "estable",
+        "primerPaso": "repartir",
+        "regla": "R3"
+      }
+    },
+    {
+      "id": "C31",
+      "descripcion": "Objetivo «llegar» con «A veces me falta»",
+      "entradas": {
+        "usuallyEnough": "a_veces",
+        "debts": ["tarjeta"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 1,
+        "fuentes": ["proyectos"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "proyectos",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C32",
+      "descripcion": "Objetivo «llegar» con «No estoy seguro» (null)",
+      "entradas": {
+        "usuallyEnough": null,
+        "debts": ["cuotas"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 1,
+        "fuentes": ["mesada"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "mesada",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C33",
+      "descripcion": "Objetivo «llegar» con casi_nunca (otra vía, sin opción en el diseño)",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": null,
+        "improveFirst": "llegar",
+        "pagosAnotados": 0,
+        "fuentes": ["diario"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R1"
+      }
+    },
+    {
+      "id": "C34",
+      "descripcion": "«Prefiero no responder» (null), sin pagos y le sobra plata",
+      "entradas": {
+        "usuallyEnough": null,
+        "debts": null,
+        "improveFirst": "gastos",
+        "pagosAnotados": 0,
+        "fuentes": ["sueldo"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C35",
+      "descripcion": "«No tengo pagos pendientes» y «Me suele sobrar»: sin pagos no es estable",
+      "entradas": {
+        "usuallyEnough": "si",
+        "debts": null,
+        "improveFirst": "ahorro",
+        "pagosAnotados": 0,
+        "fuentes": ["sueldo"],
+        "faltante": 0
+      },
+      "esperado": {
+        "ingreso": "sueldo",
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C36",
+      "descripcion": "«Ir a Inicio como invitado»: todo sin responder y sin saldo",
+      "entradas": {
+        "usuallyEnough": null,
+        "debts": null,
+        "improveFirst": null,
+        "pagosAnotados": 0,
+        "fuentes": [],
+        "faltante": null
+      },
+      "esperado": {
+        "ingreso": null,
+        "perfil": "por_organizar",
+        "primerPaso": "anotar",
+        "regla": "R4"
+      }
+    },
+    {
+      "id": "C37",
+      "descripcion": "Casi nunca le alcanza, préstamo informal y le falta plata: gana R0, que va primero",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": ["prestamo_informal"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 1,
+        "fuentes": ["diario"],
+        "faltante": 60000
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R0"
       }
     }
   ]
