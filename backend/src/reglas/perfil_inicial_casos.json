@@ -650,6 +650,24 @@
         "primerPaso": "anotar",
         "regla": "R4"
       }
+    },
+    {
+      "id": "C37",
+      "descripcion": "Casi nunca le alcanza, préstamo informal y le falta plata: gana R0, que va primero",
+      "entradas": {
+        "usuallyEnough": "casi_nunca",
+        "debts": ["prestamo_informal"],
+        "improveFirst": "llegar",
+        "pagosAnotados": 1,
+        "fuentes": ["diario"],
+        "faltante": 60000
+      },
+      "esperado": {
+        "ingreso": "diario",
+        "perfil": "prioritario",
+        "primerPaso": "pagos",
+        "regla": "R0"
+      }
     }
   ]
 }

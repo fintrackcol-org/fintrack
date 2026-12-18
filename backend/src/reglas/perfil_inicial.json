@@ -3,7 +3,7 @@
   "tarjeta": "B02-6b",
   "descripcion": "Reglas del perfil interno inicial. perfil-2 (B02-6b) suma la regla del faltante y el objetivo «llegar» del diseño de la bienvenida como invitado (contrato B04-1 V1.4 §2.5). Se leen de arriba hacia abajo y gana la primera regla que se cumple; la última no tiene condiciones, así que siempre hay respuesta. El perfil nunca se muestra a la persona ni sale por la API, la analítica o los registros: solo decide el primer paso (contrato B04-1 §5.3 y §5.4).",
   "soloParaElEquipo": "Los campos porQue, queHace y siNoHayPagosAnotados explican las reglas al equipo. No son textos de pantalla: nunca se muestran a la persona ni van en respuestas o errores de la API.",
-  "privacidad": "firstStep equivale al perfil (uno a uno), así que se trata igual: ni el perfil ni firstStep van a la analítica ni a los registros (contrato B04-1 §5.4 y prueba T31).",
+  "privacidad": "firstStep equivale al perfil (uno a uno), así que se trata igual: ni el perfil ni firstStep van a la analítica ni a los registros (contrato B04-1 §5.4 y prueba T31). Lo mismo vale para el status y el shortfall de la cifra junto al primer paso: juntos dejan deducir el perfil.",
   "comoSeLeenLasEntradas": "Se calculan en POST /money-profile/first-step con lo que el perfil tiene guardado en ese momento, y en la ruta de invitado con lo que manda la app (contrato B04-1 §5.3 y §5.6). Las entradas ya vienen validadas (B02-8 y B04-7). Un campo ausente o una columna vacía se lee como null; sin fuentes de ingreso es una lista vacía.",
   "entradas": {
     "usuallyEnough": {
@@ -14,7 +14,7 @@
     "debts": {
       "deDonde": "Bienvenida, P02A y P06A «¿Qué pagos tienes por delante?», tipo de cada pago (columna deudas_declaradas). Del diseño: «Cuotas» = cuotas; «Tarjeta de crédito» = tarjeta; «Pagos fijos» no agrega nada; «No tengo pagos pendientes» = null. El diseño nunca manda ninguna (contrato B04-1 §2.5, DB9)",
       "valores": ["tarjeta", "cuotas", "prestamo_banco", "prestamo_informal", "ninguna", null],
-      "nulo": "Prefirió omitir, no tiene pagos pendientes o todos sus pagos son fijos. Es una lista: «ninguna» siempre va sola. prestamo_banco y prestamo_informal siguen siendo válidos, pero ninguna opción del diseño los produce"
+      "nulo": "Prefirió omitir, no tiene pagos pendientes o todos sus pagos son fijos, o eligió «Lo reviso después» sin pagos anotados (con pagos anotados se conservan). Es una lista: «ninguna» siempre va sola. prestamo_banco y prestamo_informal siguen siendo válidos, pero ninguna opción del diseño los produce"
     },
     "improveFirst": {
       "deDonde": "Bienvenida, P01A «¿Qué quieres resolver con tu plata hoy?» (columna que_mejorar). Del diseño: «Llegar al próximo pago» = llegar; «Organizar mis cuotas» = deudas; «Empezar a ahorrar» = ahorro; «Entender mis gastos» = gastos (contrato B04-1 §2.5, DB8)",
@@ -23,18 +23,18 @@
       "usoEnEstaVersion": "No cambia el perfil. Decide la primera lección (B11), no el punto de partida"
     },
     "pagosAnotados": {
-      "deDonde": "Número de pagos (commitments) que tiene el perfil al momento del cálculo, de cualquier tipo",
+      "deDonde": "Número de pagos (commitments) que tiene el perfil al momento del cálculo, de cualquier tipo. En la ruta de invitado, los pagos (commitments) que manda la app",
       "valores": "entero desde 0",
       "nulo": "No existe: si no anotó pagos es 0"
     },
     "faltante": {
       "deDonde": "El campo shortfall de la respuesta del número libre, calculada en ese momento: GET /liquidity/free con cuenta (B03-2) y POST /liquidity/free/guest como invitado (B04-7). Es lo que falta para cubrir los pagos hasta el próximo ingreso (free-number.logic.js)",
-      "valores": "monto desde 0, en la moneda de la persona, o null",
+      "valores": "monto desde 0 en unidades de la moneda de la persona (pesos, no centavos; 0,01 es un centavo), o null",
       "nulo": "La respuesta es missing_data: falta el saldo, la fecha del ingreso u otro dato. Sin saldo no hay cifra, así que no hay faltante",
       "usoEnEstaVersion": "Si falta plata (0,01 o más), el perfil es prioritario aunque las respuestas digan otra cosa. No se guarda: se calcula al momento"
     },
     "ingreso": {
-      "deDonde": "Tipo (kind) de las fuentes de ingreso guardadas (PUT /money-profile/sources)",
+      "deDonde": "Tipo (kind) de las fuentes de ingreso guardadas (PUT /money-profile/sources). En la ruta de invitado, las fuentes (sources) que manda la app",
       "valores": ["diario", "proyectos", "comisiones", "mesada", "sueldo", null],
       "comoSeCalcula": "Si hay varias fuentes, cuenta la más variable, en este orden: diario > proyectos > comisiones > mesada > sueldo. Sin fuentes es null (decisión de David, 15-dic-2026)",
       "ordenDeVariabilidad": ["diario", "proyectos", "comisiones", "mesada", "sueldo"],
