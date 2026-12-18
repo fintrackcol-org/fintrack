@@ -17,6 +17,7 @@ import os
 import sys
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
+from urllib.parse import urlsplit
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +29,8 @@ SEMILLA = 42
 DIAS = 90  # historia de cada persona
 COMPRA_PEQUENA = 20_000  # COP: hasta aquí es una «compra pequeña» en esperado.json
 ESPERADO = Path(__file__).with_name("esperado.json")
+SALIDAS = Path(__file__).parents[1] / "salidas"  # en .gitignore
+HOSTS_LOCALES = {"localhost", "127.0.0.1", "::1", "db"}
 ZONA = timezone(timedelta(hours=-5))  # Bogotá, sin horario de verano
 ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # el de vacas.service.js
 
@@ -78,19 +81,22 @@ COMPRAS = [
 ]
 KAKEIBO = ["necesidad", "deseo", "cultura", "imprevisto"]
 EMOCIONES = ["valio_la_pena", "normal", "no_lo_necesitaba", "me_arrepiento"]
+METAS = ["Fondo de emergencia", "Viaje de fin de año", "Ahorrar algo"]  # limpiar.py las reconoce por nombre
 COMERCIOS_ATAJO = ["Supermercado", "Tienda en línea", "Plataforma de música", "Restaurante"]
 
 
 class Persona:
     """Lo que se va a insertar de una persona y lo que se espera de ella."""
 
-    def __init__(self, rng, hoy, codigo, perfil, casos):
-        self.rng, self.hoy, self.codigo, self.perfil, self.casos = rng, hoy, codigo, perfil, casos
+    def __init__(self, rng, ahora, codigo, perfil, casos):
+        self.rng, self.ahora, self.hoy = rng, ahora, ahora.date()
+        self.codigo, self.perfil, self.casos = codigo, perfil, casos
         self.id = nuevo_id(rng)
         self.email = f"sim-{codigo}{DOMINIO}"
         self.filas = {}  # tabla -> lista de dicts
         self.whatsapp = []  # ids de gastos «de WhatsApp» (aún no hay columna canal: B18-6)
         self.pago_parcial = False
+        self.deudas_atrasadas = 0
 
     def fila(self, tabla, **valores):
         self.filas.setdefault(tabla, []).append(valores)
@@ -103,8 +109,12 @@ class Persona:
         return self.fila(
             "transacciones", id=nuevo_id(self.rng), usuario_id=self.id, categoria=categoria,
             monto=pesos(monto), descripcion=descripcion, tipo=tipo, fecha=fecha, origen="manual",
-            created_at=marca(fecha), **extra,
+            created_at=self.marca(fecha), **extra,
         )
+
+    def marca(self, fecha, horas=0):
+        """Mediodía de ese día (más unas horas), nunca después de ahora: nada queda en el futuro."""
+        return min(datetime.combine(fecha, time(12), ZONA) + timedelta(hours=horas), self.ahora)
 
 
 def nuevo_id(rng):
@@ -116,15 +126,19 @@ def pesos(valor):
     return max(100, int(round(float(valor), -2)))
 
 
-def marca(fecha):
-    return datetime.combine(fecha, time(12), ZONA)
+def sumar_meses(fecha, k):
+    """Mismo día k meses después, o el último del mes si es más corto (como addPeriods en debt-schedule.js)."""
+    mes = fecha.month - 1 + k
+    anio, mes = fecha.year + mes // 12, mes % 12 + 1
+    siguiente = date(anio + mes // 12, mes % 12 + 1, 1)
+    return date(anio, mes, min(fecha.day, (siguiente - timedelta(days=1)).day))
 
 
-def armar(rng, hoy, codigo, perfil, casos):
-    p = Persona(rng, hoy, codigo, perfil, casos)
+def armar(rng, ahora, codigo, perfil, casos):
+    p = Persona(rng, ahora, codigo, perfil, casos)
     datos = PERFILES[perfil]
     incompletos = "datos_incompletos" in casos
-    creada = marca(p.dia(DIAS + 5))
+    creada = p.marca(p.dia(DIAS + 5))
 
     p.fila("usuarios", id=p.id, email=p.email, nombre=f"Simulado {codigo.upper()}",
            # No es un hash válido: nadie puede entrar con estas cuentas.
@@ -133,7 +147,7 @@ def armar(rng, hoy, codigo, perfil, casos):
     # Bienvenida: las cuentas con datos incompletos no tienen las respuestas nuevas (parche 044).
     deudas = (["prestamo_informal", "tarjeta", "cuotas"] if "varias_deudas" in casos
               else ["cuotas"] if "una_deuda" in casos else ["ninguna"])
-    p.fila("perfiles_financieros", usuario_id=p.id,
+    perfil_fila = p.fila("perfiles_financieros", usuario_id=p.id,
            tipo_ingreso=None if incompletos else ("fecha_fija" if "fijo" in casos else "sin_fecha"),
            saldo_inicial=None if incompletos else pesos(datos["ingreso"] * rng.uniform(0.05, 0.4)),
            saldo_at=None if incompletos else creada,
@@ -143,6 +157,8 @@ def armar(rng, hoy, codigo, perfil, casos):
            te_alcanza=None if incompletos else ("casi_nunca" if "deficit" in casos else "a_veces" if perfil in "AE" else "si"))
 
     total_ingresos = sum(m["monto"] for m in ingresos_de(p, datos, rng))
+    if "fijo" in casos:  # con fecha fija el perfil lleva los mismos días de pago que el sueldo
+        perfil_fila["dias_pago"] = p.filas["fuentes_ingreso"][0]["dias_pago"]
     deudas_de(p, rng)
     metas_de(p, rng)
     atajo_de(p, rng)
@@ -159,17 +175,21 @@ def ingresos_de(p, datos, rng):
         fuente = p.fila("fuentes_ingreso", id=nuevo_id(rng), usuario_id=p.id, nombre="Sueldo", tipo="sueldo",
                         frecuencia="quincenal" if quincenal else "mensual",
                         dias_pago=[15, 30] if quincenal else [30], monto_dicho=pesos(datos["ingreso"]),
-                        monto_bajo=None, monto_alto=None, es_fijo=True)
-        paso = 15 if quincenal else 30
-        monto = datos["ingreso"] / (2 if quincenal else 1)
-        return [p.movimiento("ingreso", monto, "Sueldo", p.dia(atras), "salario", fuente_id=fuente["id"])
-                for atras in range(paso - 1, DIAS, paso)]
+                        monto_bajo=None, monto_alto=None, es_fijo=True, created_at=p.marca(p.dia(DIAS + 5)))
+        # Los últimos 3 meses de pagos en sus días reales (el 30 de febrero cae el último día).
+        fechas = []
+        for k in range(1, 4):
+            mes = sumar_meses(p.hoy.replace(day=1), -k)
+            ultimo = (sumar_meses(mes, 1) - timedelta(days=1)).day
+            fechas += [mes.replace(day=min(d, ultimo)) for d in fuente["dias_pago"]]
+        monto = datos["ingreso"] / len(fuente["dias_pago"])
+        return [p.movimiento("ingreso", monto, "Sueldo", f, "salario", fuente_id=fuente["id"]) for f in fechas]
     # Variable: pagos sueltos de proyectos o del día a día, con montos que cambian mucho.
     tipo = "proyectos" if p.perfil in "AC" else "diario"
     fuente = p.fila("fuentes_ingreso", id=nuevo_id(rng), usuario_id=p.id, nombre="Trabajos", tipo=tipo,
                     frecuencia="irregular", dias_pago=[], monto_dicho=None,
                     monto_bajo=pesos(datos["ingreso"] * 0.5), monto_alto=pesos(datos["ingreso"] * 1.5),
-                    es_fijo=False)
+                    es_fijo=False, created_at=p.marca(p.dia(DIAS + 5)))
     pagos = int(rng.integers(5, 12))
     montos = rng.dirichlet(np.ones(pagos)) * datos["ingreso"] * DIAS / 30 * rng.uniform(0.7, 1.2)
     return [p.movimiento("ingreso", m, "Pago de un trabajo", p.dia(rng.integers(0, DIAS)),
@@ -194,7 +214,7 @@ def compras_de(p, datos, rng, total_ingresos):
             borrado = rng.random() < 0.03
             fecha = p.dia(atras)
             m = p.movimiento("gasto", monto, descripcion, fecha, categoria, kakeibo=kakeibo, emocion=emocion,
-                             deleted_at=marca(fecha) + timedelta(hours=2) if borrado else None)
+                             deleted_at=p.marca(fecha, horas=2) if borrado else None)
             if whatsapp:
                 p.whatsapp.append(m["id"])
             if not borrado:
@@ -205,58 +225,67 @@ def compras_de(p, datos, rng, total_ingresos):
 
 
 def deudas_de(p, rng):
-    """Cuentas por pagar con sus abonos (gasto «Abono a…» ligado) y, con varias deudas, una tarjeta."""
+    """Cuentas por pagar a cuotas mensuales con sus abonos (gasto «Abono a…» ligado, como debts.service.js)
+    y, con varias deudas, una tarjeta con un ajuste del banco."""
     cuantas = 2 if "varias_deudas" in p.casos else 1 if "una_deuda" in p.casos else 0
     personas = ["Préstamo de la tía", "Crédito del celular", "Cuotas de la moto"]
     for i in range(cuantas):
-        monto = pesos(rng.uniform(300_000, 2_000_000))
-        cuotas = int(rng.integers(3, 13))
-        primera = p.dia(rng.integers(40, 80))
-        cuenta = p.fila("cuentas_personales", id=nuevo_id(rng), usuario_id=p.id, tipo="por_pagar",
-                        persona=personas[i], monto=monto, fecha_limite=primera + timedelta(days=30 * cuotas),
-                        fecha_prestamo=primera - timedelta(days=30), cuotas=cuotas, frecuencia="mensual",
-                        primera_cuota=primera, saldada_at=None)
-        # Con pago parcial, la primera deuda lleva un abono que no alcanza la cuota.
-        cuota = monto / cuotas
+        cuotas = int(rng.integers(4, 13))
+        cuota = pesos(rng.uniform(80_000, 300_000))  # monto = cuotas × cuota: cada cuota es exacta
+        vencidas = int(rng.integers(1, 4))  # cuotas cuya fecha ya pasó
+        # 5 días después del mismo día de hace `vencidas` meses: vencen justo `vencidas` cuotas, hoy sea cual sea.
+        primera = sumar_meses(p.hoy, -vencidas) + timedelta(days=5)
         parcial = "pago_parcial" in p.casos and i == 0
+        completas = vencidas - 1 if parcial else int(rng.integers(0, vencidas + 1))
+        abonos = [cuota] * completas + ([cuota // 2] if parcial else [])
         p.pago_parcial |= parcial
-        abonos = [cuota * 0.5] if parcial else [cuota] * int(rng.integers(0, 3))
+        p.deudas_atrasadas += len(abonos) < vencidas or parcial
+        prestamo = primera - timedelta(days=30)
+        cuenta = p.fila("cuentas_personales", id=nuevo_id(rng), usuario_id=p.id, tipo="por_pagar",
+                        persona=personas[i], monto=cuota * cuotas,
+                        # Como syncNextDueDate: la fecha límite es la próxima cuota sin pagar completa.
+                        fecha_limite=sumar_meses(primera, completas), fecha_prestamo=prestamo, cuotas=cuotas,
+                        frecuencia="mensual", primera_cuota=primera, saldada_at=None, created_at=p.marca(prestamo))
         for n, valor in enumerate(abonos):
-            fecha = primera + timedelta(days=30 * n)
+            fecha = min(sumar_meses(primera, n), p.hoy)
             gasto = p.movimiento("gasto", valor, f"Abono a {cuenta['persona']}", fecha, "otros")
             p.fila("abonos_cuenta", id=nuevo_id(rng), cuenta_id=cuenta["id"], usuario_id=p.id,
-                   monto=gasto["monto"], fecha=fecha, transaccion_id=gasto["id"])
+                   monto=gasto["monto"], fecha=fecha, transaccion_id=gasto["id"], created_at=gasto["created_at"])
 
     if "varias_deudas" in p.casos:
         nombre = "Tarjeta de prueba"
+        deuda = pesos(rng.uniform(500_000, 1_500_000))
         tarjeta = p.fila("tarjetas", id=nuevo_id(rng), usuario_id=p.id, nombre=nombre, franquicia="visa",
-                         nivel="clasica", ultimos4=f"{int(rng.integers(0, 10_000)):04d}",
-                         cupo_total=3_000_000, deuda_base=pesos(rng.uniform(500_000, 1_500_000)),
-                         base_at=marca(p.dia(DIAS)), dia_pago=int(rng.integers(1, 29)), dia_corte=None)
+                         nivel="clasica", ultimos4=f"{int(rng.integers(0, 10_000)):04d}", cupo_total=3_000_000,
+                         dia_pago=int(rng.integers(1, 29)), dia_corte=None, created_at=p.marca(p.dia(DIAS)))
         for atras in (60, 30):
-            p.fila("pagos_tarjeta", id=nuevo_id(rng), usuario_id=p.id, tarjeta_id=tarjeta["id"],
-                   monto=pesos(rng.uniform(100_000, 300_000)), fecha=p.dia(atras))
-        # El banco cobró de más: «Cargos del banco» como en cards.service.js, ligado al ajuste.
+            pago = pesos(rng.uniform(100_000, 300_000))
+            deuda -= pago
+            p.fila("pagos_tarjeta", id=nuevo_id(rng), usuario_id=p.id, tarjeta_id=tarjeta["id"], monto=pago,
+                   fecha=p.dia(atras), created_at=p.marca(p.dia(atras)))
+        # El banco cobró de más: «Cargos del banco» ligado al ajuste. Como syncWithBank, la deuda que dijo
+        # el banco pasa a ser la base nueva desde ese momento (el cargo ya va adentro).
         cargo = p.movimiento("gasto", rng.uniform(15_000, 60_000), f"Cargos del banco · {nombre}",
                              p.dia(10), "otros", tarjeta_id=tarjeta["id"], cuotas=1)
         p.fila("ajustes_tarjeta", id=nuevo_id(rng), usuario_id=p.id, tarjeta_id=tarjeta["id"],
                diferencia=cargo["monto"], transaccion_id=cargo["id"], created_at=cargo["created_at"])
+        tarjeta.update(deuda_base=deuda + cargo["monto"], base_at=cargo["created_at"])
 
 
 def metas_de(p, rng):
     """Metas personales (vacas con personal = true). Quien ahorra aporta; quien no, la deja quieta."""
     metas = []
     if "ahorra" in p.casos:
-        metas.append(("Fondo de emergencia", True))
+        metas.append((METAS[0], True))
         if p.perfil == "D":
-            metas.append(("Viaje de fin de año", False))
+            metas.append((METAS[1], False))
     elif "no_ahorra" in p.casos:
-        metas.append(("Ahorrar algo", False))
+        metas.append((METAS[2], False))
     for nombre, con_aportes in metas:
         vaca = p.fila("vacas", id=nuevo_id(rng), nombre=nombre, meta=pesos(rng.uniform(1_000_000, 5_000_000)),
                       reparto="igual", codigo="".join(rng.choice(list(ALFABETO_CODIGO), 6)),
-                      creador_id=p.id, personal=True, moneda="COP")
-        p.fila("vaca_miembros", vaca_id=vaca["id"], usuario_id=p.id, rol="admin")
+                      creador_id=p.id, personal=True, moneda="COP", created_at=p.marca(p.dia(DIAS)))
+        p.fila("vaca_miembros", vaca_id=vaca["id"], usuario_id=p.id, rol="admin", created_at=vaca["created_at"])
         for atras in (range(75, 0, -15) if con_aportes else []):
             fecha = p.dia(atras)
             local = str(nuevo_id(rng))
@@ -264,19 +293,25 @@ def metas_de(p, rng):
             gasto = p.movimiento("gasto", rng.uniform(50_000, 200_000), f'Aporte a la meta "{nombre}"',
                                  fecha, "ahorro_inversion", local_id=f"vaca-{local}")
             p.fila("vaca_aportes", id=nuevo_id(rng), vaca_id=vaca["id"], usuario_id=p.id, monto=gasto["monto"],
-                   fecha=fecha, transaccion_id=gasto["id"], local_id=local)
+                   fecha=fecha, transaccion_id=gasto["id"], local_id=local, created_at=gasto["created_at"])
 
 
 def atajo_de(p, rng):
     """Compras que llegaron por el atajo del celular y la persona confirmó."""
+    llaves = set()
     for _ in range(int(rng.integers(0, 4))):
         comercio = COMERCIOS_ATAJO[rng.integers(len(COMERCIOS_ATAJO))]
         fecha = p.dia(rng.integers(0, DIAS))
-        gasto = p.movimiento("gasto", rng.uniform(12_000, 120_000), comercio, fecha, "otros")
-        # Misma llave que pending-payments.service.js (comercio|monto|fecha); el id la hace única.
-        llave = hashlib.sha256(f"{comercio.lower()}|{gasto['monto']:.2f}|{fecha}|{gasto['id']}".encode()).hexdigest()
-        p.fila("pagos_por_confirmar", id=nuevo_id(rng), usuario_id=p.id, comercio=comercio, monto=gasto["monto"],
-               fecha=fecha, tarjeta=None, llave=llave, estado="confirmado", transaccion_id=gasto["id"])
+        monto = pesos(rng.uniform(12_000, 120_000))
+        # Misma llave que pending-payments.service.js sin minuto: comercio|monto|fecha.
+        llave = hashlib.sha256(f"{comercio.lower()}|{monto:.2f}|{fecha}".encode()).hexdigest()
+        if llave in llaves:  # el servidor no deja repetirla
+            continue
+        llaves.add(llave)
+        gasto = p.movimiento("gasto", monto, comercio, fecha, "otros")
+        p.fila("pagos_por_confirmar", id=nuevo_id(rng), usuario_id=p.id, comercio=comercio, monto=monto,
+               fecha=fecha, tarjeta=None, llave=llave, estado="confirmado", transaccion_id=gasto["id"],
+               created_at=gasto["created_at"], updated_at=gasto["created_at"])
 
 
 def esperado_de(p):
@@ -296,6 +331,7 @@ def esperado_de(p):
             1 for t in vivos if t["id"] not in del_sistema and t["monto"] <= COMPRA_PEQUENA and t.get("kakeibo") != "necesidad"),
         "deficit": sum(t["monto"] for t in vivos) > ingresos,
         "pago_parcial": p.pago_parcial,
+        "deudas_atrasadas": p.deudas_atrasadas,
         "deudas_activas": sum(1 for c in cuentas if c["saldada_at"] is None)
         + sum(1 for t in p.filas.get("tarjetas", []) if t["deuda_base"] > 0),
         "metas_sin_aportes": sum(1 for v in p.filas.get("vacas", []) if v["id"] not in con_aportes),
@@ -327,22 +363,39 @@ def insertar(conn, personas):
                 )
 
 
-def generar(semilla, hoy):
+def generar(semilla, ahora):
+    """Las personas de esa semilla. `ahora` (con zona) solo corre las fechas: no cambia ids ni conteos."""
     rng = np.random.default_rng(semilla)
-    return [armar(rng, hoy, codigo, perfil, casos) for codigo, perfil, casos in PERSONAS]
+    return [armar(rng, ahora, codigo, perfil, casos) for codigo, perfil, casos in PERSONAS]
+
+
+def url_permitida():
+    """DATABASE_URL, solo si es la base local. En QA, David lo corre con SIMULADOR_PERMITIDO=1."""
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        sys.exit("Falta DATABASE_URL (ver ml/README.md).")
+    try:
+        host = (urlsplit(url).hostname if "://" in url else psycopg.conninfo.conninfo_to_dict(url).get("host")) or "localhost"
+    except (ValueError, psycopg.Error):
+        sys.exit("DATABASE_URL no se entiende.")
+    if host.lower() not in HOSTS_LOCALES and not host.startswith("/") and os.environ.get("SIMULADOR_PERMITIDO") != "1":
+        sys.exit("DATABASE_URL no es la base local. Si de verdad es QA, pon SIMULADOR_PERMITIDO=1. Nunca en producción.")
+    return url
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Crea usuarios simulados en la base local.")
     parser.add_argument("--semilla", type=int, default=SEMILLA)
-    parser.add_argument("--esperado", type=Path, default=ESPERADO, help="dónde escribir esperado.json")
+    parser.add_argument("--esperado", type=Path, help="dónde escribir esperado.json")
     args = parser.parse_args()
+    # Con otra semilla no se pisa el esperado.json del repositorio: va a ml/salidas/ (fuera de git).
+    if args.esperado is None:
+        args.esperado = ESPERADO if args.semilla == SEMILLA else SALIDAS / f"esperado-{args.semilla}.json"
+        args.esperado.parent.mkdir(exist_ok=True)
 
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        sys.exit("Falta DATABASE_URL (ver ml/README.md).")
-    personas = generar(args.semilla, date.today())
+    url = url_permitida()
+    personas = generar(args.semilla, datetime.now(ZONA))
     try:
         with psycopg.connect(url) as conn:  # una sola transacción: o quedan todos o ninguno
             if conn.execute("SELECT 1 FROM usuarios WHERE email LIKE %s LIMIT 1", ["%" + DOMINIO]).fetchone():

@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 import psycopg
@@ -27,13 +27,40 @@ def correr(script, *args):
     return r.returncode, r.stdout + r.stderr
 
 
-def esperado_sin_base(semilla=generar.SEMILLA, hoy=date(2026, 12, 18)):
-    personas = generar.generar(semilla, hoy)
+def esperado_sin_base(semilla=generar.SEMILLA, ahora=datetime(2026, 12, 18, 9, tzinfo=generar.ZONA)):
+    personas = generar.generar(semilla, ahora)
     return {p.email: generar.esperado_de(p) for p in personas}
 
 
 def test_misma_semilla_mismas_personas_y_cualquier_fecha():
-    assert esperado_sin_base() == esperado_sin_base(hoy=date(2027, 3, 5))
+    # Fin de mes, febrero y año bisiesto: las fechas cambian, los ids y conteos no.
+    for ahora in ["2027-03-05T06:00", "2028-02-29T23:59", "2027-01-31T12:00", "2027-12-31T00:01"]:
+        assert esperado_sin_base() == esperado_sin_base(ahora=datetime.fromisoformat(ahora).replace(tzinfo=generar.ZONA))
+
+
+def test_nada_en_el_futuro_ni_incoherente():
+    ahora = datetime(2027, 1, 31, 6, 30, tzinfo=generar.ZONA)  # temprano: el mediodía de hoy aún no llega
+    for p in generar.generar(generar.SEMILLA, ahora):
+        for tabla, filas in p.filas.items():
+            for f in filas:
+                for campo, valor in f.items():
+                    if isinstance(valor, datetime):
+                        assert valor <= ahora, (p.codigo, tabla, campo)
+                    elif campo in ("fecha", "fecha_prestamo", "primera_cuota") and valor:
+                        assert valor <= ahora.date() or campo == "primera_cuota", (p.codigo, tabla, campo)
+        perfil = p.filas["perfiles_financieros"][0]
+        assert (perfil["tipo_ingreso"] == "fecha_fija") == bool(perfil.get("dias_pago")), p.codigo
+        for c in p.filas.get("cuentas_personales", []):
+            assert c["monto"] % c["cuotas"] == 0 and c["fecha_limite"] >= c["primera_cuota"], p.codigo
+
+
+def test_los_scripts_no_corren_contra_otra_base(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://x:y@base-de-produccion.example.com/fintrack")
+    monkeypatch.delenv("SIMULADOR_PERMITIDO", raising=False)
+    for script in ("generar.py", "limpiar.py"):
+        r = subprocess.run([sys.executable, str(CARPETA / script)], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60)
+        assert r.returncode != 0 and "no es la base local" in r.stderr and "y@" not in r.stderr, script
 
 
 def test_otra_semilla_otras_personas():
@@ -44,6 +71,17 @@ def test_esperado_json_al_dia_con_el_codigo():
     guardado = json.loads((CARPETA / "esperado.json").read_text(encoding="utf-8"))
     assert guardado["semilla"] == generar.SEMILLA
     assert guardado["personas"] == esperado_sin_base()
+
+
+def test_frena_con_una_base_que_no_es_local(monkeypatch):
+    for url in ["postgresql://u:p@qa.render.com/fintrack", "host=db.supabase.co dbname=fintrack"]:
+        monkeypatch.setenv("DATABASE_URL", url)
+        monkeypatch.delenv("SIMULADOR_PERMITIDO", raising=False)
+        with pytest.raises(SystemExit, match="no es la base local"):
+            generar.url_permitida()
+    for url in ["postgresql://u:p@127.0.0.1:5434/fintrack", "postgresql://u:p@localhost/f", "dbname=fintrack"]:
+        monkeypatch.setenv("DATABASE_URL", url)
+        assert generar.url_permitida() == url
 
 
 def test_casos_cubiertos_y_coherentes():
@@ -58,6 +96,7 @@ def test_casos_cubiertos_y_coherentes():
         assert p["pago_parcial"] == ("pago_parcial" in p["casos"]), email
         assert (p["deudas_activas"] > 0) == bool({"una_deuda", "varias_deudas"} & set(p["casos"])), email
         assert (p["metas_sin_aportes"] > 0) == ("no_ahorra" in p["casos"] or p["perfil"] == "D"), email
+        assert p["deudas_atrasadas"] >= p["pago_parcial"], email
 
 
 def contar(conn, ids):
@@ -77,7 +116,15 @@ def contar(conn, ids):
 
 @con_base
 def test_generar_limpiar_y_repetir(tmp_path):
-    correr("limpiar.py")
+    codigo, texto = correr("limpiar.py")
+    assert codigo == 0, texto
+    try:
+        revisar_en_la_base(tmp_path)
+    finally:
+        correr("limpiar.py")
+
+
+def revisar_en_la_base(tmp_path):
     salida = tmp_path / "esperado.json"
     codigo, texto = correr("generar.py", "--esperado", str(salida))
     assert codigo == 0, texto
@@ -89,6 +136,29 @@ def test_generar_limpiar_y_repetir(tmp_path):
         q = lambda sql, *a: conn.execute(sql, a).fetchone()[0]  # noqa: E731
         primera = contar(conn, ids)
         assert primera == {p["id"]: p["conteos"] for p in esperado.values()}
+        assert q("SELECT count(*) FROM transacciones WHERE usuario_id = ANY(%s) AND (fecha > (now() AT TIME ZONE 'America/Bogota')::date OR created_at > now() OR deleted_at > now())", ids) == 0
+
+        # esperado.json contado otra vez, por otro camino: en SQL sobre lo que quedó en la base.
+        for email, p in esperado.items():
+            uid = p["id"]
+            sistema = """SELECT transaccion_id FROM abonos_cuenta WHERE usuario_id = %(u)s UNION ALL
+                         SELECT transaccion_id FROM vaca_aportes WHERE usuario_id = %(u)s UNION ALL
+                         SELECT transaccion_id FROM ajustes_tarjeta WHERE usuario_id = %(u)s"""
+            uno = lambda sql: conn.execute(sql.replace("{sistema}", sistema), {"u": uid}).fetchone()[0]  # noqa: E731
+            assert uno(f"""SELECT count(*) FROM transacciones WHERE usuario_id = %(u)s AND tipo = 'gasto'
+                           AND deleted_at IS NULL AND monto <= {generar.COMPRA_PEQUENA} AND kakeibo IS DISTINCT FROM 'necesidad'
+                           AND id NOT IN ({{sistema}})""") == p["compras_pequenas_sin_necesidad"], email
+            assert uno("""SELECT coalesce(sum(monto) FILTER (WHERE tipo = 'gasto'), 0) > coalesce(sum(monto) FILTER (WHERE tipo = 'ingreso'), 0)
+                          FROM transacciones WHERE usuario_id = %(u)s AND deleted_at IS NULL""") == p["deficit"], email
+            assert uno("""SELECT EXISTS (SELECT 1 FROM abonos_cuenta a JOIN cuentas_personales c ON c.id = a.cuenta_id
+                          WHERE a.usuario_id = %(u)s AND a.monto < c.monto / c.cuotas)""") == p["pago_parcial"], email
+            assert uno("""SELECT (SELECT count(*) FROM cuentas_personales WHERE usuario_id = %(u)s AND tipo = 'por_pagar' AND saldada_at IS NULL)
+                          + (SELECT count(*) FROM tarjetas WHERE usuario_id = %(u)s AND deleted_at IS NULL AND deuda_base > 0)""") == p["deudas_activas"], email
+            assert uno("""SELECT count(*) FROM vacas v WHERE v.creador_id = %(u)s AND v.personal
+                          AND NOT EXISTS (SELECT 1 FROM vaca_aportes a WHERE a.vaca_id = v.id AND a.deleted_at IS NULL)""") == p["metas_sin_aportes"], email
+            etiquetados = uno("""SELECT count(*) FILTER (WHERE kakeibo IS NOT NULL)::float / greatest(count(*), 1)
+                                 FROM transacciones WHERE usuario_id = %(u)s AND tipo = 'gasto'""")
+            assert etiquetados < 0.4, email
 
         # Kakeibo y emoción con poca cobertura; los gastos de WhatsApp sin ninguno de los dos.
         gastos = q("SELECT count(*) FROM transacciones WHERE tipo = 'gasto' AND usuario_id = ANY(%s)", ids)
@@ -127,18 +197,18 @@ def test_generar_limpiar_y_repetir(tmp_path):
         codigo, texto = correr("generar.py", "--esperado", str(salida))
         assert codigo == 0, texto
         assert contar(conn, ids) == primera  # mismas personas, mismos ids, mismos conteos
-    correr("limpiar.py")
 
 
 @con_base
 def test_limpiar_no_toca_metas_con_personas_reales(tmp_path):
     """Una vaca compartida entre un simulado y alguien de fuera sobrevive a limpiar.py."""
-    correr("limpiar.py")
+    assert correr("limpiar.py")[0] == 0
     codigo, texto = correr("generar.py", "--esperado", str(tmp_path / "e.json"))
     assert codigo == 0, texto
     with psycopg.connect(URL, autocommit=True) as conn:
         otro = conn.execute("""INSERT INTO usuarios (email, password_hash) VALUES ('otro@cuenta-test.fintrack.test', 'x')
                                RETURNING id""").fetchone()[0]
+        vaca = None
         try:
             vaca = conn.execute("""SELECT v.id FROM vacas v JOIN usuarios u ON u.id = v.creador_id
                                    WHERE u.email LIKE %s LIMIT 1""", [PATRON]).fetchone()[0]

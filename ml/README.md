@@ -60,13 +60,16 @@ Reglas para los archivos:
 Crea 10 personas falsas (dos por cada perfil del estudio: A universitario con ingresos variables, B primer salario, C con deudas, D quiere ahorrar, E desorganizado) con 90 días de movimientos, deudas, tarjeta, metas y compras del atajo:
 
 ```bash
-python ml/simulador/generar.py   # semilla 42; otra con --semilla 7
+python ml/simulador/generar.py   # semilla 42
 python ml/simulador/limpiar.py   # borra todo lo simulado
 ```
 
+- Solo corre contra la base local (`localhost`, `127.0.0.1` o `db`). Para QA, David lo corre con `SIMULADOR_PERMITIDO=1`. Nunca en producción.
+- Con otra semilla (`--semilla 7`) el esperado va a `ml/salidas/esperado-7.json` y no pisa el del repositorio.
+
 - Los correos terminan en `@simulador.rinde.test` y nadie puede entrar con esas cuentas. `limpiar.py` solo borra ese dominio y las metas donde no hay nadie más.
 - La misma semilla crea siempre las mismas personas, con los mismos ids. Si ya hay simulados, `generar.py` no corre: primero `limpiar.py`.
-- `simulador/esperado.json` dice qué debe sacar la tubería de cada persona (compras pequeñas sin «necesidad», déficit, pago parcial, deudas activas, metas sin aportes, gastos «de WhatsApp» y cuántas filas tiene en cada tabla). Si cambias el simulador, corre `generar.py` y sube el `esperado.json` nuevo: la prueba lo compara.
+- `simulador/esperado.json` dice qué debe sacar la tubería de cada persona (compras de hasta $20.000 sin «necesidad», o sea sin Kakeibo o con otro; déficit; pago parcial; deudas activas y atrasadas; metas sin aportes; gastos «de WhatsApp» y cuántas filas tiene en cada tabla). Si cambias el simulador, corre `generar.py` y sube el `esperado.json` nuevo: la prueba lo compara.
 - Los gastos «de WhatsApp» solo se marcan en `esperado.json` hasta que llegue la columna `canal` (B18-6). Lo mismo «sin permiso»: aún no hay columna del permiso de datos (E0-16).
 - Sirven para probar la tubería, no para enseñarle al modelo.
 
