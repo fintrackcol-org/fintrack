@@ -99,6 +99,21 @@ def test_frena_con_una_base_que_no_es_local(monkeypatch, url, entorno):
         generar.url_permitida()
 
 
+def test_conectar_revisa_el_servidor_real(monkeypatch):
+    class Falsa:
+        info = type("Info", (), {"host": "prod.example.com"})()
+        cerrada = False
+
+        def close(self):
+            Falsa.cerrada = True
+
+    monkeypatch.delenv("SIMULADOR_PERMITIDO", raising=False)
+    monkeypatch.setattr(generar.psycopg, "connect", lambda url: Falsa())
+    with pytest.raises(SystemExit, match="no quedó en la base local"):
+        generar.conectar("dbname=f")
+    assert Falsa.cerrada
+
+
 def test_deja_pasar_la_base_local(monkeypatch):
     for var in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
         monkeypatch.delenv(var, raising=False)
@@ -115,8 +130,15 @@ def test_muchas_semillas_respetan_las_reglas_de_la_base():
                 assert t["deuda_base"] >= 0, semilla
             for tabla, filas in p.filas.items():
                 assert all(f.get("monto", 1) > 0 for f in filas), (semilla, tabla)
-            assert all(t["fecha"] > p.hoy - generar.timedelta(days=generar.DIAS + 5)
-                       for t in p.filas["transacciones"] if t["tipo"] == "ingreso"), semilla
+
+
+def test_todo_cae_dentro_de_la_ventana_cualquier_dia_del_anio():
+    inicio = datetime(2027, 6, 1, 9, tzinfo=generar.ZONA)
+    for d in range(366):  # un año entero, con el 29 de febrero de 2028
+        for p in generar.generar(generar.SEMILLA, inicio + generar.timedelta(days=d)):
+            desde = p.hoy - generar.timedelta(days=generar.DIAS - 1)
+            fuera = [t["fecha"] for t in p.filas["transacciones"] if not desde <= t["fecha"] <= p.hoy]
+            assert not fuera, (p.hoy, p.codigo, fuera)
 
 
 def persona_a_mano():

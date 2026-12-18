@@ -184,7 +184,8 @@ def ingresos_de(p, datos, rng):
             mes = sumar_meses(p.hoy.replace(day=1), -k)
             ultimo = (sumar_meses(mes, 1) - timedelta(days=1)).day
             fechas += [f for d in reversed(fuente["dias_pago"]) if (f := mes.replace(day=min(d, ultimo))) <= p.hoy]
-        fechas = fechas[: 3 * len(fuente["dias_pago"])]
+        # El más viejo puede caer a 91 o 92 días: se corre al primer día de la ventana de DIAS.
+        fechas = [max(f, p.dia(DIAS - 1)) for f in fechas[: 3 * len(fuente["dias_pago"])]]
         monto = datos["ingreso"] / len(fuente["dias_pago"])
         return [p.movimiento("ingreso", monto, "Sueldo", f, "salario", fuente_id=fuente["id"]) for f in fechas]
     # Variable: pagos sueltos de proyectos o del día a día, con montos que cambian mucho.
@@ -428,7 +429,8 @@ def main():
             insertar(conn, personas)
     except psycopg.Error as error:
         # Sin el texto del error: puede traer valores o pedazos de DATABASE_URL.
-        pista = (" Quedaron metas del simulador sin dueño (alguien borró los usuarios a mano): bórralas en psql."
+        pista = (" Puede que otra corrida esté usando la base, o que queden metas del simulador sin dueño"
+                 " (alguien borró los usuarios a mano): revísalo en psql."
                  if isinstance(error, psycopg.errors.UniqueViolation) else "")
         sys.exit(f"No se pudo generar ({type(error).__name__}, SQLSTATE {getattr(error, 'sqlstate', None)}).{pista}")
 
