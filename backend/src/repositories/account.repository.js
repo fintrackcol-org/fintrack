@@ -80,7 +80,10 @@ export async function deleteAccount(userId) {
     await client.query(
       `DELETE FROM vacas v
        WHERE EXISTS (SELECT 1 FROM vaca_miembros WHERE vaca_id = v.id AND usuario_id = $1)
-         AND NOT EXISTS (SELECT 1 FROM vaca_miembros WHERE vaca_id = v.id AND usuario_id <> $1)`,
+         AND NOT EXISTS (SELECT 1 FROM vaca_miembros WHERE vaca_id = v.id AND usuario_id <> $1)
+         -- Con aportes de ex miembros no se borra: el cascade se llevaría su historial (F-05).
+         AND NOT EXISTS (SELECT 1 FROM vaca_aportes
+                          WHERE vaca_id = v.id AND usuario_id IS DISTINCT FROM $1 AND deleted_at IS NULL)`,
       [userId],
     );
     await client.query(

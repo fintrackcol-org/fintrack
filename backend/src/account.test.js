@@ -254,3 +254,35 @@ test('con Google: solo sirve la misma cuenta de Google', options, async () => {
   assert.equal(await count('usuarios', 'id = $1', me.id), 0);
   assert.deepEqual(deleted, [me.email]);
 });
+
+test(
+  'borrar la cuenta del último miembro conserva la vaca con aportes de ex miembros; sin ellos, la borra (F-05)',
+  options,
+  async () => {
+    await withApi(async (api) => {
+      const a = await newUser();
+      const b = await newUser();
+      const call = (url, token, body) => api(url, { method: 'POST', token, body });
+      const del = (url, token) => api(url, { method: 'DELETE', token });
+      const today = new Date().toISOString().slice(0, 10);
+
+      const vaca = await call('/vacas', a.token, { name: 'Paseo', goal: 900000 });
+      assert.equal((await call('/vacas/join', b.token, { code: vaca.body.code })).status, 201);
+      const paid = await call(`/vacas/${vaca.body.id}/contributions`, b.token, { amount: 600000, date: today });
+      assert.equal(paid.status, 201);
+      assert.equal((await del(`/vacas/${vaca.body.id}/members/${b.id}`, b.token)).status, 204);
+      assert.equal((await del(`/vacas/${vaca.body.id}/members/${a.id}`, a.token)).status, 409);
+
+      assert.equal((await api('/users/me', { method: 'DELETE', token: a.token, body: { password: PASSWORD } })).status, 204);
+      assert.equal(await count('usuarios', 'id = $1', a.id), 0);
+      assert.equal(await count('vacas', 'id = $1', vaca.body.id), 1, 'la vaca sigue, sin miembros');
+      assert.equal(await count('vaca_aportes', 'id = $1 AND deleted_at IS NULL', paid.body.contribution.id), 1);
+      assert.equal((await api(`/transactions/${paid.body.transaction.id}`, { token: b.token })).status, 200);
+      assert.equal((await api('/vacas', { token: b.token })).status, 200, 'listar no se rompe');
+
+      const alone = await call('/vacas', b.token, { name: 'Solo mía', goal: 100000 });
+      assert.equal((await api('/users/me', { method: 'DELETE', token: b.token, body: { password: PASSWORD } })).status, 204);
+      assert.equal(await count('vacas', 'id = $1', alone.body.id), 0, 'sin aportes ajenos se borra como antes');
+    });
+  },
+);
