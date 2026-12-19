@@ -118,19 +118,16 @@ function horizonOf(incomeType, payDays, today) {
 }
 
 /**
- * R8 y R9, pagos fijos: cada cobro desde el día 1 del mes anterior (o desde su creación) hasta el corte,
- * menos lo pagado ese mes. Paga un gasto ya ocurrido, sin enlace a deuda ni vaca, con el mismo nombre
- * normalizado; si dos pagos fijos comparten nombre, ningún gasto los paga (no se adivina cuál era).
- * @param {object[]} commitments
- * @param {object[]} expenses
+ * R9, lo pagado de cada pago fijo: la suma de los gastos que lo pagan en un mes. Paga un gasto ya ocurrido
+ * (fecha ≤ hoy), sin enlace a deuda ni vaca, con el mismo nombre normalizado; si dos pagos fijos comparten
+ * nombre, ningún gasto los paga (no se adivina cuál era). Es la única definición: la usan este número y el
+ * plan de Mi plata.
+ * @param {object[]} commitments Todos los pagos fijos de la persona (se necesitan para ver nombres repetidos).
+ * @param {object[]} expenses Gastos no borrados: `{ description, amount, date, linked }`.
  * @param {string} today
- * @param {string} end
- * @param {Set<string>} warnings Recibe `commitments_history_incomplete`.
- * @returns {{ kind: string, id: string, date: string, amount: bigint }[]}
+ * @returns {(commitment: { name: string }, month: string) => bigint} Centavos pagados en `month` (AAAA-MM).
  */
-function commitmentObligations(commitments, expenses, today, end, warnings) {
-  const windowStart = `${shiftMonth(today.slice(0, 7), -1)}-01`;
-  const monthStart = `${today.slice(0, 7)}-01`;
+export function paymentPools(commitments, expenses, today) {
   const names = new Map();
   for (const c of commitments) {
     const n = normalizeDescription(c.name);
@@ -143,6 +140,29 @@ function commitmentObligations(commitments, expenses, today, end, warnings) {
     if (!e.linked && e.date <= today)
       paid.push({ name: normalizeDescription(e.description), month: e.date.slice(0, 7), amount });
   }
+  return (c, month) => {
+    const name = normalizeDescription(c.name);
+    let pool = 0n;
+    if (names.get(name) === 1)
+      for (const e of paid) if (e.month === month && e.name === name) pool += e.amount;
+    return pool;
+  };
+}
+
+/**
+ * R8 y R9, pagos fijos: cada cobro desde el día 1 del mes anterior (o desde su creación) hasta el corte,
+ * menos lo pagado ese mes (`paymentPools`).
+ * @param {object[]} commitments
+ * @param {object[]} expenses
+ * @param {string} today
+ * @param {string} end
+ * @param {Set<string>} warnings Recibe `commitments_history_incomplete`.
+ * @returns {{ kind: string, id: string, date: string, amount: bigint }[]}
+ */
+function commitmentObligations(commitments, expenses, today, end, warnings) {
+  const windowStart = `${shiftMonth(today.slice(0, 7), -1)}-01`;
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const poolOf = paymentPools(commitments, expenses, today);
   const out = [];
   for (const c of commitments) {
     const amount = toCents(c.amount);
@@ -150,16 +170,13 @@ function commitmentObligations(commitments, expenses, today, end, warnings) {
     validDate(c.createdOn);
     if (c.startDate) validDate(c.startDate);
     const from = c.createdOn > windowStart ? c.createdOn : windowStart;
-    const name = normalizeDescription(c.name);
     const byMonth = new Map();
     for (const d of commitmentOccurrences(c, from, end)) {
       const m = d.slice(0, 7);
       byMonth.set(m, [...(byMonth.get(m) ?? []), d]);
     }
     for (const [month, dates] of byMonth) {
-      let pool = 0n;
-      if (names.get(name) === 1)
-        for (const e of paid) if (e.month === month && e.name === name) pool += e.amount;
+      let pool = poolOf(c, month);
       for (const date of dates) {
         const applied = pool < amount ? pool : amount;
         pool -= applied;

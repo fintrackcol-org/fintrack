@@ -12,6 +12,7 @@ import {
   saveAdvice,
 } from './services/money-plan.service.js';
 import { addPeriods } from './services/debt-schedule.js';
+import { buildPaymentCalendar } from './services/payment-calendar.service.js';
 
 const TODAY = '2026-11-16';
 const NO_CHANGES = { income: 0, expense: 0 };
@@ -50,7 +51,7 @@ test('el próximo pago es el siguiente día de pago después de hoy', () => {
 test('sin fecha de corte, cuenta los compromisos del mes sin un gasto con su nombre', () => {
   const pending = pendingCommitments({
     commitments: [ARRIENDO, CELULAR],
-    expenses: [gasto(350000, '2026-11-03', 'ARRIÉNDO de noviembre')],
+    expenses: [gasto(350000, '2026-11-03', 'ARRIÉNDO')],
     today: TODAY,
   });
   assert.deepEqual(pending.map((p) => p.name), ['Celular']);
@@ -217,8 +218,9 @@ const dayPlan = (spent, extra = {}) =>
   });
 
 test('el límite del día no baja con cada gasto', () => {
+  // R15: perDay no suma lo gastado hoy (baja con cada gasto); lo que queda de hoy se mide contra el presupuesto fijo.
   assert.equal(dayPlan(0).perDay, 10000);
-  assert.equal(dayPlan(4000).perDay, 10000);
+  assert.equal(dayPlan(4000).perDay, 9750, 'piso(156.000 ÷ 16)');
   assert.equal(dayPlan(4000).leftToday, 6000);
   assert.equal(dayPlan(4000).dayStatus, 'ok');
 });
@@ -364,7 +366,7 @@ test('lo que pesa al mes cada frecuencia', () => {
 
 test('pagado por cobro: con 2 gastos del gimnasio en el mes, quedan pagadas las 2 primeras semanas', () => {
   const gym = { id: 'g', name: 'Gimnasio', amount: 30000, dayOfMonth: 4, frequency: 'weekly', startDate: '2026-12-04' };
-  const expenses = [gasto(30000, '2026-12-04', 'Gimnasio'), gasto(30000, '2026-12-12', 'gimnasio semana 2')];
+  const expenses = [gasto(30000, '2026-12-04', 'Gimnasio'), gasto(30000, '2026-12-12', 'gimnasio')];
   const pending = pendingCommitments({ commitments: [gym], expenses, today: '2026-12-15', until: '2027-01-05' });
   assert.deepEqual(pending.map((p) => p.date), ['2026-12-18', '2026-12-25', '2027-01-01']);
   assert.deepEqual(
@@ -422,4 +424,148 @@ test('el gasto de un abono no cuenta como gasto del día ni en el ritmo', () => 
   });
   assert.equal(plan.spentToday, 2000);
   assert.equal(plan.pace, 10000);
+});
+
+// ---- L3 · F-01 y F-07: lo pagado y el valor por día, con la regla del contrato B03-1 V1.2 (R9 y R15) ----
+
+const PAGO_FIJO = 'fecha_fija';
+/** Plan de fecha fija a 14 días: cobra el 30, hoy es 16. `balance` es la plata de hoy, sin lo anotado. */
+const l3Plan = ({ balance, commitments = [], expenses = [], todayExpenses = [], payDays = [30], spent = 0 }) =>
+  buildMoneyPlan({
+    profile: { incomeType: PAGO_FIJO, payDays, balance, balanceCorrected: true },
+    commitments,
+    changes: { income: 0, expense: spent },
+    todayExpenses,
+    movements: expenses,
+    today: TODAY,
+  });
+const pagoFijo = (name, amount, dayOfMonth = 28) => ({ id: name, name, amount, dayOfMonth });
+
+test('R9: «Compra para el arriendo» no paga el Arriendo; «Arriendo» sí', () => {
+  const arriendo = pagoFijo('Arriendo', 100000);
+  const compra = l3Plan({ balance: 120000, spent: 5000, commitments: [arriendo], expenses: [gasto(5000, '2026-11-10', 'Compra para el arriendo')] });
+  assert.equal(compra.money, 115000);
+  assert.equal(compra.free, 15000);
+  assert.deepEqual(compra.pending.map((p) => [p.name, p.amount]), [['Arriendo', 100000]]);
+
+  const pagado = l3Plan({ balance: 120000, spent: 105000, commitments: [arriendo], expenses: [gasto(100000, '2026-11-10', 'Arriendo'), gasto(5000, '2026-11-10', 'Compra para el arriendo')] });
+  assert.equal(pagado.money, 15000);
+  assert.equal(pagado.free, 15000);
+  assert.deepEqual(pagado.pending, []);
+});
+
+test('R9: 35.000 de «Compra para el arriendo» no bajan el arriendo de 1.200.000', () => {
+  const plan = l3Plan({
+    balance: 2000000,
+    spent: 35000,
+    commitments: [pagoFijo('Arriendo', 1200000)],
+    expenses: [gasto(35000, '2026-11-10', 'Compra para el arriendo')],
+  });
+  assert.equal(plan.free, 765000, '1.965.000 en mano menos 1.200.000');
+});
+
+test('R9: «Gasolina» no paga «Gas» ni «Luz de la sala» paga «Luz»', () => {
+  // 500.000 antes de gastar 20.000: quedan 480.000 y el pago de 100.000 sigue apartado.
+  const gas = l3Plan({ balance: 500000, spent: 20000, commitments: [pagoFijo('Gas', 100000)], expenses: [gasto(20000, '2026-11-10', 'Gasolina')] });
+  assert.equal(gas.free, 380000);
+  const luz = l3Plan({ balance: 500000, spent: 20000, commitments: [pagoFijo('Luz', 100000)], expenses: [gasto(20000, '2026-11-10', 'Luz de la sala')] });
+  assert.equal(luz.free, 380000);
+});
+
+test('R9: dos pagos fijos con el mismo nombre no los paga ningún gasto', () => {
+  const plan = l3Plan({
+    balance: 500000,
+    commitments: [{ ...pagoFijo('Internet', 80000), id: 'i1' }, { ...pagoFijo('Internet', 80000, 20), id: 'i2' }],
+    expenses: [gasto(80000, '2026-11-10', 'Internet')],
+  });
+  assert.equal(plan.pending.length, 2);
+  assert.equal(plan.free, 340000);
+});
+
+test('R9: un pago parcial deja apartado lo que falta', () => {
+  const plan = l3Plan({ balance: 100000, spent: 95000, commitments: [pagoFijo('Arriendo', 100000)], expenses: [gasto(95000, '2026-11-10', 'Arriendo')] });
+  assert.deepEqual(plan.pending.map((p) => [p.name, p.amount]), [['Arriendo', 5000]]);
+  assert.equal(plan.pendingTotal, 5000);
+  assert.equal(plan.free, 0);
+});
+
+test('R9: no paga un gasto futuro, un abono a deuda ni un aporte a una meta; un gasto borrado ya no está', () => {
+  const arriendo = pagoFijo('Arriendo', 100000);
+  const pendiente = (movements) => l3Plan({ balance: 500000, commitments: [arriendo], expenses: movements }).pending.length;
+  assert.equal(pendiente([gasto(100000, '2026-11-20', 'Arriendo')]), 1, 'fecha futura');
+  assert.equal(pendiente([{ ...gasto(100000, '2026-11-10', 'Arriendo'), debtPayment: true }]), 1, 'abono a deuda');
+  assert.equal(pendiente([{ ...gasto(100000, '2026-11-10', 'Arriendo'), vacaContribution: true }]), 1, 'aporte a una meta');
+  assert.equal(pendiente([]), 1, 'reverso: sin el gasto (borrado) vuelve a quedar pendiente');
+  assert.equal(pendiente([gasto(100000, '2026-11-10', 'Arriendo')]), 0);
+});
+
+test('R9: varias cuotas en el mes, los pagos suman y cubren en orden de fecha sin pasarse de cada cobro', () => {
+  const gym = { id: 'g', name: 'Gimnasio', amount: 30000, dayOfMonth: 4, frequency: 'weekly', startDate: '2026-11-04' };
+  // Cobros 4, 11, 18, 25: 45.000 en dos gastos pagan el 1.º y la mitad del 2.º.
+  const plan = l3Plan({
+    balance: 500000,
+    commitments: [gym],
+    payDays: [2],
+    expenses: [gasto(30000, '2026-11-05', 'Gimnasio'), gasto(15000, '2026-11-12', 'gimnasio')],
+  });
+  assert.deepEqual(plan.pending.map((p) => [p.date, p.amount]), [['2026-11-11', 15000], ['2026-11-18', 30000], ['2026-11-25', 30000]]);
+});
+
+test('el calendario no marca pagado el Arriendo por «Compra para el arriendo»', () => {
+  const arriendo = pagoFijo('Arriendo', 100000);
+  const evento = (expenses) =>
+    buildPaymentCalendar({
+      month: '2026-11',
+      today: TODAY,
+      profile: { incomeType: PAGO_FIJO, payDays: [30] },
+      commitments: [arriendo],
+      currentExpenses: expenses,
+      monthExpenses: expenses,
+      vacas: [],
+      plan: { ready: true, money: 115000, pace: null, nextPay: '2026-11-30' },
+    }).events.find((e) => e.name === 'Arriendo').status;
+  assert.equal(evento([gasto(5000, '2026-11-10', 'Compra para el arriendo')]), 'pendiente');
+  assert.equal(evento([gasto(95000, '2026-11-10', 'Arriendo')]), 'pendiente', 'parcial: sigue pendiente');
+  assert.equal(evento([gasto(100000, '2026-11-10', 'Arriendo')]), 'pagado');
+});
+
+test('R15: el valor por día es piso(libre ÷ días) y un aporte a una meta no es consumo', () => {
+  const aporte = { description: 'Aporte a Viaje', amount: 300000, vacaContribution: true };
+  const plan = l3Plan({ balance: 320000, spent: 300000, todayExpenses: [aporte], payDays: [29] });
+  assert.equal(plan.free, 20000);
+  assert.equal(plan.days, 13);
+  assert.equal(plan.perDay, 1538);
+  assert.ok(plan.perDay * plan.days <= plan.free);
+  assert.equal(plan.spentToday, 0);
+  assert.equal(plan.dayStatus, 'ok');
+  assert.equal(l3Plan({ balance: 15000, payDays: [29] }).perDay, 1153);
+});
+
+test('R15: solo el consumo real de hoy mide el estado del día (no ahorro, aporte, abono ni pago fijo)', () => {
+  const hoy = [
+    { description: 'Almuerzo', amount: 50000, category: 'alimentacion' },
+    { description: 'Aporte a Viaje', amount: 300000, vacaContribution: true },
+    { description: 'Fondo', amount: 200000, category: 'ahorro_inversion' },
+    { description: 'Abono a Banco', amount: 100000, debtPayment: true },
+    { description: 'Celular', amount: 45000 },
+  ];
+  const plan = l3Plan({ balance: 2045000, spent: 695000, commitments: [CELULAR], expenses: [gasto(45000, TODAY, 'Celular')], todayExpenses: hoy, payDays: [29] });
+  assert.equal(plan.free, 1350000);
+  assert.equal(plan.spentToday, 50000);
+  assert.equal(plan.perDay, 103846, 'piso(1.350.000 ÷ 13)');
+  assert.equal(plan.dayStatus, 'ok', 'presupuesto del día 107.692 (1.400.000 ÷ 13) contra 50.000');
+  assert.equal(plan.leftToday, 57692);
+  assert.equal(plan.overBy, 0);
+});
+
+test('R15: se pasa del presupuesto del día con consumo real; libre negativo no da divisiones inválidas', () => {
+  const pasado = l3Plan({ balance: 100000, spent: 50000, todayExpenses: [{ description: 'Cena', amount: 50000 }], payDays: [29] });
+  assert.equal(pasado.free, 50000);
+  assert.equal(pasado.dayStatus, 'over');
+  assert.equal(pasado.overBy, 50000 - Math.floor(100000 / 13));
+  assert.equal(pasado.perDay, Math.floor(50000 / 13));
+  const negativo = l3Plan({ balance: 10000, commitments: [pagoFijo('Arriendo', 100000)] });
+  assert.equal(negativo.perDay, 0);
+  assert.equal(negativo.leftToday, 0);
+  assert.equal(negativo.dayStatus, 'ok');
 });
