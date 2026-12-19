@@ -141,6 +141,34 @@ export async function claimUnverifiedAccount({ id, passwordHash }) {
 }
 
 /**
+ * Deja inservible la contraseña de una cuenta sin verificar que alguien registró con un correo que
+ * quizá no es suyo (F-02), en una sola sentencia: cambia el hash por uno que nadie conoce, revoca
+ * los refresh tokens, borra los celulares y anula los enlaces de verificación pendientes. No la
+ * marca verificada: el titular la reclama con el enlace de poner contraseña.
+ * @param {{ id: string, passwordHash: string }} data `passwordHash`: hash de una cadena aleatoria.
+ * @returns {Promise<void>}
+ */
+export async function disownUnverifiedAccount({ id, passwordHash }) {
+  await pool.query(
+    `WITH usuario AS (
+       UPDATE usuarios SET password_hash = $2
+       WHERE id = $1 AND email_verificado_at IS NULL
+       RETURNING id
+     ),
+     sesiones AS (
+       UPDATE refresh_tokens SET revoked_at = now()
+       WHERE usuario_id = (SELECT id FROM usuario) AND revoked_at IS NULL
+     ),
+     celulares AS (
+       DELETE FROM push_devices WHERE usuario_id = (SELECT id FROM usuario)
+     )
+     UPDATE email_verification_tokens SET used_at = now()
+     WHERE usuario_id = (SELECT id FROM usuario) AND used_at IS NULL`,
+    [id, passwordHash],
+  );
+}
+
+/**
  * Guarda que el usuario aceptó una versión de los términos y la privacidad, con la fecha de hoy.
  * @param {string} id
  * @param {string} version

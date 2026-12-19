@@ -5,6 +5,7 @@ import { LEGAL_VERSION } from '../config/legal.js';
 import { AppError } from '../errors/app-error.js';
 import {
   claimUnverifiedAccount,
+  disownUnverifiedAccount,
   createUser,
   findUserByEmail,
   findUserById,
@@ -20,7 +21,6 @@ import {
 } from '../repositories/password-reset-tokens.repository.js';
 import {
   createEmailVerificationToken,
-  invalidateEmailVerificationTokens,
   verifyEmailWithToken,
 } from '../repositories/email-verification-tokens.repository.js';
 import { googleVerifier } from './google-auth.service.js';
@@ -111,7 +111,7 @@ async function sendPasswordLink(user, mailer, failMessage) {
  *
  * Si el correo ya existe y NO está verificado, puede haberlo registrado un tercero: no se
  * reemplaza la clave ni se responde 409 (bloquearía al titular y revelaría el registro). Se
- * responde igual que un registro nuevo, se anulan los enlaces de verificación pendientes y se
+ * responde igual que un registro nuevo, se deja inservible la clave del tercero (y sus sesiones y enlaces de verificación) y se
  * manda al correo un enlace para que el titular ponga SU clave (F-02). La clave recibida se descarta.
  * @param {{ email: string, password: string }} data Datos ya validados.
  * @param {typeof sendVerificationEmail} [mailer] Envía el correo; las pruebas pasan uno falso.
@@ -137,7 +137,11 @@ export async function register(
     if (!existing || existing.emailVerified) {
       throw new AppError(409, 'EMAIL_TAKEN', t('El correo ya está registrado'));
     }
-    await invalidateEmailVerificationTokens(existing.id);
+    // La clave del tercero deja de servir ya: si no, reenviar el enlace y verificarlo la dejaría vigente.
+    await disownUnverifiedAccount({
+      id: existing.id,
+      passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS),
+    });
     await sendPasswordLink(
       existing,
       claimMailer,

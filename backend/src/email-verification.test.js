@@ -389,3 +389,30 @@ test('forgot-password funciona también con una cuenta sin verificar', options, 
   const { mail } = await captureLink((mailer) => requestPasswordReset(email, mailer));
   assert.ok(mail.link.includes('/restablecer?token='));
 });
+
+// F-02: tras el reclamo la clave del tercero queda inservible por cualquier camino posterior.
+test('tras el reclamo, la clave del tercero ya no sirve ni con reenvío y verificación', options, async () => {
+  await withApi(async (api) => {
+    const email = newEmail();
+    await registerAndCapture(email, 'clave-del-tercero-1');
+    const session = await pool.query(
+      `INSERT INTO refresh_tokens (usuario_id, token_hash, expires_at)
+       SELECT id, $2, now() + interval '1 day' FROM usuarios WHERE email = $1 RETURNING id`,
+      [email, hashRefreshToken('refresh-del-tercero-2')],
+    );
+    await registerAgain(email, 'clave-del-titular-2');
+
+    // Sin que nadie haga nada más, el tercero ya no entra y su sesión quedó revocada.
+    assert.equal((await api('/auth/login', { email, password: 'clave-del-tercero-1' })).status, 401);
+    const revoked = await pool.query('SELECT revoked_at FROM refresh_tokens WHERE id = $1', [
+      session.rows[0].id,
+    ]);
+    assert.ok(revoked.rows[0].revoked_at);
+
+    // El reenvío (botón «Reenviar») y la verificación del titular no resucitan esa clave.
+    const fresh = await captureLink((mailer) => resendVerification(email, mailer));
+    const token = fresh.mail.link.split('token=')[1];
+    assert.equal((await api('/auth/verify-email', { token })).status, 200);
+    assert.equal((await api('/auth/login', { email, password: 'clave-del-tercero-1' })).status, 401);
+  });
+});
