@@ -258,3 +258,134 @@ test('valida el cuerpo de verify-email y resend-verification', options, async ()
     assert.equal(badEmail.body.error.details[0].field, 'email');
   });
 });
+
+/**
+ * Registra otra vez un correo ya existente con dos "correos" falsos y devuelve lo que enviaron.
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<{ result: object, verification: object|null, claim: object|null }>}
+ */
+async function registerAgain(email, password) {
+  let verification = null;
+  let claim = null;
+  const result = await register(
+    { email, password },
+    async (m) => {
+      verification = m;
+    },
+    async (m) => {
+      claim = m;
+    },
+  );
+  return { result, verification, claim };
+}
+
+// F-02: un tercero no puede quedarse con la cuenta de otra persona registrando su correo.
+test(
+  'si el titular intenta registrarse, reclama la cuenta: su clave vale y la del tercero no',
+  options,
+  async () => {
+    await withApi(async (api) => {
+      const email = newEmail();
+      // El tercero registra el correo ajeno con su clave; el correo de verificación llega al titular.
+      const third = await registerAndCapture(email, 'clave-del-tercero-1');
+      // Un celular y una sesión del tercero (para comprobar que el reclamo los revoca).
+      const sessionRow = await pool.query(
+        `INSERT INTO refresh_tokens (usuario_id, token_hash, expires_at)
+         SELECT id, $2, now() + interval '1 day' FROM usuarios WHERE email = $1 RETURNING id`,
+        [email, hashRefreshToken('refresh-del-tercero')],
+      );
+
+      // El titular intenta registrarse con su clave: respuesta igual a un registro nuevo.
+      const { result, verification, claim } = await registerAgain(email, 'clave-del-titular-2');
+      assert.deepEqual(result, { email, verificationRequired: true });
+      assert.equal(verification, null, 'no se manda otro enlace de verificación');
+      assert.equal(claim.to, email);
+      assert.ok(claim.link.startsWith(`${env.appUrl}/restablecer?token=`));
+
+      // El enlace de verificación que pidió el tercero ya no sirve.
+      const dead = await api('/auth/verify-email', { token: third.token });
+      assert.equal(dead.status, 400);
+      assert.equal(dead.body.error.code, 'INVALID_VERIFICATION_TOKEN');
+
+      // La clave del segundo registro no se guardó: nadie entra con ella antes de reclamar.
+      assert.equal((await api('/auth/login', { email, password: 'clave-del-titular-2' })).status, 401);
+
+      // El titular pone SU clave con el enlace del correo de reclamo.
+      const token = claim.link.split('?token=')[1];
+      const reset = await api('/auth/reset-password', { token, password: 'clave-del-titular-2' });
+      assert.equal(reset.status, 204);
+
+      assert.equal((await api('/auth/login', { email, password: 'clave-del-titular-2' })).status, 200);
+      assert.equal((await api('/auth/login', { email, password: 'clave-del-tercero-1' })).status, 401);
+      const revoked = await pool.query('SELECT revoked_at FROM refresh_tokens WHERE id = $1', [
+        sessionRow.rows[0].id,
+      ]);
+      assert.ok(revoked.rows[0].revoked_at, 'la sesión del tercero quedó revocada');
+    });
+  },
+);
+
+test('el enlace de reclamo sirve una sola vez y caduca', options, async () => {
+  await withApi(async (api) => {
+    const email = newEmail();
+    await registerAndCapture(email);
+    const { claim } = await registerAgain(email, PASSWORD);
+    const token = claim.link.split('?token=')[1];
+    const used = await api('/auth/reset-password', { token, password: 'clave-nueva-3' });
+    assert.equal(used.status, 204);
+    const again = await api('/auth/reset-password', { token, password: 'clave-nueva-4' });
+    assert.equal(again.status, 400);
+
+    const other = newEmail();
+    await registerAndCapture(other);
+    const { claim: claim2 } = await registerAgain(other, PASSWORD);
+    const token2 = claim2.link.split('?token=')[1];
+    await pool.query(
+      `UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute' WHERE token_hash = $1`,
+      [hashRefreshToken(token2)],
+    );
+    const expired = await api('/auth/reset-password', { token: token2, password: 'clave-nueva-5' });
+    assert.equal(expired.status, 400);
+    assert.equal(expired.body.error.code, 'INVALID_RESET_TOKEN');
+  });
+});
+
+test('un correo ya verificado sigue respondiendo 409 EMAIL_TAKEN y no manda reclamo', options, async () => {
+  const email = newEmail();
+  const { token } = await registerAndCapture(email);
+  await withApi((api) => api('/auth/verify-email', { token }));
+  await assert.rejects(registerAgain(email, PASSWORD), (err) => {
+    assert.equal(err.status ?? err.statusCode, 409);
+    assert.equal(err.code, 'EMAIL_TAKEN');
+    return true;
+  });
+});
+
+test('sin enumeración: correo nuevo y correo sin verificar responden igual por HTTP', options, async () => {
+  await withApi(async (api) => {
+    const pending = newEmail();
+    await registerAndCapture(pending);
+    const body = (email) => ({ email, password: PASSWORD, acceptTerms: true });
+    const fresh = await api('/auth/register', body(newEmail()));
+    const claimed = await api('/auth/register', body(pending));
+    assert.equal(fresh.status, 201);
+    assert.equal(claimed.status, fresh.status);
+    assert.deepEqual(Object.keys(claimed.body).sort(), Object.keys(fresh.body).sort());
+    assert.deepEqual(claimed.body, { email: pending, verificationRequired: true });
+  });
+});
+
+test('un registro normal sigue mandando solo el enlace de verificación', options, async () => {
+  const { result, verification, claim } = await registerAgain(newEmail(), PASSWORD);
+  assert.equal(result.verificationRequired, true);
+  assert.ok(verification.link.includes('/verificar?token='));
+  assert.equal(claim, null);
+});
+
+test('forgot-password funciona también con una cuenta sin verificar', options, async () => {
+  const email = newEmail();
+  await registerAndCapture(email);
+  const { mail } = await captureLink((mailer) => requestPasswordReset(email, mailer));
+  assert.ok(mail.link.includes('/restablecer?token='));
+});

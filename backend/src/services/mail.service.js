@@ -103,6 +103,35 @@ export async function sendVerificationEmail({ to, link, hours }) {
 }
 
 /**
+ * Envía al titular del correo el enlace para poner su contraseña cuando alguien intentó crear una
+ * cuenta con ese correo y la cuenta aún no estaba verificada (F-02). Usa el enlace de restablecer.
+ * @param {{ to: string, link: string, minutes: number }} data `minutes`: cuánto dura el enlace.
+ * @returns {Promise<void>}
+ */
+export async function sendAccountClaimEmail({ to, link, minutes }) {
+  const text = [
+    t('Alguien, quizá tú, intentó crear una cuenta de Rinde con este correo.'),
+    t('Si fuiste tú, pon tu contraseña desde este enlace (vence en {minutes} minutos):', { minutes }),
+    link,
+    '',
+    t('Si no fuiste tú, ignora este correo: nadie podrá entrar a esa cuenta.'),
+  ].join('\n');
+  await sendEmail({
+    to,
+    subject: t('Termina de crear tu cuenta de Rinde'),
+    html: accountHtml({
+      heading: t('Pon tu contraseña'),
+      intro: t('Alguien, quizá tú, intentó crear una cuenta de Rinde con este correo. Si fuiste tú, toca el botón para poner tu contraseña.'),
+      button: t('Poner mi contraseña'),
+      link,
+      expiry: t('{minutes} minutos', { minutes }),
+      footer: t('Si no fuiste tú, ignora este correo: nadie podrá entrar a esa cuenta.'),
+    }),
+    text,
+  });
+}
+
+/**
  * Avisa que la cuenta se eliminó (FT-0017). Si no fue el dueño, al menos se entera.
  * @param {{ to: string }} data
  * @returns {Promise<void>}

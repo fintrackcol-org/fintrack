@@ -42,3 +42,16 @@ export async function verifyEmailWithToken(tokenHash) {
   );
   return rows[0]?.userId ?? null;
 }
+
+/**
+ * Anula los enlaces de verificación pendientes de un usuario (F-02): el que pidió un tercero con
+ * el correo ajeno deja de servir.
+ * @param {string} userId
+ * @returns {Promise<void>}
+ */
+export async function invalidateEmailVerificationTokens(userId) {
+  await pool.query(
+    'UPDATE email_verification_tokens SET used_at = now() WHERE usuario_id = $1 AND used_at IS NULL',
+    [userId],
+  );
+}

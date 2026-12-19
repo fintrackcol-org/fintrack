@@ -20,10 +20,15 @@ import {
 } from '../repositories/password-reset-tokens.repository.js';
 import {
   createEmailVerificationToken,
+  invalidateEmailVerificationTokens,
   verifyEmailWithToken,
 } from '../repositories/email-verification-tokens.repository.js';
 import { googleVerifier } from './google-auth.service.js';
-import { sendPasswordResetEmail, sendVerificationEmail } from './mail.service.js';
+import {
+  sendAccountClaimEmail,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+} from './mail.service.js';
 import { generateRefreshToken, hashRefreshToken, signAccessToken } from './token.service.js';
 import { t } from '../i18n/index.js';
 
@@ -80,23 +85,65 @@ async function sendVerificationLink(user, mailer) {
 }
 
 /**
+ * Crea un enlace para poner contraseña (el mismo de recuperarla) y lo envía sin esperarlo.
+ * @param {{ id: string, email: string }} user
+ * @param {typeof sendPasswordResetEmail} mailer
+ * @param {string} failMessage Texto del log si falla el envío.
+ * @returns {Promise<void>}
+ */
+async function sendPasswordLink(user, mailer, failMessage) {
+  const token = randomBytes(32).toString('base64url');
+  await createPasswordResetToken({
+    userId: user.id,
+    tokenHash: hashRefreshToken(token),
+    expiresAt: new Date(Date.now() + RESET_TOKEN_MINUTES * 60 * 1000),
+  });
+  // En ?token= y no en #token=: Brevo reescribe los enlaces para medir clics y pierde lo que va tras "#".
+  const link = `${env.appUrl}/restablecer?token=${token}`;
+  mailer({ to: user.email, link, minutes: RESET_TOKEN_MINUTES }).catch((err) => {
+    console.error(`${failMessage} (${err.message})`);
+  });
+}
+
+/**
  * Registra un usuario nuevo y le envía el correo de verificación (REQ-001, FT-0016). No abre
  * sesión: hasta que abra el enlace no puede entrar, para que nadie use un correo que no es suyo.
+ *
+ * Si el correo ya existe y NO está verificado, puede haberlo registrado un tercero: no se
+ * reemplaza la clave ni se responde 409 (bloquearía al titular y revelaría el registro). Se
+ * responde igual que un registro nuevo, se anulan los enlaces de verificación pendientes y se
+ * manda al correo un enlace para que el titular ponga SU clave (F-02). La clave recibida se descarta.
  * @param {{ email: string, password: string }} data Datos ya validados.
  * @param {typeof sendVerificationEmail} [mailer] Envía el correo; las pruebas pasan uno falso.
+ * @param {typeof sendAccountClaimEmail} [claimMailer] Envía el correo de reclamo; ídem.
  * @returns {Promise<{ email: string, verificationRequired: true }>}
  */
-export async function register({ email, password, name = null }, mailer = sendVerificationEmail) {
+export async function register(
+  { email, password, name = null },
+  mailer = sendVerificationEmail,
+  claimMailer = sendAccountClaimEmail,
+) {
   const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  const normalized = email.trim().toLowerCase();
   // Llega aquí solo si aceptó los términos (parseNewCredentials): se guarda la versión vigente.
   const user = await createUser({
-    email: email.trim().toLowerCase(),
+    email: normalized,
     passwordHash,
     name,
     termsVersion: LEGAL_VERSION,
   });
   if (!user) {
-    throw new AppError(409, 'EMAIL_TAKEN', t('El correo ya está registrado'));
+    const existing = await findUserByEmail(normalized);
+    if (!existing || existing.emailVerified) {
+      throw new AppError(409, 'EMAIL_TAKEN', t('El correo ya está registrado'));
+    }
+    await invalidateEmailVerificationTokens(existing.id);
+    await sendPasswordLink(
+      existing,
+      claimMailer,
+      'No se pudo enviar el correo para reclamar la cuenta',
+    );
+    return { email: existing.email, verificationRequired: true };
   }
   await sendVerificationLink(user, mailer);
   return { email: user.email, verificationRequired: true };
@@ -201,17 +248,11 @@ export async function requestPasswordReset(email, mailer = sendPasswordResetEmai
   const user = await findUserByEmail(email.trim().toLowerCase());
   if (!user) return;
 
-  const token = randomBytes(32).toString('base64url');
-  await createPasswordResetToken({
-    userId: user.id,
-    tokenHash: hashRefreshToken(token),
-    expiresAt: new Date(Date.now() + RESET_TOKEN_MINUTES * 60 * 1000),
-  });
-  // En ?token= y no en #token=: Brevo reescribe los enlaces para medir clics y pierde lo que va tras "#".
-  const link = `${env.appUrl}/restablecer?token=${token}`;
-  mailer({ to: user.email, link, minutes: RESET_TOKEN_MINUTES }).catch((err) => {
-    console.error(`No se pudo enviar el correo para recuperar la contraseña (${err.message})`);
-  });
+  await sendPasswordLink(
+    user,
+    mailer,
+    'No se pudo enviar el correo para recuperar la contraseña',
+  );
 }
 
 /**

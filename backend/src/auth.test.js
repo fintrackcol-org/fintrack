@@ -102,6 +102,8 @@ test('register rechaza un correo ya registrado (409 EMAIL_TAKEN)', options, asyn
   await withApi(async (api) => {
     const body = { email: newEmail(), password: PASSWORD, acceptTerms: true };
     await api('/auth/register', { method: 'POST', body });
+    // Solo un correo ya verificado da 409; uno sin verificar responde como nuevo (F-02).
+    await pool.query('UPDATE usuarios SET email_verificado_at = now() WHERE email = $1', [body.email]);
     const res = await api('/auth/register', { method: 'POST', body });
     assert.equal(res.status, 409);
     assert.equal(res.body.error.code, 'EMAIL_TAKEN');
