@@ -38,6 +38,9 @@ const BCRYPT_ROUNDS = 10;
 /** Hash de relleno para que el login tarde lo mismo exista o no el correo. */
 const DUMMY_HASH = bcrypt.hashSync('relleno-sin-uso', BCRYPT_ROUNDS);
 
+// Hash de una clave aleatoria que nadie conoce, calculado una vez: hashear en cada reclamo lo haría más lento que un registro nuevo y delataría qué correos existen (F-02).
+const UNUSABLE_HASH = bcrypt.hashSync(randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Minutos que dura el enlace para recuperar la contraseña (el correo dice lo mismo). */
@@ -140,7 +143,7 @@ export async function register(
     // La clave del tercero deja de servir ya: si no, reenviar el enlace y verificarlo la dejaría vigente.
     await disownUnverifiedAccount({
       id: existing.id,
-      passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), BCRYPT_ROUNDS),
+      passwordHash: UNUSABLE_HASH,
     });
     await sendPasswordLink(
       existing,

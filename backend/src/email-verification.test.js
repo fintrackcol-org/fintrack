@@ -1,6 +1,7 @@
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { pool } from './config/db.js';
@@ -415,4 +416,17 @@ test('tras el reclamo, la clave del tercero ya no sirve ni con reenvío y verifi
     assert.equal((await api('/auth/verify-email', { token })).status, 200);
     assert.equal((await api('/auth/login', { email, password: 'clave-del-tercero-1' })).status, 401);
   });
+});
+
+// F-02: el reclamo no debe tardar más que un registro nuevo (sería una pista de qué correos existen).
+test('el reclamo no hashea otra clave: cuesta lo mismo que un registro nuevo', options, async () => {
+  const email = newEmail();
+  await registerAndCapture(email);
+  const spy = mock.method(bcrypt, 'hash');
+  try {
+    await registerAgain(email, PASSWORD);
+    assert.equal(spy.mock.callCount(), 1, 'solo el hash de la clave recibida, igual que un registro nuevo');
+  } finally {
+    spy.mock.restore();
+  }
 });
