@@ -159,7 +159,8 @@ export function monthlyAmount(c) {
 export function coverageOf(commitments, expenses, today) {
   const poolOf = paymentPools(
     commitments,
-    expenses.map((e) => ({ ...e, date: e.date ?? today, linked: Boolean(e.linked || e.debtPayment || e.vacaContribution) })),
+    // Texto exacto de 2 decimales: los montos llegan como float y `toCents` rechaza el ruido de los grandes.
+    expenses.map((e) => ({ ...e, amount: Number(e.amount).toFixed(2), date: e.date ?? today, linked: Boolean(e.linked || e.debtPayment || e.vacaContribution) })),
     today,
   );
   return (c, month) => {
@@ -287,7 +288,7 @@ export function currentMoney({ profile, changes, totals }) {
  * hoy», el presupuesto del día (`dayBudget`) sí devuelve el consumo de hoy a la cuenta y queda fijo todo el
  * día: `piso(max(0, libre + consumo) ÷ días)`. `spentToday` es solo consumo; lo demás compara con `dayBudget`.
  * @param {{ free: number, spentToday: number, nextPay: string, today: string }} data
- * @returns {object} `mode` `daily` con `perDay`, `spentToday`, `leftToday`, `overBy` y `dayStatus`.
+ * @returns {object} `mode` `daily` con `perDay`, `dayBudget`, `spentToday`, `leftToday`, `overBy` y `dayStatus`.
  */
 function dailyPlan({ free, spentToday, nextPay, today }) {
   const days = Math.max(1, daysBetween(today, nextPay));
@@ -301,6 +302,7 @@ function dailyPlan({ free, spentToday, nextPay, today }) {
     nextPay,
     days,
     perDay,
+    dayBudget,
     spentToday: Math.round(spentToday),
     leftToday: Math.round(Math.max(0, dayBudget - spentToday)),
     overBy: Math.round(Math.max(0, spentToday - dayBudget)),

@@ -225,7 +225,7 @@ export function planProgress(plan) {
       return t('Te faltan {shortfall} para tus pagos antes del {nextPay}.', { shortfall: money(plan.shortfall), nextPay: dayAndMonth(plan.nextPay) });
     }
     if (plan.dayStatus === 'over') {
-      return t('Hoy te pasaste {overBy} de tu límite de {perDay}.', { overBy: money(plan.overBy), perDay: money(plan.perDay) });
+      return t('Hoy te pasaste {overBy} de tu límite de {perDay}.', { overBy: money(plan.overBy), perDay: money(plan.dayBudget ?? plan.perDay) });
     }
     const left = t('{leftToday} más', { leftToday: money(plan.leftToday) });
     if (plan.dayStatus === 'near') return t('Ya casi llegas: hoy puedes gastar {left}.', { left });

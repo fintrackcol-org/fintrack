@@ -154,7 +154,8 @@ export function buildPaymentCalendar({
         kind: 'compromiso',
         id: c.id,
         name: c.name,
-        amount: c.amount,
+        // Cubierto a medias: lo que falta (así «Ya lo pagué» y los totales cuadran con el Inicio).
+        amount: left > 0 ? left : c.amount,
         subscription: c.kind === 'subscription', // FT-0067: el calendario la marca como suscripción
         status,
         ...projected(`compromiso:${c.id}:${date}`),

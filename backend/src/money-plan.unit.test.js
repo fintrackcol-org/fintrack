@@ -569,3 +569,53 @@ test('R15: se pasa del presupuesto del día con consumo real; libre negativo no 
   assert.equal(negativo.leftToday, 0);
   assert.equal(negativo.dayStatus, 'ok');
 });
+
+// ---- L3 ronda 2: montos con centavos, pago parcial en el calendario y límite del aviso ----
+
+test('un gasto grande con centavos no tumba el plan ni el calendario', () => {
+  const lote = gasto(145360368.17, '2026-11-10', 'Lote');
+  const plan = l3Plan({ balance: 200000000, spent: 145360368.17, commitments: [pagoFijo('Arriendo', 100000)], expenses: [lote] });
+  assert.equal(plan.pending.length, 1);
+  const calendario = buildPaymentCalendar({
+    month: '2026-11',
+    today: TODAY,
+    profile: { incomeType: PAGO_FIJO, payDays: [30] },
+    commitments: [pagoFijo('Arriendo', 100000)],
+    currentExpenses: [lote],
+    monthExpenses: [lote],
+    vacas: [],
+    plan: { ready: true, money: 54639631.83, pace: null, nextPay: '2026-11-30' },
+  });
+  assert.equal(calendario.events.find((e) => e.name === 'Arriendo').status, 'pendiente');
+});
+
+test('calendario: un cobro cubierto a medias muestra y suma solo lo que falta', () => {
+  const arriendo = pagoFijo('Arriendo', 100000);
+  const calendario = (expenses) =>
+    buildPaymentCalendar({
+      month: '2026-11',
+      today: TODAY,
+      profile: { incomeType: PAGO_FIJO, payDays: [30] },
+      commitments: [arriendo],
+      currentExpenses: expenses,
+      monthExpenses: expenses,
+      vacas: [],
+      plan: { ready: true, money: 500000, pace: null, nextPay: '2026-11-30' },
+    });
+  const parcial = calendario([gasto(40000, '2026-11-10', 'Arriendo')]);
+  const evento = parcial.events.find((e) => e.name === 'Arriendo');
+  assert.equal(evento.status, 'pendiente');
+  assert.equal(evento.amount, 60000);
+  assert.equal(parcial.totals.pending, 60000);
+  assert.equal(evento.balanceAfter, 440000);
+  // «Ya lo pagué» anota lo que muestra el evento y el cobro queda pagado.
+  const completo = calendario([gasto(40000, '2026-11-10', 'Arriendo'), gasto(60000, TODAY, 'Arriendo')]);
+  assert.equal(completo.events.find((e) => e.name === 'Arriendo').status, 'pagado');
+  assert.equal(calendario([]).events.find((e) => e.name === 'Arriendo').amount, 100000, 'sin pagos, el monto completo');
+});
+
+test('R15: dayBudget es el límite del día y es contra el que se mide «te pasaste»', () => {
+  const plan = l3Plan({ balance: 130000, spent: 30000, todayExpenses: [{ description: 'Cena', amount: 30000 }], payDays: [29] });
+  assert.equal(plan.dayBudget, Math.floor(130000 / 13));
+  assert.equal(plan.overBy, 30000 - plan.dayBudget);
+});

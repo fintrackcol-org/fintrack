@@ -461,8 +461,8 @@ test('Mi plata en el bot (FT-0038): avance del día según cómo le entra la pla
     'Ya casi llegas: hoy puedes gastar $\u00a04.000 más.',
   );
   assert.equal(
-    planProgress({ ...daily, dayStatus: 'over', leftToday: 0, overBy: 8000 }),
-    'Hoy te pasaste $\u00a08.000 de tu límite de $\u00a030.000.',
+    planProgress({ ...daily, dayStatus: 'over', leftToday: 0, overBy: 8000, dayBudget: 32000 }),
+    'Hoy te pasaste $\u00a08.000 de tu límite de $\u00a032.000.',
   );
   assert.equal(
     planProgress({ ...daily, shortfall: 150000, nextPay: '2026-11-15' }),
