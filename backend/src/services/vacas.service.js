@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { asUser, assertSameCurrency } from './users.service.js';
+import { keyReused } from '../repositories/idempotency.repository.js';
 import * as repo from '../repositories/vacas.repository.js';
 import { completeText } from './ai-client.service.js';
 import { todayIso } from './insights.service.js';
@@ -798,28 +799,40 @@ export async function updateMember(userId, id, memberId, changes) {
  * @returns {Promise<void>}
  */
 export async function removeMember(userId, id, memberId) {
-  const vaca = await requireMember(userId, id);
-  // Salir de una meta personal la dejaría sin dueño: para eso se elimina.
-  if (vaca.personal) throw personalOnly();
-  if (memberId !== userId && vaca.role !== 'admin') throw adminOnly();
-  if (!UUID_RE.test(memberId) || !(await repo.removeMember(id, memberId))) {
-    throw new AppError(404, 'NOT_FOUND', t('Miembro no encontrado'));
-  }
-  if ((await repo.listMembers(id)).length === 0) {
-    await repo.deleteVaca(id);
-    return;
-  }
-  await repo.ensureAdmin(id);
+  await requireMember(userId, id);
+  // Con la vaca bloqueada (mismo orden que `remove` y `contribute`), un aporte que entra a la vez
+  // espera o termina antes de que se decida si la vaca queda vacía y se borra.
+  await withTransaction(async (client) => {
+    await client.query('SELECT 1 FROM vacas WHERE id = $1 FOR UPDATE', [id]);
+    const vaca = await requireMember(userId, id); // ya con el candado: lo que cambió mientras esperaba
+    // Salir de una meta personal la dejaría sin dueño: para eso se elimina.
+    if (vaca.personal) throw personalOnly();
+    if (memberId !== userId && vaca.role !== 'admin') throw adminOnly();
+    if (!UUID_RE.test(memberId) || !(await repo.removeMember(id, memberId, client))) {
+      throw new AppError(404, 'NOT_FOUND', t('Miembro no encontrado'));
+    }
+    if ((await repo.listMembers(id, client)).length === 0) {
+      // Borrar la vaca se llevaría en cascada los aportes de quienes ya salieron (F-05, igual que `remove`).
+      if (await repo.hasContributionsFromOthers(id, memberId, client)) {
+        throw new AppError(409, 'HAS_CONTRIBUTIONS', t('Otros miembros ya aportaron: la vaca no se puede borrar sin perder su historial'));
+      }
+      await repo.deleteVaca(id, client);
+      return;
+    }
+    await repo.ensureAdmin(id, client);
+  });
 }
 
 /**
  * Registra un aporte del usuario. También queda como un gasto en sus movimientos (categoría
  * Ahorro/Inversión si no elige otra). Reenviar el mismo `localId` (aporte hecho sin conexión cuya
- * respuesta se perdió) no duplica ni el aporte ni el gasto.
+ * respuesta se perdió) no duplica ni el aporte ni el gasto; con otro monto, fecha o nota es un
+ * conflicto.
  * @param {string} userId
  * @param {string} id
  * @param {{ amount: number, date: string, note: string|null, category: string|null, localId: string|null }} input
  * @returns {Promise<{ contribution: object, transaction: object|null, vaca: object }>}
+ * @throws {AppError} 409 `IDEMPOTENCY_KEY_REUSED` si el `localId` ya es de un aporte con otros datos.
  */
 export async function contribute(userId, id, input) {
   const vaca = await requireMember(userId, id);
@@ -834,6 +847,10 @@ export async function contribute(userId, id, input) {
 
   const existing = await repo.findContributionByLocalId(userId, localId);
   if (existing) {
+    // Misma identidad con otro contenido no es un reintento: no se devuelve el aporte viejo como si fuera este (V07).
+    if (existing.amount !== input.amount || existing.date !== input.date || (existing.note ?? null) !== (input.note ?? null)) {
+      throw keyReused();
+    }
     const transaction = existing.transactionId
       ? await transactions.get(userId, existing.transactionId).catch(() => null)
       : null;
@@ -1017,13 +1034,16 @@ export async function remind(userId, id) {
 export async function makePersonal(userId, id) {
   const vaca = await requireAdmin(userId, id);
   if (vaca.personal) throw new AppError(409, 'ALREADY_PERSONAL', t('Ya es una meta personal'));
-  const members = await repo.listMembers(vaca.id);
-  if (members.length > 1) {
-    throw new AppError(409, 'HAS_MEMBERS', t('Esta vaca tiene más integrantes: no se puede pasar a Metas'));
-  }
-  if (await repo.hasContributionsFromOthers(vaca.id, userId)) {
-    throw new AppError(409, 'HAS_MEMBERS', t('Otras personas ya aportaron a esta vaca: no se puede pasar a Metas'));
-  }
-  await repo.makePersonal(vaca.id);
+  // Bloqueada la vaca, nadie puede aportar ni salirse mientras se revisa y se convierte.
+  await withTransaction(async (client) => {
+    await client.query('SELECT 1 FROM vacas WHERE id = $1 FOR UPDATE', [vaca.id]);
+    if ((await repo.listMembers(vaca.id, client)).length > 1) {
+      throw new AppError(409, 'HAS_MEMBERS', t('Esta vaca tiene más integrantes: no se puede pasar a Metas'));
+    }
+    if (await repo.hasContributionsFromOthers(vaca.id, userId, client)) {
+      throw new AppError(409, 'HAS_MEMBERS', t('Otras personas ya aportaron a esta vaca: no se puede pasar a Metas'));
+    }
+    await repo.makePersonal(vaca.id, client);
+  });
   return loadDetail(userId, await repo.findVacaForMember(vaca.id, userId));
 }

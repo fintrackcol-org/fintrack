@@ -448,7 +448,7 @@ test(
 );
 
 test(
-  'salirse: el aporte se conserva; si se va el único administrador, pasa a otro; sin nadie se borra',
+  'salirse: el aporte se conserva; si se va el único administrador, pasa a otro; el último no puede irse si borraría aportes de otros',
   options,
   async () => {
     await withApi(async (api) => {
@@ -478,15 +478,129 @@ test(
       assert.equal(detail.body.role, 'admin', 'el miembro que queda pasa a administrador');
       assert.equal(detail.body.total, 10000, 'el aporte de quien se fue sigue contando');
 
-      await api(`/vacas/${vaca.id}/members/${member.id}`, {
+      // Antes (F-05) esta última salida borraba la vaca y con ella el aporte de quien ya se había ido.
+      const last = await api(`/vacas/${vaca.id}/members/${member.id}`, {
         method: 'DELETE',
         token: member.token,
       });
+      assert.equal(last.status, 409);
       const { rows: still } = await pool.query('SELECT 1 FROM vacas WHERE id = $1', [vaca.id]);
-      assert.equal(still.length, 0, 'sin miembros, la vaca se elimina');
+      assert.equal(still.length, 1, 'con aportes de otros, la vaca se conserva');
     });
   },
 );
+
+/** Hace un aporte y devuelve la respuesta. */
+function contribute(api, user, vacaId, body) {
+  return api(`/vacas/${vacaId}/contributions`, { method: 'POST', token: user.token, body: { date: today(), ...body } });
+}
+
+test(
+  'última salida con aportes de ex miembros: 409, y la vaca, la membresía, el aporte y su gasto siguen (F-05)',
+  options,
+  async () => {
+    await withApi(async (api) => {
+      const { owner, member, vaca } = await vacaWithTwo(api);
+      const paid = await contribute(api, member, vaca.id, { amount: 600000 });
+      assert.equal(paid.status, 201);
+      assert.equal((await api(`/vacas/${vaca.id}/members/${member.id}`, { method: 'DELETE', token: member.token })).status, 204);
+
+      const blocked = await api(`/vacas/${vaca.id}/members/${owner.id}`, { method: 'DELETE', token: owner.token });
+      assert.equal(blocked.status, 409);
+      assert.equal(blocked.body.error.code, 'HAS_CONTRIBUTIONS');
+
+      const detail = await api(`/vacas/${vaca.id}`, { token: owner.token });
+      assert.equal(detail.status, 200);
+      assert.equal(detail.body.role, 'admin', 'quien intentó salir sigue como administrador');
+      assert.equal(detail.body.total, 600000);
+      const { rows: aportes } = await pool.query('SELECT 1 FROM vaca_aportes WHERE id = $1 AND deleted_at IS NULL', [paid.body.contribution.id]);
+      assert.equal(aportes.length, 1, 'el aporte de quien se fue sigue en su sitio');
+      assert.equal((await api(`/transactions/${paid.body.transaction.id}`, { token: member.token })).status, 200);
+    });
+  },
+);
+
+test('última salida sin aportes de otros: la vaca se borra como antes (F-05)', options, async () => {
+  await withApi(async (api) => {
+    const { owner, member, vaca } = await vacaWithTwo(api);
+    await contribute(api, owner, vaca.id, { amount: 10000 });
+    await api(`/vacas/${vaca.id}/members/${member.id}`, { method: 'DELETE', token: member.token });
+    assert.equal((await api(`/vacas/${vaca.id}/members/${owner.id}`, { method: 'DELETE', token: owner.token })).status, 204);
+    const { rows } = await pool.query('SELECT 1 FROM vacas WHERE id = $1', [vaca.id]);
+    assert.equal(rows.length, 0);
+  });
+});
+
+test('expulsar al penúltimo miembro con aportes sigue funcionando (F-05)', options, async () => {
+  await withApi(async (api) => {
+    const { owner, member, vaca } = await vacaWithTwo(api);
+    await contribute(api, member, vaca.id, { amount: 20000 });
+    assert.equal((await api(`/vacas/${vaca.id}/members/${member.id}`, { method: 'DELETE', token: owner.token })).status, 204);
+    const detail = await api(`/vacas/${vaca.id}`, { token: owner.token });
+    assert.equal(detail.body.total, 20000);
+    assert.equal(detail.body.members.length, 1);
+  });
+});
+
+test('carrera: aportar y salir a la vez nunca deja un aporte sin vaca ni sin su gasto (F-05)', options, async () => {
+  await withApi(async (api) => {
+    for (let i = 0; i < 6; i += 1) {
+      const { owner, member, vaca } = await vacaWithTwo(api);
+      const localId = randomUUID();
+      const [paid, left, ownerLeft] = await Promise.all([
+        contribute(api, member, vaca.id, { amount: 30000, localId }),
+        api(`/vacas/${vaca.id}/members/${member.id}`, { method: 'DELETE', token: member.token }),
+        api(`/vacas/${vaca.id}/members/${owner.id}`, { method: 'DELETE', token: owner.token }),
+      ]);
+      const { rows: vacas } = await pool.query('SELECT 1 FROM vacas WHERE id = $1', [vaca.id]);
+      const { rows: aportes } = await pool.query('SELECT transaccion_id FROM vaca_aportes WHERE local_id = $1', [localId]);
+      const { rows: gastos } = await pool.query('SELECT 1 FROM transacciones WHERE usuario_id = $1 AND local_id = $2 AND deleted_at IS NULL', [member.id, `vaca-${localId}`]);
+      const resumen = JSON.stringify({ i, paid: paid.status, left: left.status, ownerLeft: ownerLeft.status });
+      assert.equal(aportes.length, gastos.length, `aporte y gasto van juntos ${resumen}`);
+      if (paid.status === 201) {
+        assert.equal(aportes.length, 1, `lo confirmado existe ${resumen}`);
+        assert.equal(vacas.length, 1, `un aporte confirmado conserva la vaca ${resumen}`);
+      }
+      if (aportes.length > 0) assert.equal(vacas.length, 1, `nunca un aporte sin vaca ${resumen}`);
+    }
+  });
+});
+
+test('mismo localId con otro monto: 409 IDEMPOTENCY_KEY_REUSED y nada cambia; igual o con otro localId se comporta como se espera (V07)', options, async () => {
+  await withApi(async (api) => {
+    const { member, vaca } = await vacaWithTwo(api);
+    const localId = randomUUID();
+    const first = await contribute(api, member, vaca.id, { amount: 50000, note: 'a', localId });
+    assert.equal(first.status, 201);
+
+    const same = await contribute(api, member, vaca.id, { amount: 50000, note: 'a', localId });
+    assert.equal(same.status, 201);
+    assert.equal(same.body.contribution.id, first.body.contribution.id);
+
+    for (const change of [{ amount: 70000 }, { note: 'b' }, { date: '2020-01-01' }]) {
+      const clash = await contribute(api, member, vaca.id, { amount: 50000, note: 'a', localId, ...change });
+      assert.equal(clash.status, 409, JSON.stringify(change));
+      assert.equal(clash.body.error.code, 'IDEMPOTENCY_KEY_REUSED');
+    }
+    assert.equal((await api(`/vacas/${vaca.id}`, { token: member.token })).body.total, 50000, 'el total no cambia');
+
+    // Dos aportes reales del mismo valor, con identidades distintas, son dos aportes.
+    const twin = await contribute(api, member, vaca.id, { amount: 50000, note: 'a', localId: randomUUID() });
+    assert.equal(twin.status, 201);
+    assert.equal((await api(`/vacas/${vaca.id}`, { token: member.token })).body.total, 100000);
+  });
+});
+
+test('un aporte anulado no revive al reenviar su localId (V07)', options, async () => {
+  await withApi(async (api) => {
+    const { member, vaca } = await vacaWithTwo(api);
+    const localId = randomUUID();
+    const first = await contribute(api, member, vaca.id, { amount: 40000, localId });
+    await api(`/vacas/${vaca.id}/contributions/${first.body.contribution.id}`, { method: 'DELETE', token: member.token });
+    await contribute(api, member, vaca.id, { amount: 40000, localId });
+    assert.equal((await api(`/vacas/${vaca.id}`, { token: member.token })).body.total, 0);
+  });
+});
 
 test(
   'eliminar la vaca: solo administradores, y no mientras tenga aportes de otros (RIN-009, D4)',

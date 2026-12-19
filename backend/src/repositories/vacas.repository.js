@@ -306,24 +306,26 @@ export async function updateMember(vacaId, userId, changes) {
  * Saca a un miembro. Sus aportes se conservan en el total del grupo.
  * @param {string} vacaId
  * @param {string} userId
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] El de la transacción que bloqueó la vaca.
  * @returns {Promise<boolean>} `false` si no era miembro.
  */
-export async function removeMember(vacaId, userId) {
-  const { rowCount } = await pool.query(
+export async function removeMember(vacaId, userId, client = pool) {
+  const { rowCount } = await client.query(
     'DELETE FROM vaca_miembros WHERE vaca_id = $1 AND usuario_id = $2',
     [vacaId, userId],
   );
-  if (rowCount > 0) await touchVaca(vacaId);
+  if (rowCount > 0) await touchVaca(vacaId, client);
   return rowCount > 0;
 }
 
 /**
  * Deja como administrador al miembro más antiguo, si el grupo se quedó sin ninguno.
  * @param {string} vacaId
+ * @param {import('pg').PoolClient|import('pg').Pool} [client] El de la transacción que bloqueó la vaca.
  * @returns {Promise<void>}
  */
-export async function ensureAdmin(vacaId) {
-  await pool.query(
+export async function ensureAdmin(vacaId, client = pool) {
+  await client.query(
     `UPDATE vaca_miembros SET rol = 'admin'
      WHERE vaca_id = $1
        AND NOT EXISTS (SELECT 1 FROM vaca_miembros WHERE vaca_id = $1 AND rol = 'admin')
@@ -508,23 +510,14 @@ export async function hasContributionsFromOthers(vacaId, userId, client = pool) 
 /**
  * Convierte una vaca en meta personal: reparto igual, sin cuotas ni invitaciones pendientes.
  * @param {string} id
+ * @param {import('pg').PoolClient} client La transacción que bloqueó la vaca.
  * @returns {Promise<void>}
  */
-export async function makePersonal(id) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(
-      "UPDATE vacas SET personal = true, reparto = 'igual', updated_at = now() WHERE id = $1",
-      [id],
-    );
-    await client.query('UPDATE vaca_miembros SET cuota = NULL WHERE vaca_id = $1', [id]);
-    await client.query('DELETE FROM vaca_invitaciones WHERE vaca_id = $1', [id]);
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+export async function makePersonal(id, client) {
+  await client.query(
+    "UPDATE vacas SET personal = true, reparto = 'igual', updated_at = now() WHERE id = $1",
+    [id],
+  );
+  await client.query('UPDATE vaca_miembros SET cuota = NULL WHERE vaca_id = $1', [id]);
+  await client.query('DELETE FROM vaca_invitaciones WHERE vaca_id = $1', [id]);
 }
