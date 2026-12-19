@@ -148,14 +148,16 @@ export async function findVacaForMember(id, userId) {
 }
 
 /**
- * Busca una vaca por su código de invitación.
+ * Busca una vaca por su código de invitación. Una vaca sin miembros (conserva el historial de quienes
+ * salieron) se trata como código inexistente: unirse a ella expondría ese historial. Sin bloqueo:
+ * si el último miembro sale justo entre esta lectura y `addMember`, alguien podría entrar (carrera estrecha).
  * @param {string} code
  * @returns {Promise<(VacaRecord & { creatorName: string|null, creatorEmail: string|null })|null>}
  */
 export async function findVacaByCode(code) {
   const { rows } = await pool.query(
     `SELECT x.*, u.nombre AS "creatorName", u.email AS "creatorEmail"
-     FROM (${SELECT_VACA} WHERE v.codigo = $1) x LEFT JOIN usuarios u ON u.id = x."creatorId"`,
+     FROM (${SELECT_VACA} WHERE v.codigo = $1 AND EXISTS (SELECT 1 FROM vaca_miembros WHERE vaca_id = v.id)) x LEFT JOIN usuarios u ON u.id = x."creatorId"`,
     [code],
   );
   return rows[0] ?? null;
