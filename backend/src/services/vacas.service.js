@@ -237,7 +237,9 @@ export function computeShares(goal, members, split, { digits = 0, exContributed 
   const covered = members.reduce((acc, _, i) => acc + (fixed[i] === null ? 0 : Math.max(fixed[i], paid[i])), 0);
   const toShare = Math.max(goalC - exC - covered, 0);
   const missing = Math.max(toShare - open.reduce((acc, i) => acc + paid[i], 0), 0);
-  const pendingC = members.map((_, i) => (fixed[i] === null ? 0 : Math.max(fixed[i] - paid[i], 0)));
+  // Con la meta ya reunida nadie debe nada, ni siquiera quien tenga una cuota fija sin cubrir.
+  const done = goalC - exC - paid.reduce((a, b) => a + b, 0) <= 0;
+  const pendingC = members.map((_, i) => (fixed[i] === null || done ? 0 : Math.max(fixed[i] - paid[i], 0)));
   fillLevel(open.map((i) => paid[i]), missing).forEach((p, j) => {
     pendingC[open[j]] = p;
   });
@@ -253,10 +255,7 @@ export function computeShares(goal, members, split, { digits = 0, exContributed 
       units[i] += 1;
     });
 
-  // Sin faltante, la cuota de un automático es su parte teórica (o lo que ya puso, si es más).
-  const theory = open.length ? splitInteger(Math.ceil(toShare / unitC), open.length).map((u) => u * unitC) : [];
   const quotaC = members.map((_, i) => (fixed[i] === null ? paid[i] + units[i] * unitC : fixed[i]));
-  if (missing === 0) open.forEach((i, j) => { quotaC[i] = Math.max(paid[i], theory[j]); });
   members.forEach((m, i) =>
     shares.set(m.userId, { quota: quotaC[i] / 100, remaining: (units[i] * unitC) / 100 }),
   );
@@ -298,11 +297,12 @@ export function elapsedFraction(createdDate, deadline, today) {
 /**
  * Estado de un miembro según su cuota, lo que lleva y el plazo transcurrido. Se le da un 10 % de
  * margen para no marcar atrasado a quien aportó hace poco y va casi al día.
- * @param {{ quota: number, contributed: number, fraction: number|null }} data
+ * @param {{ quota: number, contributed: number, fraction: number|null, remaining?: number }} data
  * @returns {MemberStatus}
  */
-export function memberStatus({ quota, contributed, fraction }) {
-  if (contributed >= quota) return 'cumplido';
+export function memberStatus({ quota, contributed, fraction, remaining }) {
+  // Sin nada por poner (aunque la cuota tenga centavos que la unidad de la moneda no cobra) está cumplido.
+  if (remaining === 0 || contributed >= quota) return 'cumplido';
   if (fraction === null) return 'pendiente';
   return contributed + 0.005 >= quota * fraction * 0.9 ? 'al_dia' : 'atrasado';
 }
@@ -510,7 +510,7 @@ export function buildDetail({ vaca, members, contributions, userId, today }) {
       contributed: m.contributed,
       remaining,
       percentage: quota > 0 ? percent(m.contributed, quota) : 100,
-      status: memberStatus({ quota, contributed: m.contributed, fraction }),
+      status: memberStatus({ quota, contributed: m.contributed, fraction, remaining }),
       joinedAt: m.joinedAt,
     };
   });

@@ -452,3 +452,54 @@ test('fuzz: la suma de pendientes cubre lo que falta (exceso < 1 unidad) y nadie
     if (split === 'igual') assert.deepEqual(allocation, { unassigned: 0, overAssigned: 0 });
   }
 });
+
+test('al completarse la vaca la cuota de cada uno es lo que puso y todos quedan cumplidos (ronda 3)', () => {
+  // Meta 100.000 en partes iguales: A 60.000 y B 30.000; B debe 10.000 (su cuota es 40.000).
+  const members = [{ userId: 'a', contributed: 60000, quota: null }, { userId: 'b', contributed: 30000, quota: null }];
+  const before = detailOf({ goal: 100000, total: 90000, members, me: 'b' });
+  assert.equal(before.members[1].quota, 40000);
+  assert.equal(before.myRemaining, 10000);
+  members[1].contributed = 40000;
+  const after = detailOf({ goal: 100000, total: 100000, members, me: 'b' });
+  assert.equal(after.status, 'completada');
+  assert.deepEqual(after.members.map((m) => [m.quota, m.remaining, m.status]), [[60000, 0, 'cumplido'], [40000, 0, 'cumplido']]);
+  assert.equal(after.projection.remaining, 0);
+  assert.equal(after.members.filter((m) => m.status === 'cumplido').length, 2);
+  assert.equal(after.myStatus, 'cumplido');
+});
+
+test('cuotas fijas con centavos: pendiente 0 es cumplido (ronda 3)', () => {
+  // Meta 2.001 con dos fijas de 1.000,5 y cada uno puso 1.000: solo falta 1 peso, a cargo de A.
+  const fixed = (userId, contributed) => ({ userId, contributed, quota: 1000.5 });
+  const before = detailOf({ goal: 2001, split: 'personalizado', total: 2000, members: [fixed('a', 1000), fixed('b', 1000)] });
+  assert.deepEqual(before.members.map((m) => [m.remaining, m.status]), [[1, 'pendiente'], [0, 'cumplido']]);
+  const after = detailOf({ goal: 2001, split: 'personalizado', total: 2001, members: [fixed('a', 1001), fixed('b', 1000)] });
+  assert.equal(after.status, 'completada');
+  assert.deepEqual(after.members.map((m) => [m.remaining, m.status]), [[0, 'cumplido'], [0, 'cumplido']]);
+  // Cuota 0 explícita sin aportar sigue igual: ya era cumplido.
+  const zero = detailOf({ goal: 100, split: 'personalizado', total: 0, members: [{ userId: 'a', contributed: 0, quota: 0 }, { userId: 'b', contributed: 0, quota: 100 }] });
+  assert.equal(zero.members[0].status, 'cumplido');
+  assert.equal(zero.members[1].status, 'pendiente');
+});
+
+test('fuzz: vaca completada implica que nadie debe nada y todos quedan cumplidos', () => {
+  let seed = 11;
+  const rand = (n) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * n);
+  for (let it = 0; it < 5000; it += 1) {
+    const n = 1 + rand(5);
+    const goal = 1 + rand(1000000);
+    const split = rand(2) ? 'igual' : 'personalizado';
+    const members = Array.from({ length: n }, (_, i) => ({
+      userId: `u${i}`,
+      quota: split === 'personalizado' && rand(2) ? rand(goal) : null,
+      contributed: rand(2) ? rand(goal) : 0,
+    }));
+    const ex = rand(2) ? 0 : rand(goal);
+    const total = ex + members.reduce((a, m) => a + m.contributed, 0);
+    const d = detailOf({ goal, split, total, members });
+    if (d.status === 'completada') {
+      assert.ok(d.members.every((m) => m.remaining === 0 && m.status === 'cumplido'), JSON.stringify({ goal, split, members, ex }));
+      assert.deepEqual(d.allocation, { unassigned: 0, overAssigned: 0 });
+    }
+  }
+});
