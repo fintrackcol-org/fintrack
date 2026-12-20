@@ -528,3 +528,41 @@ test('Mi plata resta la cuota de una deuda, y el gasto del abono no cuenta como 
     assert.equal(after.spentToday, 5000, 'el abono no es gasto del día');
   });
 });
+
+test('Mi plata: solo el gasto con el nombre exacto paga el pago fijo; aportes y ahorro no son consumo del día (L3)', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+    const day = Math.min(28, Number(today.slice(8, 10)));
+    await api('/money-profile', { method: 'PUT', token, body: { incomeType: 'fecha_fija', payDays: [day], balance: 1000000 } });
+    await api('/money-profile/commitments', { method: 'POST', token, body: { name: 'Arriendo', amount: 100000, dayOfMonth: day } });
+    const gasto = (description, amount, category = 'otros') =>
+      api('/transactions', { method: 'POST', token, body: { type: 'gasto', amount, date: today, description, category } });
+    const month = today.slice(0, 7);
+    const status = async () => (await api(`/money-profile/calendar?month=${month}`, { token })).body.events.find((e) => e.name === 'Arriendo').status;
+
+    await gasto('Compra para el arriendo', 5000);
+    const vaca = await api('/vacas', { method: 'POST', token, body: { name: 'Paseo', goal: 400000 } });
+    assert.equal(vaca.status, 201);
+    const aporte = await api(`/vacas/${vaca.body.id}/contributions`, {
+      method: 'POST',
+      token,
+      body: { amount: 50000, date: today, localId: randomUUID() },
+    });
+    assert.equal(aporte.status, 201);
+    await gasto('Fondo', 7000, 'ahorro_inversion');
+
+    const before = (await api('/money-profile/plan', { token })).body;
+    assert.deepEqual(before.pending.map((p) => [p.name, p.amount]), [['Arriendo', 100000]]);
+    assert.equal(before.free, 1000000 - 5000 - 50000 - 7000 - 100000);
+    assert.equal(before.spentToday, 5000, 'solo «Compra para el arriendo» es consumo');
+    assert.equal(before.perDay, Math.floor(before.free / before.days), 'R15: no suma lo gastado hoy');
+    assert.notEqual(await status(), 'pagado');
+
+    await gasto('Arriendo', 100000);
+    const after = (await api('/money-profile/plan', { token })).body;
+    assert.deepEqual(after.pending, []);
+    assert.equal(after.free, before.free, 'pagarlo no cambia lo libre: ya estaba apartado');
+    assert.equal(await status(), 'pagado');
+  });
+});

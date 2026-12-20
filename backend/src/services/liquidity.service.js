@@ -5,8 +5,8 @@ import { list as listCards } from './cards.service.js';
 import { list as listDebts } from './debts.service.js';
 import { remaining } from './debt-schedule.js';
 import { todayIso } from './insights.service.js';
-import { addDays, monthlyOutflows, projectLiquidity } from './liquidity.logic.js';
-import { getPlan, paymentsOf } from './money-plan.service.js';
+import { addDays, projectLiquidity } from './liquidity.logic.js';
+import { getPlan, pendingCommitments } from './money-plan.service.js';
 import { listSources } from '../repositories/income-sources.repository.js';
 import { expectedIncome } from './income.service.js';
 import { list as listVacas } from './vacas.service.js';
@@ -116,12 +116,14 @@ export function createLiquidityService(deps = {}) {
     const until = addDays(today, horizonDays + 1);
     const expenses = monthMovements.filter((m) => m.type === 'gasto');
     const outflows = [
-      ...monthlyOutflows({
-        commitments,
-        paidThisMonth: (c) => paymentsOf(c, expenses),
-        today,
-        until,
-      }),
+      // Lo que falta de cada cobro, con la misma regla R9 que el plan y el calendario.
+      ...pendingCommitments({ commitments, expenses, today, until }).map((p) => ({
+        date: p.date,
+        amount: p.amount,
+        kind: 'compromiso',
+        name: p.name,
+        id: p.id,
+      })),
       ...cardList
         // B12-2: lo que se aparta es la reserva (lo que falta del extracto, o lo usado sin extracto).
         .filter((c) => c.reserveAmount > 0 && c.nextPaymentDate < until)

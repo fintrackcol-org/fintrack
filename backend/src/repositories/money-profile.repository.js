@@ -1,5 +1,5 @@
 import { pool } from '../config/db.js';
-import { DEBT_PAYMENT_IDS } from './analytics.repository.js';
+import { DEBT_PAYMENT_IDS, VACA_CONTRIBUTION_IDS } from './analytics.repository.js';
 import { claimKey } from './idempotency.repository.js';
 
 /**
@@ -163,8 +163,10 @@ export async function expensesOfDay(userId, date) {
   const { rows } = await pool.query(
     `SELECT t.descripcion AS description, t.monto::float8 AS amount,
             COALESCE(t.registrado_at, t.created_at) AS "createdAt",
-            (d.id IS NOT NULL) AS "debtPayment"
+            (d.id IS NOT NULL) AS "debtPayment",
+            (t.id IN (${VACA_CONTRIBUTION_IDS})) AS "vacaContribution", c.key AS category
      FROM transacciones t LEFT JOIN (${DEBT_PAYMENT_IDS}) d ON d.id = t.id
+     LEFT JOIN categorias c ON c.id = t.categoria_id
      WHERE t.usuario_id = $1 AND t.deleted_at IS NULL AND t.tipo = 'gasto' AND t.fecha = $2`,
     [userId, date],
   );

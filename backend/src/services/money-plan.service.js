@@ -11,6 +11,7 @@ import {
 import { addDays, todayIso } from './insights.service.js';
 import { addPeriods, remaining } from './debt-schedule.js';
 import { listDebts } from '../repositories/debts.repository.js';
+import { paymentPools } from './free-number.logic.js';
 
 /**
  * Mi plata (FT-0037): cuánto puede gastar quien cobra con fecha fija y cuánto necesita ganar quien
@@ -85,10 +86,10 @@ export function nextPayDate(payDays, today) {
 /**
  * @param {{ name: string }} commitment
  * @param {{ description: string }} expense
- * @returns {boolean} `true` si el gasto lleva el nombre del compromiso.
+ * @returns {boolean} `true` si el gasto se llama igual que el compromiso (R9: «Compra para el arriendo» no es «Arriendo»).
  */
 export function isPaymentOf(commitment, expense) {
-  return normalizeDescription(expense.description).includes(normalizeDescription(commitment.name));
+  return normalizeDescription(expense.description) === normalizeDescription(commitment.name);
 }
 
 /** Frecuencias que van ancladas a una fecha (`startDate`) y no a un día del mes. */
@@ -146,13 +147,31 @@ export function monthlyAmount(c) {
 }
 
 /**
- * Cuántas veces se pagó un compromiso: los gastos que llevan su nombre.
- * @param {{ name: string }} commitment
- * @param {Array<{ description: string }>} expenses
- * @returns {number}
+ * Lo que falta de cada cobro de los compromisos en un mes, con la regla R9 del contrato B03-1 V1.2 (la
+ * misma de `GET /liquidity/free`, `paymentPools`): lo pagado en el mes se suma por monto y cubre los
+ * cobros en orden de fecha; nunca cubre más que el monto de cada cobro. Un pago parcial deja el resto.
+ * @param {Array<{ name: string, amount: number }>} commitments Todos los de la persona.
+ * @param {Array<{ description: string, amount: number, date?: string, linked?: boolean, debtPayment?: boolean }>} expenses
+ *   Gastos del mes. Sin `date` se toma hoy; `linked`, `debtPayment` o `vacaContribution`: abono a deuda o aporte a vaca, no pagan.
+ * @param {string} today AAAA-MM-DD
+ * @returns {(commitment: object, month: string) => Array<{ date: string, left: number }>} `left` 0 = cobro pagado.
  */
-export function paymentsOf(commitment, expenses) {
-  return expenses.filter((e) => isPaymentOf(commitment, e)).length;
+export function coverageOf(commitments, expenses, today) {
+  const poolOf = paymentPools(
+    commitments,
+    // Texto exacto de 2 decimales: los montos llegan como float y `toCents` rechaza el ruido de los grandes.
+    expenses.map((e) => ({ ...e, amount: Number(e.amount).toFixed(2), date: e.date ?? today, linked: Boolean(e.linked || e.debtPayment || e.vacaContribution) })),
+    today,
+  );
+  return (c, month) => {
+    const cobro = Math.round(c.amount * 100);
+    let pool = Number(poolOf(c, month));
+    return commitmentOccurrences(c, `${month}-01`, lastDay(month)).map((date) => {
+      const applied = Math.min(pool, cobro);
+      pool -= applied;
+      return { date, left: (cobro - applied) / 100 };
+    });
+  };
 }
 
 /**
@@ -169,7 +188,7 @@ function lastDay(month) {
  * primeras fechas quedan pagadas. Para uno mensual es lo de siempre: pagado o no.
  * @param {object} commitment
  * @param {string} month AAAA-MM
- * @param {number} paid Gastos del mes con su nombre.
+ * @param {number} paid Cobros del mes ya pagados.
  * @returns {string[]} AAAA-MM-DD
  */
 export function unpaidInMonth(commitment, month, paid) {
@@ -188,11 +207,19 @@ export function unpaidInMonth(commitment, month, paid) {
 export function pendingCommitments({ commitments, expenses, today, until }) {
   const month = today.slice(0, 7);
   const pending = [];
+  const coverage = coverageOf(commitments, expenses, today);
   for (const commitment of commitments) {
     const { id, name, amount } = commitment;
-    const dates = unpaidInMonth(commitment, month, paymentsOf(commitment, expenses));
-    if (until) dates.push(...commitmentOccurrences(commitment, `${shiftMonth(month, 1)}-01`, addDays(until, -1)));
-    for (const date of dates) if (!until || date < until) pending.push({ id, name, amount, date });
+    // Lo que falta de cada cobro del mes (un pago parcial deja el resto) y los cobros enteros de después.
+    const dates = coverage(commitment, month)
+      .filter((o) => o.left > 0)
+      .map((o) => ({ date: o.date, amount: o.left }));
+    if (until) {
+      for (const date of commitmentOccurrences(commitment, `${shiftMonth(month, 1)}-01`, addDays(until, -1))) {
+        dates.push({ date, amount });
+      }
+    }
+    for (const d of dates) if (!until || d.date < until) pending.push({ id, name, amount: d.amount, date: d.date });
   }
   return pending.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -256,25 +283,29 @@ export function currentMoney({ profile, changes, totals }) {
 }
 
 /**
- * Con fecha fija: `(libre + gastado hoy) ÷ días hasta el pago`. Lo de hoy se devuelve a la cuenta
- * para que el límite quede fijo todo el día; si no, bajaría con cada gasto y nunca se pasaría.
+ * Con fecha fija (R15 del contrato B03-1 V1.2). `perDay = piso(libre ÷ días)` si hay libre, si no 0: no suma
+ * lo gastado hoy, así `perDay × días ≤ libre` y baja durante el día. Para no perder el aviso de «te pasaste
+ * hoy», el presupuesto del día (`dayBudget`) sí devuelve el consumo de hoy a la cuenta y queda fijo todo el
+ * día: `piso(max(0, libre + consumo) ÷ días)`. `spentToday` es solo consumo; lo demás compara con `dayBudget`.
  * @param {{ free: number, spentToday: number, nextPay: string, today: string }} data
- * @returns {object} `mode` `daily` con `perDay`, `spentToday`, `leftToday`, `overBy` y `dayStatus`.
+ * @returns {object} `mode` `daily` con `perDay`, `dayBudget`, `spentToday`, `leftToday`, `overBy` y `dayStatus`.
  */
 function dailyPlan({ free, spentToday, nextPay, today }) {
-  const days = daysBetween(today, nextPay);
-  const perDay = Math.floor(Math.max(0, free + spentToday) / days);
+  const days = Math.max(1, daysBetween(today, nextPay));
+  const perDay = free > 0 ? Math.floor(free / days) : 0;
+  const dayBudget = Math.floor(Math.max(0, free + spentToday) / days);
   let dayStatus = 'ok';
-  if (spentToday > perDay) dayStatus = 'over';
-  else if (perDay > 0 && spentToday >= perDay * DAY_NEAR_LIMIT) dayStatus = 'near';
+  if (spentToday > dayBudget) dayStatus = 'over';
+  else if (dayBudget > 0 && spentToday >= dayBudget * DAY_NEAR_LIMIT) dayStatus = 'near';
   return {
     mode: 'daily',
     nextPay,
     days,
     perDay,
+    dayBudget,
     spentToday: Math.round(spentToday),
-    leftToday: Math.round(Math.max(0, perDay - spentToday)),
-    overBy: Math.round(Math.max(0, spentToday - perDay)),
+    leftToday: Math.round(Math.max(0, dayBudget - spentToday)),
+    overBy: Math.round(Math.max(0, spentToday - dayBudget)),
     dayStatus,
   };
 }
@@ -363,12 +394,14 @@ export function buildMoneyPlan({
   const free = money - pendingTotal;
   const { pace, usualIncome } = dailyRhythm({ movements: recent, commitments, today });
   const todayIncome = sum(movements.filter((m) => m.type === 'ingreso' && m.date === today));
-  // Pagar un compromiso o abonar a una deuda no es gasto del día, y lo gastado antes de fijar el
-  // saldo ya estaba en él.
+  // Consumo de hoy: pagar un compromiso, abonar a una deuda, aportar a una vaca o ahorrar no es gasto
+  // del día, y lo gastado antes de fijar el saldo ya estaba en él.
   const spentToday = sum(
     todayExpenses.filter(
       (e) =>
         !e.debtPayment &&
+        !e.vacaContribution &&
+        e.category !== SAVINGS_CATEGORY &&
         !commitments.some((c) => isPaymentOf(c, e)) &&
         !(profile.balanceCorrected && e.createdAt && e.createdAt <= profile.balanceAt),
     ),

@@ -3,7 +3,7 @@ import { listDebts } from '../repositories/debts.repository.js';
 import * as repo from '../repositories/money-profile.repository.js';
 import { daysInMonth, shiftMonth } from './analytics.service.js';
 import { todayIso } from './insights.service.js';
-import { commitmentOccurrences, dateInMonth, getPlan, paymentsOf, pendingCommitments } from './money-plan.service.js';
+import { dateInMonth, coverageOf, getPlan, pendingCommitments } from './money-plan.service.js';
 import { list as listCards } from './cards.service.js';
 import { remaining } from './debt-schedule.js';
 import { list as listVacas } from './vacas.service.js';
@@ -139,17 +139,14 @@ export function buildPaymentCalendar({
 
   // 3. Los eventos del mes que se muestra.
   const events = [];
-  const lastOfMonth = dateInMonth(month, 31);
+  // Un mes futuro no tiene nada pagado (R9: el gasto debe haber ocurrido).
+  const coverage = coverageOf(commitments, month < currentMonth ? monthExpenses : month === currentMonth ? currentExpenses : [], today);
   for (const c of commitments) {
-    // Cada cobro del mes (un anual solo en su mes, uno semanal cuatro o cinco veces). Con N gastos
-    // con su nombre en el mes, los N primeros cobros quedan pagados.
-    const dates = commitmentOccurrences(c, `${month}-01`, lastOfMonth);
-    let paid = 0;
-    if (month < currentMonth) paid = paymentsOf(c, monthExpenses);
-    else if (month === currentMonth) paid = paymentsOf(c, currentExpenses);
-    dates.forEach((date, i) => {
+    // Cada cobro del mes (un anual solo en su mes, uno semanal cuatro o cinco veces). Lo pagado en el
+    // mes cubre los cobros en orden de fecha (R9); uno cubierto a medias sigue pendiente.
+    for (const { date, left } of coverage(c, month)) {
       let status;
-      if (i < paid) status = 'pagado';
+      if (left === 0) status = 'pagado';
       else if (month < currentMonth) status = 'sin_registro';
       else status = date < today ? 'atrasado' : 'pendiente';
       events.push({
@@ -157,12 +154,13 @@ export function buildPaymentCalendar({
         kind: 'compromiso',
         id: c.id,
         name: c.name,
-        amount: c.amount,
+        // Cubierto a medias: lo que falta (así «Ya lo pagué» y los totales cuadran con el Inicio).
+        amount: left > 0 ? left : c.amount,
         subscription: c.kind === 'subscription', // FT-0067: el calendario la marca como suscripción
         status,
         ...projected(`compromiso:${c.id}:${date}`),
       });
-    });
+    }
   }
   for (const v of vacas) {
     if (!v.deadline?.startsWith(month)) continue;

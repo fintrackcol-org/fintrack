@@ -73,7 +73,7 @@ test('los días de pago aparecen sin monto', () => {
 test('un compromiso ya pagado no se vuelve a restar', () => {
   const calendar = buildPaymentCalendar({
     ...base,
-    currentExpenses: [{ description: 'Pago internet hogar' }],
+    currentExpenses: [{ description: 'Internet', amount: 89000, date: '2026-11-02' }], // R9: nombre exacto, monto completo
   });
   const events = byName(calendar);
   assert.equal(events.Internet.status, 'pagado');
@@ -136,7 +136,7 @@ test('en un mes pasado solo dice si hubo un gasto con su nombre', () => {
     buildPaymentCalendar({
       ...base,
       month: '2026-10',
-      monthExpenses: [{ description: 'Arriendo octubre' }],
+      monthExpenses: [{ description: 'Arriendo', amount: 850000, date: '2026-10-05' }],
     }),
   );
   assert.equal(october.Arriendo.status, 'pagado');
@@ -266,7 +266,7 @@ test('un pago semanal sale cada semana del mes; con un gasto con su nombre, la p
   const calendar = buildPaymentCalendar({
     ...base,
     commitments: [gym],
-    currentExpenses: [{ description: 'Gimnasio' }],
+    currentExpenses: [{ description: 'Gimnasio', amount: 30000, date: '2026-11-02' }],
   });
   const weeks = calendar.events.filter((e) => e.kind === 'compromiso').map((e) => [e.date, e.status]);
   assert.deepEqual(weeks, [
@@ -286,7 +286,7 @@ test('meses pasados: con un pago de dos, el segundo cobro del mes queda sin regi
     ...base,
     month: '2026-10',
     commitments: [quincena],
-    monthExpenses: [{ description: 'Ahorro' }],
+    monthExpenses: [{ description: 'Ahorro', amount: 50000, date: '2026-10-15' }],
   });
   assert.deepEqual(
     calendar.events.filter((e) => e.kind === 'compromiso').map((e) => [e.date, e.status]),
