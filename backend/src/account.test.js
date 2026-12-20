@@ -264,7 +264,8 @@ test(
       const b = await newUser();
       const call = (url, token, body) => api(url, { method: 'POST', token, body });
       const del = (url, token) => api(url, { method: 'DELETE', token });
-      const today = new Date().toISOString().slice(0, 10);
+      // Hoy en Bogotá, como valida el servidor; en UTC la fecha puede ir un día adelante (CI de noche).
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 
       const vaca = await call('/vacas', a.token, { name: 'Paseo', goal: 900000 });
       assert.equal((await call('/vacas/join', b.token, { code: vaca.body.code })).status, 201);
