@@ -1,5 +1,5 @@
 import { listCategories } from '../repositories/categories.repository.js';
-import { listForExport } from '../repositories/transactions.repository.js';
+import { listForExport, SAVINGS_CATEGORY } from '../repositories/transactions.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
 import * as budgets from './budgets.service.js';
 import { addDays } from './liquidity.logic.js';
@@ -7,6 +7,8 @@ import { categoryText, currencyDigits, dateLocale, formatMoney, numberLocale, t 
 
 const DEFAULT_TIMEZONE = 'America/Bogota';
 const TOP_EXPENSES = 5;
+/** Nombre de la categoría de ahorro (db/init/02_seed_categorias.sql) cuando el periodo no tiene aportes. */
+const SAVINGS_NAME = 'Ahorro/Inversión';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -82,18 +84,29 @@ export const dateText = (iso, options) => {
   });
 };
 
+/**
+ * Mismo criterio del resumen del mes (`transactions.service`): un gasto de la categoría de ahorro
+ * es ahorro, no consumo. Las categorías personalizadas siempre son consumo.
+ * @param {{ type: string, category?: string|null }} row
+ * @returns {boolean}
+ */
+const isSaving = (row) => row.type === 'gasto' && row.category === SAVINGS_CATEGORY;
+
+/** @returns {'income'|'saving'|'expense'} A qué total del reporte suma el movimiento. */
+const bucketOf = (row) => (row.type === 'ingreso' ? 'income' : isSaving(row) ? 'saving' : 'expense');
+
 /** Hasta cuántos días el periodo se muestra día por día, y hasta cuántos semana por semana. */
 const DAILY_UP_TO = 31;
 const WEEKLY_UP_TO = 92;
 
 /**
- * Ingresos y gastos del periodo en tramos seguidos: por día, por semana (bloques de 7 días desde
+ * Ingresos, gastos de consumo y ahorro del periodo en tramos seguidos: por día, por semana (bloques de 7 días desde
  * `from`) o por mes, según lo largo del periodo. Llega solo hasta `lastDay`: no rellena días que
  * todavía no han pasado. Los tramos sin movimientos salen en cero.
- * @param {Array<{ date: string, type: string, amount: number }>} rows
+ * @param {Array<{ date: string, type: string, amount: number, category?: string }>} rows
  * @param {string} from AAAA-MM-DD
  * @param {string} lastDay AAAA-MM-DD, último día con datos posibles (el fin del periodo u hoy).
- * @returns {{ granularity: 'day'|'week'|'month', points: Array<{ from: string, to: string, income: number, expense: number }> }}
+ * @returns {{ granularity: 'day'|'week'|'month', points: Array<{ from: string, to: string, income: number, expense: number, saving: number }> }}
  */
 export function buildSeries(rows, from, lastDay) {
   if (lastDay < from) return { granularity: 'day', points: [] };
@@ -109,16 +122,17 @@ export function buildSeries(rows, from, lastDay) {
       end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); // último día de ese mes
     }
     if (end > lastDay) end = lastDay;
-    points.push({ from: start, to: end, income: 0, expense: 0 });
+    points.push({ from: start, to: end, income: 0, expense: 0, saving: 0 });
     start = addDays(end, 1);
   }
   for (const row of rows) {
     const point = points.find((p) => row.date >= p.from && row.date <= p.to);
-    if (point) point[row.type === 'ingreso' ? 'income' : 'expense'] += row.amount;
+    if (point) point[bucketOf(row)] += row.amount;
   }
   for (const p of points) {
     p.income = cents(p.income);
     p.expense = cents(p.expense);
+    p.saving = cents(p.saving);
   }
   return { granularity, points };
 }
@@ -167,7 +181,7 @@ export function buildInsights({ totals, expenseByCategory, topExpenseDay }) {
     insights.push({
       kind: 'balance',
       title: positive ? t('Entró más de lo que salió') : t('Salió más de lo que entró'),
-      detail: t('{v1}: {money}{share}. Es el balance del periodo, no tu saldo en el banco.', { v1: positive ? 'Ingresos menos gastos' : 'Gastos menos ingresos', money: money(Math.abs(totals.balance)), share }),
+      detail: t('{v1}: {money}{share}. Es el balance del periodo, no tu saldo en el banco.', { v1: positive ? t('Ingresos menos gastos y ahorro') : t('Gastos y ahorro menos ingresos'), money: money(Math.abs(totals.balance)), share }),
     });
   }
   if (topExpenseDay) {
@@ -199,11 +213,16 @@ export function buildInsights({ totals, expenseByCategory, topExpenseDay }) {
  * @returns {object} Totales, categorías, top de gastos y meses (ver `buildReport`).
  */
 export function summarize(rows, { from, to, today }) {
-  const expenses = rows.filter((r) => r.type === 'gasto');
+  // Gastos = solo consumo; el ahorro (aportes a metas, etc.) va aparte y también resta del balance.
+  const expenses = rows.filter((r) => r.type === 'gasto' && !isSaving(r));
+  const savings = rows.filter(isSaving);
   const incomes = rows.filter((r) => r.type === 'ingreso');
-  const income = cents(incomes.reduce((sum, r) => sum + r.amount, 0));
-  const expense = cents(expenses.reduce((sum, r) => sum + r.amount, 0));
-  const balance = cents(income - expense);
+  const total = (list) => cents(list.reduce((sum, r) => sum + r.amount, 0));
+  const income = total(incomes);
+  const expense = total(expenses);
+  const saving = total(savings);
+  const balanceBeforeSaving = cents(income - expense);
+  const balance = cents(balanceBeforeSaving - saving);
 
   // En un periodo que incluye días futuros ("este mes" a mitad de mes) se promedia hasta hoy.
   const lastCountedDay = to < today ? to : today;
@@ -212,8 +231,8 @@ export function summarize(rows, { from, to, today }) {
   const months = new Map();
   for (const row of rows) {
     const key = row.date.slice(0, 7);
-    const month = months.get(key) ?? { month: key, income: 0, expense: 0 };
-    month[row.type === 'ingreso' ? 'income' : 'expense'] += row.amount;
+    const month = months.get(key) ?? { month: key, income: 0, expense: 0, saving: 0 };
+    month[bucketOf(row)] += row.amount;
     months.set(key, month);
   }
 
@@ -233,13 +252,18 @@ export function summarize(rows, { from, to, today }) {
     totals: {
       income,
       expense,
+      saving,
+      balanceBeforeSaving,
       balance,
-      // Balance del periodo como parte de los ingresos. Sin ingresos no tiene sentido (null).
+      // Porcentajes sobre los ingresos del periodo; sin ingresos no tienen sentido (null, nunca ÷ 0):
+      // savedRate = ahorro ÷ ingresos; savingsRate = balance (tras gastos y ahorro) ÷ ingresos.
+      savedRate: income > 0 ? saving / income : null,
       savingsRate: income > 0 ? balance / income : null,
       dailyAverageExpense: cents(expense / daysElapsed),
       daysElapsed,
       count: rows.length,
       expenseCount: expenses.length,
+      savingCount: savings.length,
       incomeCount: incomes.length,
     },
     expenseByCategory: byCategory(expenses, expense),
@@ -251,6 +275,8 @@ export function summarize(rows, { from, to, today }) {
       rows.length > 0 && rows.at(-1).date > lastCountedDay ? rows.at(-1).date : lastCountedDay,
     ),
     incomeByCategory: byCategory(incomes, income),
+    // Nombre con que sale la categoría de ahorro en los movimientos: las fórmulas del Excel lo usan.
+    savingsCategory: categoryText(savings[0]?.categoryName ?? SAVINGS_NAME),
     topExpenses: [...expenses]
       .sort((a, b) => b.amount - a.amount || a.date.localeCompare(b.date))
       .slice(0, TOP_EXPENSES),
@@ -258,7 +284,8 @@ export function summarize(rows, { from, to, today }) {
       month: m.month,
       income: cents(m.income),
       expense: cents(m.expense),
-      balance: cents(m.income - m.expense),
+      saving: cents(m.saving),
+      balance: cents(m.income - m.expense - m.saving),
     })),
   };
   return { ...summary, insights: buildInsights(summary) };

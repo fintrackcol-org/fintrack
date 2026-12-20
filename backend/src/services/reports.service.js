@@ -107,6 +107,7 @@ export async function previewReport(userId, { from, to }) {
         label: pointLabel(p, granularity),
         income: p.income,
         expense: p.expense,
+        saving: p.saving,
       })),
     },
     insights: report.insights,

@@ -124,7 +124,7 @@ test('exporta el reporte en Excel con resumen y movimientos', options, async () 
     const summary = workbook.getWorksheet('Resumen');
     assert.equal(summary.getCell('B5').value.result, 350000);
     assert.equal(summary.getCell('E5').value.result, 18000);
-    assert.equal(workbook.getWorksheet('Movimientos').rowCount, 5, 'encabezado, 2 movimientos y 2 totales');
+    assert.equal(workbook.getWorksheet('Movimientos').rowCount, 6, 'encabezado, 2 movimientos y 3 totales (ingresos, gastos y ahorro)');
   });
 });
 
@@ -238,5 +238,49 @@ test('responde 422 si los parámetros no son válidos', options, async () => {
 test('exige un access token (401)', options, async () => {
   await withApi(async (api) => {
     assert.equal((await api(EXPORT_OCT)).status, 401);
+  });
+});
+
+test('F-03 diciembre: vista previa, CSV, Excel y PDF separan el consumo (80.000) del ahorro (1.000.000) como el resumen del mes', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUser();
+    const saving = [['2026-12-03', 50000], ['2026-12-05', 600000], ['2026-12-10', 50000], ['2026-12-12', 300000]];
+    for (const [date, amount] of saving) {
+      await addTransaction(api, token, { type: 'gasto', amount, description: 'Aporte a meta', category: 'ahorro_inversion', date });
+    }
+    await addTransaction(api, token, { type: 'gasto', amount: 80000, description: 'Almuerzo', category: 'alimentacion', date: '2026-12-15' });
+    const period = 'from=2026-12-01&to=2026-12-31';
+
+    const preview = await api(`/reports/preview?${period}`, { token });
+    const { totals, expenseByCategory } = preview.body;
+    assert.deepEqual(
+      [totals.count, totals.expense, totals.saving, totals.balance],
+      [5, 80000, 1000000, -1080000],
+    );
+    assert.deepEqual(expenseByCategory.map((c) => [c.name, c.amount]), [['Alimentación', 80000]]);
+
+    // Las mismas cifras que el resumen del mes de Movimientos/Inicio.
+    const month = (await api('/transactions/summary?period=month&date=2026-12-15', { token })).body;
+    assert.equal(month.expense.total, totals.expense);
+    assert.equal(month.savings.total, totals.saving);
+
+    // CSV: la lista de movimientos no cambia; sumando por categoría salen las mismas cifras.
+    const csv = await api(`/reports/export?format=csv&${period}`, { token });
+    const lines = csv.text.replace(/^\uFEFF/, '').trim().split('\r\n').slice(1).map((l) => l.split(';'));
+    assert.equal(lines.length, 5);
+    const sum = (keep) => lines.filter(keep).reduce((s, c) => s + Number(c[4]), 0);
+    assert.equal(sum((c) => c[2] === 'Ahorro/Inversión'), 1000000);
+    assert.equal(sum((c) => c[2] !== 'Ahorro/Inversión'), 80000);
+
+    const xlsx = await api(`/reports/export?format=xlsx&${period}`, { token });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsx.buffer);
+    const value = (cell) => cell.value?.result ?? cell.value;
+    assert.equal(value(wb.getWorksheet('Resumen').getCell('E5')), 80000);
+    assert.equal(value(wb.getWorksheet('Resumen').getCell('H5')), -1080000);
+    assert.equal(value(wb.getWorksheet('Evolución').getCell('B9')), 1000000);
+
+    const pdf = await api(`/reports/export?format=pdf&${period}`, { token });
+    assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
   });
 });

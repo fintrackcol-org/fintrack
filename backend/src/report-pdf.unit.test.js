@@ -100,3 +100,18 @@ test('buildPdf funciona con varios meses, muchas categorías, presupuestos y sin
   );
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
 });
+
+test('F-03 el PDF de diciembre se genera con el consumo y el ahorro por separado', async () => {
+  const rows = [
+    ...[50000, 600000, 50000, 300000].map((amount) =>
+      tx({ date: '2026-12-05', amount, category: 'ahorro_inversion', categoryName: 'Ahorro/Inversión' }),
+    ),
+    tx({ date: '2026-12-15', amount: 80000 }),
+  ];
+  const data = report(rows, { from: '2026-12-01', to: '2026-12-31' });
+  assert.deepEqual(
+    [data.totals.count, data.totals.expense, data.totals.saving, data.totals.balance],
+    [5, 80000, 1000000, -1080000],
+  );
+  assert.equal((await buildPdf(data)).subarray(0, 5).toString(), '%PDF-');
+});

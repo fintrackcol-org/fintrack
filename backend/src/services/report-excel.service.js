@@ -246,15 +246,19 @@ function addMovementsSheet(workbook, report) {
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: 6 } };
 
   // Totales que respetan los filtros: suman solo las filas visibles de cada tipo.
-  const visible = (label) =>
-    `SUMPRODUCT(SUBTOTAL(109,OFFSET(E${first},ROW(E${first}:E${last})-ROW(E${first}),0))*(B${first}:B${last}=${q(label)}))`;
+  // `onlySaving`: true = solo la categoría de ahorro, false = todo menos ella, sin dato = sin filtro.
+  const visible = (label, onlySaving) =>
+    `SUMPRODUCT(SUBTOTAL(109,OFFSET(E${first},ROW(E${first}:E${last})-ROW(E${first}),0))*(B${first}:B${last}=${q(label)})` +
+    (onlySaving === undefined ? '' : `*(C${first}:C${last}${onlySaving ? '=' : '<>'}${q(report.savingsCategory)})`) +
+    ')';
   [
-    [tr('Ingresos (respeta los filtros)'), tr('Ingreso'), report.totals.income, COLORS.positive],
-    [tr('Gastos (respeta los filtros)'), tr('Gasto'), report.totals.expense, COLORS.ink],
-  ].forEach(([label, type, result, color], i) => {
+    [tr('Ingresos (respeta los filtros)'), tr('Ingreso'), undefined, report.totals.income, COLORS.positive],
+    [tr('Gastos (respeta los filtros)'), tr('Gasto'), false, report.totals.expense, COLORS.ink],
+    [tr('Ahorro (respeta los filtros)'), tr('Gasto'), true, report.totals.saving, COLORS.ink],
+  ].forEach(([label, type, onlySaving, result, color], i) => {
     const row = ws.getRow(last + 1 + i);
     row.getCell(4).value = label;
-    row.getCell(5).value = { formula: visible(type), result };
+    row.getCell(5).value = { formula: visible(type, onlySaving), result };
     for (let col = 1; col <= 6; col += 1) {
       const cell = row.getCell(col);
       cell.font = font({ bold: true, color: { argb: col === 5 ? color : COLORS.ink } });
@@ -407,14 +411,19 @@ function addEvolutionSheet(workbook, report, rows, header) {
   const amounts = mov('E', rows);
   const types = mov('B', rows);
   const t = report.totals;
+  const cats = mov('C', rows);
+  const noSaving = `${cats},${q(`<>${report.savingsCategory}`)}`;
+  const onlySaving = `${cats},${q(report.savingsCategory)}`;
 
-  // Totales: de aquí lee el gráfico "Ingresos frente a gastos" del Resumen.
+  // Totales: de aquí lee el gráfico "Ingresos frente a gastos" del Resumen. El ahorro va en la
+  // fila 9, debajo del balance, para no mover las celdas que ya existían (B6, B7, B8).
   sectionTitle(ws, 4, tr('Totales del periodo'), ['A', 'F']);
   tableHeader(ws, 5, [tr('Concepto'), tr('Monto')]);
   [
     [tr('Ingresos'), { formula: `SUMIFS(${amounts},${types},"${tr('Ingreso')}")`, result: t.income }],
-    [tr('Gastos'), { formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}")`, result: t.expense }],
-    [tr('Balance (ingresos − gastos)'), { formula: 'B6-B7', result: t.balance }],
+    [tr('Gastos'), { formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}",${noSaving})`, result: t.expense }],
+    [tr('Balance (ingresos − gastos − ahorro)'), { formula: 'B6-B7-B9', result: t.balance }],
+    [tr('Ahorro'), { formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}",${onlySaving})`, result: t.saving }],
   ].forEach(([label, value], i) => {
     const r = 6 + i;
     ws.getCell(`A${r}`).value = label;
@@ -450,12 +459,12 @@ function addEvolutionSheet(workbook, report, rows, header) {
       result: p.income,
     };
     ws.getCell(`E${r}`).value = {
-      formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}",${inRange})`,
+      formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}",${noSaving},${inRange})`,
       result: p.expense,
     };
     ws.getCell(`F${r}`).value = {
-      formula: `D${r}-E${r}`,
-      result: Math.round((p.income - p.expense) * 100) / 100,
+      formula: `D${r}-E${r}-SUMIFS(${amounts},${types},"${tr('Gasto')}",${onlySaving},${inRange})`,
+      result: Math.round((p.income - p.expense - p.saving) * 100) / 100,
     };
     ['A', 'B', 'C', 'D', 'E', 'F'].forEach((col) => {
       const cell = ws.getCell(`${col}${r}`);
@@ -559,7 +568,8 @@ function addSummarySheet(workbook, report, rows, header) {
   const amounts = mov('E', rows);
   const types = mov('B', rows);
   const t = report.totals;
-  const countOf = (type) => `COUNTIFS(${types},${q(type)})`;
+  const noSaving = `${mov('C', rows)},${q(`<>${report.savingsCategory}`)}`;
+  const countOf = (type, extra) => `COUNTIFS(${types},${q(type)}${extra ? `,${extra}` : ''})`;
   const movementsText = (n) => `${n} ${n === 1 ? 'movimiento' : 'movimientos'}`;
 
   /**
@@ -611,12 +621,12 @@ function addSummarySheet(workbook, report, rows, header) {
     ['E', 'G'],
     tr('Gastos'),
     {
-      value: { formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}")`, result: t.expense },
+      value: { formula: `SUMIFS(${amounts},${types},"${tr('Gasto')}",${noSaving})`, result: t.expense },
       numFmt: excelMoneyFormat(),
       color: COLORS.brand,
     },
     {
-      formula: `${countOf(tr('Gasto'))}&IF(${countOf(tr('Gasto'))}=1," ${tr('movimiento')}"," ${tr('movimientos')}")`,
+      formula: `${countOf(tr('Gasto'), noSaving)}&IF(${countOf(tr('Gasto'), noSaving)}=1," ${tr('movimiento')}"," ${tr('movimientos')}")`,
       result: movementsText(t.expenseCount),
     },
     COLORS.brandSoft,
@@ -625,11 +635,14 @@ function addSummarySheet(workbook, report, rows, header) {
     ['H', 'J'],
     tr('Balance neto'),
     {
-      value: { formula: 'B5-E5', result: t.balance },
+      value: {
+        formula: `B5-E5-SUMIFS(${amounts},${types},"${tr('Gasto')}",${mov('C', rows)},${q(report.savingsCategory)})`,
+        result: t.balance,
+      },
       numFmt: excelMoneyFormat(),
       color: t.balance < 0 ? COLORS.negative : COLORS.ink,
     },
-    tr('Ingresos − gastos del periodo'),
+    tr('Ingresos − gastos − ahorro del periodo'),
     COLORS.canvas,
   );
   card(
