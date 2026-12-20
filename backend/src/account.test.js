@@ -254,3 +254,45 @@ test('con Google: solo sirve la misma cuenta de Google', options, async () => {
   assert.equal(await count('usuarios', 'id = $1', me.id), 0);
   assert.deepEqual(deleted, [me.email]);
 });
+
+test(
+  'borrar la cuenta del último miembro conserva la vaca con aportes de ex miembros; sin ellos, la borra (F-05)',
+  options,
+  async () => {
+    await withApi(async (api) => {
+      const a = await newUser();
+      const b = await newUser();
+      const call = (url, token, body) => api(url, { method: 'POST', token, body });
+      const del = (url, token) => api(url, { method: 'DELETE', token });
+      // Hoy en Bogotá, como valida el servidor; en UTC la fecha puede ir un día adelante (CI de noche).
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+
+      const vaca = await call('/vacas', a.token, { name: 'Paseo', goal: 900000 });
+      assert.equal((await call('/vacas/join', b.token, { code: vaca.body.code })).status, 201);
+      const paid = await call(`/vacas/${vaca.body.id}/contributions`, b.token, { amount: 600000, date: today });
+      assert.equal(paid.status, 201);
+      assert.equal((await del(`/vacas/${vaca.body.id}/members/${b.id}`, b.token)).status, 204);
+      assert.equal((await del(`/vacas/${vaca.body.id}/members/${a.id}`, a.token)).status, 409);
+
+      assert.equal((await api('/users/me', { method: 'DELETE', token: a.token, body: { password: PASSWORD } })).status, 204);
+      assert.equal(await count('usuarios', 'id = $1', a.id), 0);
+      assert.equal(await count('vacas', 'id = $1', vaca.body.id), 1, 'la vaca sigue, sin miembros');
+      assert.equal(await count('vaca_aportes', 'id = $1 AND deleted_at IS NULL', paid.body.contribution.id), 1);
+      assert.equal((await api(`/transactions/${paid.body.transaction.id}`, { token: b.token })).status, 200);
+      assert.equal((await api('/vacas', { token: b.token })).status, 200, 'listar no se rompe');
+
+      // Nadie puede unirse con el código viejo de la vaca sin miembros: responde igual que un código inexistente.
+      const c = await newUser();
+      const ghost = await call('/vacas/join', c.token, { code: vaca.body.code });
+      const unknown = await call('/vacas/join', c.token, { code: 'ZZZZZZZZ' });
+      assert.equal(ghost.status, unknown.status);
+      assert.deepEqual(ghost.body, unknown.body);
+      assert.equal((await api(`/vacas/invitations/${vaca.body.code}`, { token: c.token })).status, unknown.status);
+      assert.equal(await count('vaca_miembros', 'vaca_id = $1', vaca.body.id), 0, 'la vaca sigue sin miembros');
+
+      const alone = await call('/vacas', b.token, { name: 'Solo mía', goal: 100000 });
+      assert.equal((await api('/users/me', { method: 'DELETE', token: b.token, body: { password: PASSWORD } })).status, 204);
+      assert.equal(await count('vacas', 'id = $1', alone.body.id), 0, 'sin aportes ajenos se borra como antes');
+    });
+  },
+);
