@@ -376,3 +376,79 @@ test('cuotas a medida: sin asignar solo si todas están fijadas; de más si supe
   assert.deepEqual(allocation, { unassigned: 0, overAssigned: 1200000 });
   assert.deepEqual(computeShares(10, [{ userId: 'a', quota: 0 }, { userId: 'b', quota: null }], 'personalizado').allocation, { unassigned: 0, overAssigned: 0 });
 });
+
+/** Detalle mínimo para probar cuentas con `buildDetail`. */
+function detailOf({ goal, split = 'igual', total, members, me = 'a', digits }) {
+  const vaca = {
+    id: 'v', name: 'v', goal, split, total, currency: digits === 2 ? 'USD' : 'COP', createdDate: '2026-12-01',
+    deadline: null, firstContributionDate: null, personal: false, role: 'admin', code: 'X',
+  };
+  return buildDetail({ vaca, members, contributions: [], userId: me, today: '2026-12-19' });
+}
+
+test('cuotas a medida con ex miembro: las automáticas reparten lo que de verdad falta (F-04)', () => {
+  // Meta 1.800.000, un ex miembro puso 600.000: A y B deben 600.000 cada uno y todo cuadra.
+  const d = detailOf({
+    goal: 1800000, split: 'personalizado', total: 600000,
+    members: [{ userId: 'a', contributed: 0, quota: null }, { userId: 'b', contributed: 0, quota: null }],
+  });
+  assert.deepEqual(d.members.map((m) => m.remaining), [600000, 600000]);
+  assert.deepEqual(d.allocation, { unassigned: 0, overAssigned: 0 });
+  // Tres automáticas y A pone 1.000.000: faltan 800.000 y se reparten entre B y C.
+  const e = detailOf({
+    goal: 1800000, split: 'personalizado', total: 1000000,
+    members: [{ userId: 'a', contributed: 1000000, quota: null }, { userId: 'b', contributed: 0, quota: null }, { userId: 'c', contributed: 0, quota: null }],
+  });
+  assert.deepEqual(e.members.map((m) => m.remaining), [0, 400000, 400000]);
+  assert.deepEqual(e.allocation, { unassigned: 0, overAssigned: 0 });
+  // Tres fijas de 600.000 y un ex miembro con 600.000: las fijas exceden en 600.000 lo que falta.
+  const f = detailOf({
+    goal: 1800000, split: 'personalizado', total: 600000,
+    members: ['a', 'b', 'c'].map((userId) => ({ userId, contributed: 0, quota: 600000 })),
+  });
+  assert.deepEqual(f.allocation, { unassigned: 0, overAssigned: 600000 });
+});
+
+test('vacas en pesos con aportes con decimales no se traban: el faltante se redondea hacia arriba', () => {
+  const members = [
+    { userId: 'a', contributed: 66666.67, quota: null },
+    { userId: 'b', contributed: 66666.67, quota: null },
+    { userId: 'c', contributed: 0, quota: null },
+  ];
+  const before = detailOf({ goal: 200000, total: 133333.34, members, me: 'c' });
+  assert.equal(before.myRemaining, 66667);
+  assert.deepEqual(before.members.map((m) => m.remaining), [0, 0, 66667]);
+  members[2].contributed = 66667;
+  const after = detailOf({ goal: 200000, total: 200000.34, members, me: 'c' });
+  assert.equal(after.status, 'completada');
+  // Meta con centavos: no queda en 0 un faltante real.
+  const odd = detailOf({ goal: 100000.4, total: 100000, members: [{ userId: 'a', contributed: 100000, quota: null }] });
+  assert.equal(odd.status, 'activa');
+  assert.equal(odd.myRemaining, 1);
+  assert.ok(odd.percentage < 100);
+});
+
+test('fuzz: la suma de pendientes cubre lo que falta (exceso < 1 unidad) y nadie queda negativo', () => {
+  let seed = 7;
+  const rand = (n) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * n);
+  for (let it = 0; it < 5000; it += 1) {
+    const n = 1 + rand(6);
+    const goal = 1 + rand(2000000);
+    const split = rand(2) ? 'igual' : 'personalizado';
+    const members = Array.from({ length: n }, (_, i) => ({
+      userId: `u${i}`,
+      quota: split === 'personalizado' && rand(2) ? rand(goal) : null,
+      contributed: rand(3) ? 0 : rand(goal),
+    }));
+    const ex = rand(2) ? 0 : rand(goal);
+    const { shares, allocation } = computeShares(goal, members, split, { exContributed: ex });
+    const sum = members.reduce((a, m) => a + m.contributed, 0);
+    const missing = Math.max(0, goal - ex - sum);
+    const pending = [...shares.values()].reduce((a, x) => a + x.remaining, 0);
+    for (const x of shares.values()) {
+      assert.ok(x.remaining >= 0 && Number.isInteger(x.remaining));
+    }
+    assert.equal(pending - allocation.overAssigned + allocation.unassigned, missing);
+    if (split === 'igual') assert.deepEqual(allocation, { unassigned: 0, overAssigned: 0 });
+  }
+});

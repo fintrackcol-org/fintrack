@@ -174,15 +174,45 @@ function splitInteger(total, count) {
 }
 
 /**
- * Cuota y pendiente de cada miembro, y lo que las cuotas fijas dejan sin asignar o de más.
- * Todo en la unidad mínima de la moneda (pesos enteros en COP): la suma de las partes cuadra exacta.
+ * Llena de menor a mayor aporte hasta igualar el nivel: reparte `missing` entre quienes están por
+ * debajo del nivel, sin dejar a nadie con pendiente negativo. El residuo va de a 1 por orden de alta.
+ * @param {number[]} paid Lo aportado por cada uno, en centavos.
+ * @param {number} missing Lo que falta, en centavos.
+ * @returns {number[]} Pendiente de cada uno en centavos; suma exactamente `missing`.
+ */
+function fillLevel(paid, missing) {
+  const pending = paid.map(() => 0);
+  if (paid.length === 0 || missing <= 0) return pending;
+  const order = paid.map((_, i) => i).sort((a, b) => paid[a] - paid[b] || a - b);
+  let chosen = order;
+  let total = 0;
+  for (let k = order.length; k >= 1; k -= 1) {
+    chosen = order.slice(0, k);
+    total = missing + chosen.reduce((acc, i) => acc + paid[i], 0);
+    if (Math.floor(total / k) >= paid[chosen[k - 1]]) break;
+  }
+  const levels = splitInteger(total, chosen.length);
+  [...chosen].sort((a, b) => a - b).forEach((i, pos) => {
+    pending[i] = levels[pos] - paid[i];
+  });
+  return pending;
+}
+
+/**
+ * Cuota y pendiente de cada miembro, y el desfase entre lo que piden las cuotas y lo que falta.
+ * Se calcula en centavos exactos y solo al final se pasa a la unidad mínima de la moneda (pesos
+ * enteros en COP), redondeando HACIA ARRIBA lo que falta: el total de pendientes es
+ * `ceil(faltante)`, así que sobra menos de 1 unidad en todo el grupo y «poner lo que me falta»
+ * siempre completa la vaca. No se rechazan aportes con decimales en COP (pueden venir en cola de
+ * versiones viejas de la app).
  *
- * Reparto igual: lo ya reunido (también por quienes salieron) se descuenta de la meta y lo que falta
- * se reparte entre los miembros activos, descontando a cada uno lo que ya aportó; quien ya pasó su
- * parte queda en 0 y el faltante se redistribuye entre los demás. La suma de pendientes es siempre
- * el faltante real del grupo, `max(0, meta − total)`.
- * Reparto personalizado: la cuota fija se respeta; las que no se fijan se reparten lo que resta de
- * la meta. El servidor no reacomoda las fijas: la diferencia sale en `allocation`.
+ * Reparto igual (todos «automáticos»): lo ya reunido, también por quienes salieron, se descuenta de
+ * la meta y lo que falta se reparte entre los activos descontando lo que cada uno aportó; quien ya
+ * pasó su parte queda en 0 y el faltante se redistribuye entre los demás.
+ * Cuotas a medida: la cuota fija se respeta y cubre `max(cuota, aportado)` de la meta; los
+ * automáticos se reparten lo que quede, igual que en reparto igual. El servidor no reacomoda las
+ * fijas: el desfase sale en `allocation` (`unassigned` = falta y nadie lo cubre, `overAssigned` =
+ * los pendientes superan lo que falta), con S − overAssigned + unassigned = faltante.
  * @param {number} goal
  * @param {Array<{ userId: string, quota: number|null, contributed?: number }>} members En orden de alta.
  * @param {'igual'|'personalizado'} split
@@ -193,52 +223,48 @@ export function computeShares(goal, members, split, { digits = 0, exContributed 
   const shares = new Map();
   const allocation = { unassigned: 0, overAssigned: 0 };
   if (members.length === 0) return { shares, allocation };
-  const unit = 10 ** digits;
-  const toUnits = (value) => Math.round(value * unit);
-  const goalU = toUnits(goal);
-  const paid = members.map((m) => toUnits(m.contributed ?? 0));
-  const set = (i, quotaU, remainingU) =>
-    shares.set(members[i].userId, { quota: quotaU / unit, remaining: remainingU / unit });
+  const toCents = (value) => Math.round(value * 100);
+  // shortcut: monedas con más de 2 decimales se tratan con centavos, cuando haya una se revisa.
+  const unitC = 10 ** Math.max(2 - digits, 0);
+  const paid = members.map((m) => toCents(m.contributed ?? 0));
+  const fixed = members.map((m) =>
+    split === 'personalizado' && m.quota !== null && m.quota !== undefined ? toCents(m.quota) : null,
+  );
+  const open = members.map((_, i) => i).filter((i) => fixed[i] === null);
+  const goalC = toCents(goal);
+  const exC = toCents(exContributed);
 
-  if (split === 'igual') {
-    const exU = toUnits(exContributed);
-    const missing = Math.max(0, goalU - exU - paid.reduce((a, b) => a + b, 0));
-    if (missing === 0) {
-      splitInteger(Math.max(0, goalU - exU), members.length).forEach((share, i) =>
-        set(i, Math.max(share, paid[i]), 0),
-      );
-      return { shares, allocation };
-    }
-    // Se llena de menor a mayor aporte hasta igualar el nivel: nadie queda con pendiente negativo.
-    const order = members.map((_, i) => i).sort((a, b) => paid[a] - paid[b] || a - b);
-    let k = members.length;
-    let chosen = order;
-    let total = 0;
-    for (; k >= 1; k -= 1) {
-      chosen = order.slice(0, k);
-      total = missing + chosen.reduce((acc, i) => acc + paid[i], 0);
-      if (Math.floor(total / k) >= paid[chosen[k - 1]]) break;
-    }
-    const levels = splitInteger(total, k);
-    const inChosen = new Map([...chosen].sort((a, b) => a - b).map((i, pos) => [i, levels[pos]]));
-    members.forEach((_, i) => {
-      const quotaU = inChosen.get(i) ?? paid[i];
-      set(i, quotaU, quotaU - paid[i]);
-    });
-    return { shares, allocation };
-  }
-
-  const isFixed = (m) => m.quota !== null && m.quota !== undefined;
-  const assignedU = members.filter(isFixed).reduce((acc, m) => acc + toUnits(m.quota), 0);
-  const open = members.map((m, i) => i).filter((i) => !isFixed(members[i]));
-  const autoShares = open.length ? splitInteger(Math.max(goalU - assignedU, 0), open.length) : [];
-  members.forEach((m, i) => {
-    const quotaU = isFixed(m) ? toUnits(m.quota) : autoShares[open.indexOf(i)];
-    set(i, quotaU, Math.max(quotaU - paid[i], 0));
+  const covered = members.reduce((acc, _, i) => acc + (fixed[i] === null ? 0 : Math.max(fixed[i], paid[i])), 0);
+  const toShare = Math.max(goalC - exC - covered, 0);
+  const missing = Math.max(toShare - open.reduce((acc, i) => acc + paid[i], 0), 0);
+  const pendingC = members.map((_, i) => (fixed[i] === null ? 0 : Math.max(fixed[i] - paid[i], 0)));
+  fillLevel(open.map((i) => paid[i]), missing).forEach((p, j) => {
+    pendingC[open[j]] = p;
   });
-  // Una cuota sin fijar absorbe lo que resta: solo hay "sin asignar" si todas están fijadas.
-  if (open.length === 0) allocation.unassigned = Math.max(goalU - assignedU, 0) / unit;
-  allocation.overAssigned = Math.max(assignedU - goalU, 0) / unit;
+
+  // A la unidad de la moneda: el piso de cada uno y las unidades que sobran, a quien más le quedó.
+  const units = pendingC.map((p) => Math.floor(p / unitC));
+  const extra = Math.ceil(pendingC.reduce((a, b) => a + b, 0) / unitC) - units.reduce((a, b) => a + b, 0);
+  members
+    .map((_, i) => i)
+    .sort((a, b) => (pendingC[b] % unitC) - (pendingC[a] % unitC) || a - b)
+    .slice(0, extra)
+    .forEach((i) => {
+      units[i] += 1;
+    });
+
+  // Sin faltante, la cuota de un automático es su parte teórica (o lo que ya puso, si es más).
+  const theory = open.length ? splitInteger(Math.ceil(toShare / unitC), open.length).map((u) => u * unitC) : [];
+  const quotaC = members.map((_, i) => (fixed[i] === null ? paid[i] + units[i] * unitC : fixed[i]));
+  if (missing === 0) open.forEach((i, j) => { quotaC[i] = Math.max(paid[i], theory[j]); });
+  members.forEach((m, i) =>
+    shares.set(m.userId, { quota: quotaC[i] / 100, remaining: (units[i] * unitC) / 100 }),
+  );
+
+  const faltante = Math.ceil(Math.max(goalC - exC - paid.reduce((a, b) => a + b, 0), 0) / unitC);
+  const pending = units.reduce((a, b) => a + b, 0);
+  allocation.overAssigned = (Math.max(pending - faltante, 0) * unitC) / 100;
+  allocation.unassigned = (Math.max(faltante - pending, 0) * unitC) / 100;
   return { shares, allocation };
 }
 
