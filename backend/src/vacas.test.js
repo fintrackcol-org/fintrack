@@ -766,3 +766,200 @@ test('pasar a Metas una vaca de un solo integrante (FT-0066)', options, async ()
     assert.equal(left.status, 409);
   });
 });
+
+/**
+ * Vaca con `count` miembros (el primero es el dueño), unidos en orden con el código.
+ * @param {Api} api
+ * @param {number} count
+ * @param {object} [overrides]
+ * @returns {Promise<{ users: object[], vaca: object }>}
+ */
+async function vacaWithMany(api, count, overrides = {}) {
+  const users = [await newUser()];
+  const created = await api('/vacas', {
+    method: 'POST',
+    token: users[0].token,
+    body: { name: 'Vaca de cuentas', goal: 1800000, ...overrides },
+  });
+  assert.equal(created.status, 201);
+  for (let i = 1; i < count; i += 1) {
+    users.push(await newUser());
+    const joined = await api('/vacas/join', { method: 'POST', token: users[i].token, body: { code: created.body.code } });
+    assert.equal(joined.status, 201);
+  }
+  return { users, vaca: created.body };
+}
+
+/** Detalle de la vaca como lo ve `user`, con cuota y pendiente por miembro (en el orden dado). */
+async function shares(api, vacaId, viewer, users) {
+  const { body } = await api(`/vacas/${vacaId}`, { token: viewer.token });
+  const by = Object.fromEntries(body.members.map((m) => [m.userId, m]));
+  return {
+    detail: body,
+    quotas: users.map((u) => by[u.id]?.quota),
+    pending: users.map((u) => by[u.id]?.remaining),
+  };
+}
+
+/** El miembro sale de la vaca. */
+async function leave(api, vacaId, user) {
+  assert.equal((await api(`/vacas/${vacaId}/members/${user.id}`, { method: 'DELETE', token: user.token })).status, 204);
+}
+
+const sumOf = (list) => list.reduce((a, b) => a + b, 0);
+
+test('partes iguales: pendientes propios y suma igual a lo que falta (L4)', options, async () => {
+  await withApi(async (api) => {
+    const { users, vaca } = await vacaWithMany(api, 3);
+    await contribute(api, users[0], vaca.id, { amount: 300000 });
+    await contribute(api, users[1], vaca.id, { amount: 120000 });
+    const s = await shares(api, vaca.id, users[0], users);
+    assert.deepEqual(s.quotas, [600000, 600000, 600000]);
+    assert.deepEqual(s.pending, [300000, 480000, 600000]);
+    assert.equal(s.detail.total, 420000);
+    assert.equal(s.detail.projection.remaining, 1380000);
+    assert.equal(sumOf(s.pending), 1380000);
+    assert.equal(s.detail.myRemaining, 300000);
+    assert.deepEqual(s.detail.allocation, { unassigned: 0, overAssigned: 0 });
+  });
+});
+
+test('F-04: quien sale deja sus aportes y lo que falta se reparte entre los activos', options, async () => {
+  await withApi(async (api) => {
+    // Ejemplo 1: C aporta 600.000 y se va; A y B deben 600.000 cada uno.
+    let { users, vaca } = await vacaWithMany(api, 3);
+    await contribute(api, users[2], vaca.id, { amount: 600000 });
+    await leave(api, vaca.id, users[2]);
+    let s = await shares(api, vaca.id, users[0], users.slice(0, 2));
+    assert.deepEqual(s.pending, [600000, 600000]);
+    assert.equal(sumOf(s.pending), 1800000 - s.detail.total);
+
+    // Si C vuelve a unirse, su aporte cuenta una sola vez: pendientes 600.000, 600.000 y 0.
+    const back = await api('/vacas/join', { method: 'POST', token: users[2].token, body: { code: vaca.code } });
+    assert.equal(back.status, 201);
+    s = await shares(api, vaca.id, users[0], users);
+    assert.equal(s.detail.total, 600000);
+    assert.deepEqual(s.pending, [600000, 600000, 0]);
+    assert.equal(sumOf(s.pending), 1200000);
+
+    // Ejemplo 2: A ya había aportado 300.000 -> A 300.000 y B 600.000 (suma 900.000).
+    ({ users, vaca } = await vacaWithMany(api, 3));
+    await contribute(api, users[0], vaca.id, { amount: 300000 });
+    await contribute(api, users[2], vaca.id, { amount: 600000 });
+    await leave(api, vaca.id, users[2]);
+    s = await shares(api, vaca.id, users[0], users.slice(0, 2));
+    assert.deepEqual(s.pending, [300000, 600000]);
+    assert.equal(sumOf(s.pending), 900000);
+
+    // Ejemplo 3: A aportó 800.000 y C 600.000 -> faltan 400.000: A 0 y B 400.000.
+    ({ users, vaca } = await vacaWithMany(api, 3));
+    await contribute(api, users[0], vaca.id, { amount: 800000 });
+    await contribute(api, users[2], vaca.id, { amount: 600000 });
+    await leave(api, vaca.id, users[2]);
+    s = await shares(api, vaca.id, users[0], users.slice(0, 2));
+    assert.deepEqual(s.pending, [0, 400000]);
+    assert.equal(sumOf(s.pending), 400000);
+    assert.ok(s.pending.every((p) => p >= 0));
+  });
+});
+
+test('F-06: $100.000 entre 3 son 33.334/33.333/33.333 y "poner lo que me falta" completa la meta', options, async () => {
+  await withApi(async (api) => {
+    const { users, vaca } = await vacaWithMany(api, 3, { goal: 100000 });
+    let s = await shares(api, vaca.id, users[0], users);
+    assert.deepEqual(s.quotas, [33334, 33333, 33333]);
+    assert.equal(sumOf(s.quotas), 100000);
+    for (const u of users) {
+      const mine = (await api(`/vacas/${vaca.id}`, { token: u.token })).body.myRemaining;
+      assert.equal((await contribute(api, u, vaca.id, { amount: mine })).status, 201);
+    }
+    s = await shares(api, vaca.id, users[0], users);
+    assert.equal(s.detail.status, 'completada');
+    assert.deepEqual(s.pending, [0, 0, 0]);
+    assert.equal(s.detail.projection.remaining, 0);
+
+    // Con 99.999 reunidos sigue activa y falta 1 peso (no se oculta tras el 100 % redondeado).
+    const other = await vacaWithMany(api, 3, { goal: 100000 });
+    await contribute(api, other.users[0], other.vaca.id, { amount: 33334 });
+    await contribute(api, other.users[1], other.vaca.id, { amount: 33333 });
+    await contribute(api, other.users[2], other.vaca.id, { amount: 33332 });
+    s = await shares(api, other.vaca.id, other.users[0], other.users);
+    assert.equal(s.detail.total, 99999);
+    assert.equal(s.detail.status, 'activa');
+    assert.equal(s.detail.projection.remaining, 1);
+    assert.deepEqual(s.pending, [0, 0, 1]);
+    assert.ok(s.detail.percentage < 100);
+  });
+});
+
+test('VAC-05: cuotas a medida que no cuadran se informan en allocation, sin redistribuir en silencio', options, async () => {
+  await withApi(async (api) => {
+    const setQuota = (vacaId, owner, user, quota) =>
+      api(`/vacas/${vacaId}/members/${user.id}`, { method: 'PATCH', token: owner.token, body: { quota } });
+    const { users, vaca } = await vacaWithMany(api, 3, { split: 'personalizado' });
+    const [owner] = users;
+
+    // Tres fijas de 500.000 en 1.800.000: 300.000 sin responsable.
+    for (const u of users) await setQuota(vaca.id, owner, u, 500000);
+    let s = await shares(api, vaca.id, owner, users);
+    assert.deepEqual(s.quotas, [500000, 500000, 500000]);
+    assert.deepEqual(s.detail.allocation, { unassigned: 300000, overAssigned: 0 });
+
+    // Dos fijas de 1.500.000: se pasan 1.200.000 y el tercero queda en 0, no en negativo.
+    await setQuota(vaca.id, owner, users[0], 1500000);
+    await setQuota(vaca.id, owner, users[1], 1500000);
+    await setQuota(vaca.id, owner, users[2], null);
+    s = await shares(api, vaca.id, owner, users);
+    assert.deepEqual(s.quotas, [1500000, 1500000, 0]);
+    assert.deepEqual(s.detail.allocation, { unassigned: 0, overAssigned: 1200000 });
+
+    // 80/10/10 en montos: una fija de 1.440.000 y dos automáticas de 180.000 cuadran.
+    await setQuota(vaca.id, owner, users[0], 1440000);
+    await setQuota(vaca.id, owner, users[1], null);
+    s = await shares(api, vaca.id, owner, users);
+    assert.deepEqual(s.quotas, [1440000, 180000, 180000]);
+    assert.deepEqual(s.detail.allocation, { unassigned: 0, overAssigned: 0 });
+
+    // Fijas 1.440.000/180.000/180.000 y la meta sube a 2.000.000: faltan 200.000 por asignar.
+    await setQuota(vaca.id, owner, users[1], 180000);
+    await setQuota(vaca.id, owner, users[2], 180000);
+    const raised = await api(`/vacas/${vaca.id}`, { method: 'PATCH', token: owner.token, body: { goal: 2000000 } });
+    assert.equal(raised.status, 200);
+    s = await shares(api, vaca.id, owner, users);
+    assert.deepEqual(s.quotas, [1440000, 180000, 180000]);
+    assert.deepEqual(s.detail.allocation, { unassigned: 200000, overAssigned: 0 });
+  });
+});
+
+test('cambiar entre partes iguales y cuotas a medida muestra el desfase sin redistribuir (L4)', options, async () => {
+  await withApi(async (api) => {
+    const { users, vaca } = await vacaWithMany(api, 3);
+    const [owner] = users;
+    const patch = (body) => api(`/vacas/${vaca.id}`, { method: 'PATCH', token: owner.token, body });
+    await patch({ split: 'personalizado' });
+    await api(`/vacas/${vaca.id}/members/${users[1].id}`, { method: 'PATCH', token: owner.token, body: { quota: 1000000 } });
+    await api(`/vacas/${vaca.id}/members/${users[2].id}`, { method: 'PATCH', token: owner.token, body: { quota: 1000000 } });
+    let s = await shares(api, vaca.id, owner, users);
+    assert.deepEqual(s.quotas, [0, 1000000, 1000000]);
+    assert.deepEqual(s.detail.allocation, { unassigned: 0, overAssigned: 200000 });
+
+    // De vuelta a partes iguales se borran las fijas y todo cuadra.
+    await patch({ split: 'igual' });
+    s = await shares(api, vaca.id, owner, users);
+    assert.deepEqual(s.quotas, [600000, 600000, 600000]);
+    assert.deepEqual(s.detail.allocation, { unassigned: 0, overAssigned: 0 });
+  });
+});
+
+test('partes iguales no divisibles con ex miembros: la suma de pendientes es exacta (D-B + D-C)', options, async () => {
+  await withApi(async (api) => {
+    const { users, vaca } = await vacaWithMany(api, 4, { goal: 100001 });
+    await contribute(api, users[3], vaca.id, { amount: 10000 });
+    await leave(api, vaca.id, users[3]);
+    const active = users.slice(0, 3);
+    const s = await shares(api, vaca.id, users[0], active);
+    assert.deepEqual(s.quotas, [30001, 30000, 30000]);
+    assert.equal(sumOf(s.pending), 100001 - 10000);
+    assert.ok(s.pending.every(Number.isInteger));
+  });
+});

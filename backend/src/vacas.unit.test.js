@@ -4,6 +4,7 @@ import {
   buildDetail,
   buildProjection,
   computeQuotas,
+  computeShares,
   daysBetween,
   displayName,
   elapsedFraction,
@@ -346,4 +347,32 @@ test('validar cuota, código y aporte', () => {
     () => parseContribution({ amount: 0, date: 'ayer', localId: 'x'.repeat(57) }),
     ['amount', 'date', 'localId'],
   );
+});
+
+test('reparto igual en pesos enteros: el residuo va de a 1 por orden de alta (D-B)', () => {
+  const quotas = computeQuotas(100000, [{ userId: 'a' }, { userId: 'b' }, { userId: 'c' }], 'igual');
+  assert.deepEqual([...quotas.values()], [33334, 33333, 33333]);
+});
+
+test('reparto igual: nadie queda con pendiente negativo y la suma es el faltante (D-C)', () => {
+  const members = [
+    { userId: 'a', quota: null, contributed: 800000 },
+    { userId: 'b', quota: null, contributed: 0 },
+  ];
+  const { shares, allocation } = computeShares(1800000, members, 'igual', { exContributed: 600000 });
+  assert.equal(shares.get('a').remaining, 0);
+  assert.equal(shares.get('b').remaining, 400000);
+  assert.deepEqual(allocation, { unassigned: 0, overAssigned: 0 });
+});
+
+test('cuotas a medida: sin asignar solo si todas están fijadas; de más si superan la meta', () => {
+  const fixed = (q) => ({ userId: String(q), quota: q });
+  assert.deepEqual(computeShares(1800000, [fixed(500000), fixed(500000), fixed(500000)], 'personalizado').allocation, {
+    unassigned: 300000,
+    overAssigned: 0,
+  });
+  const { shares, allocation } = computeShares(1800000, [fixed(1500000), { userId: 'x', quota: 1500000 }, { userId: 'z', quota: null }], 'personalizado');
+  assert.equal(shares.get('z').quota, 0);
+  assert.deepEqual(allocation, { unassigned: 0, overAssigned: 1200000 });
+  assert.deepEqual(computeShares(10, [{ userId: 'a', quota: 0 }, { userId: 'b', quota: null }], 'personalizado').allocation, { unassigned: 0, overAssigned: 0 });
 });
