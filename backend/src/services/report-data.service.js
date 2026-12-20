@@ -325,6 +325,7 @@ export async function buildReport(userId, { from, to }) {
     ]);
     const names = new Map(categories.map((c) => [c.key, c.name]));
     monthBudgets = list.map((b) => ({
+      key: b.category,
       category: names.get(b.category) ?? b.category,
       limit: b.amount,
       spent: b.consumed,

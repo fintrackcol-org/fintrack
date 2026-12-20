@@ -209,6 +209,8 @@ function addMovementsSheet(workbook, report) {
     // Marca de ahorro (1/0) calculada por la clave de la categoría, no por su nombre: una categoría
     // propia puede llamarse igual que la de ahorro. Va al final y oculta; las fórmulas filtran por ella.
     { header: tr('Ahorro'), key: 'saving', width: 8, hidden: true },
+    // Clave de la categoría (no cambia con el idioma): Presupuestos filtra por ella.
+    { header: tr('Clave'), key: 'categoryKey', width: 14, hidden: true },
   ];
 
   const header = ws.getRow(1);
@@ -232,6 +234,7 @@ function addMovementsSheet(workbook, report) {
       amount: row.amount,
       source: SOURCE_LABELS[row.source],
       saving: isSaving(row) ? 1 : 0,
+      categoryKey: row.category ?? '',
     });
     added.eachCell({ includeEmpty: true }, (cell, col) => {
       // El tipo va escrito en su columna; el verde del ingreso solo lo refuerza.
@@ -517,7 +520,7 @@ function addBudgetsSheet(workbook, report, rows, header) {
     ws.getCell(`A${r}`).value = b.category;
     ws.getCell(`B${r}`).value = b.limit;
     ws.getCell(`C${r}`).value = {
-      formula: `SUMIFS(${mov('E', rows)},${mov('C', rows)},${q(b.category)},${mov('B', rows)},"${tr('Gasto')}",${mov('G', rows)},0)`,
+      formula: `SUMIFS(${mov('E', rows)},${mov('H', rows)},${q(b.key)},${mov('B', rows)},"${tr('Gasto')}")`,
       result: b.spent,
     };
     ws.getCell(`D${r}`).value = { formula: `B${r}-C${r}`, result: b.available };

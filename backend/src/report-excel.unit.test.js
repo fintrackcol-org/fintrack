@@ -256,8 +256,8 @@ test('los indicadores del resumen son fórmulas sobre Movimientos con el resulta
 
 test('Movimientos trae las columnas del CSV, con fechas y montos que Excel puede operar', async () => {
   const ws = (await roundTrip(sampleReport())).getWorksheet('Movimientos');
-  assert.deepEqual(ws.getRow(1).values.slice(1), ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Monto', 'Origen', 'Ahorro']);
-  assert.deepEqual(ws.getRow(2).values.slice(2), ['Ingreso', 'Salario', 'Pago', 350000, 'Manual', 0]);
+  assert.deepEqual(ws.getRow(1).values.slice(1), ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Monto', 'Origen', 'Ahorro', 'Clave']);
+  assert.deepEqual(ws.getRow(2).values.slice(2), ['Ingreso', 'Salario', 'Pago', 350000, 'Manual', 0, '']);
   assert.ok(ws.getCell('A2').value instanceof Date, 'las fechas son fechas de Excel, no texto');
   assert.equal(typeof ws.getCell('E3').value, 'number');
   assert.equal(ws.autoFilter, 'A1:F4');
@@ -496,6 +496,46 @@ for (const [language, visibleName] of SAVING_NAMES) {
       assert.equal(shown(evolution.getCell('B9')), 100);
       // La categoría propia suma solo su gasto, sin el aporte de ahorro.
             assert.match(nameOf(categories.getCell('B6')), /\$G\$2:\$G\$3,0/);
+    });
+  });
+}
+
+// ---------------------------------------------------------------- Ronda 3: Presupuestos filtra por la clave de la categoría
+
+/** Recalcula la celda «Gastado» de Presupuestos leyendo sus criterios (columna H = clave, B = tipo). */
+function recalcBudgetSpent(cell, movements) {
+  const f = cell.value.formula;
+  const key = f.match(/\$H\$\d+:\$H\$\d+,"([^"]*)"/)?.[1];
+  const type = f.match(/\$B\$\d+:\$B\$\d+,"([^"]*)"/)?.[1];
+  assert.ok(key !== undefined && type, `la fórmula debe filtrar por la columna H (clave): ${f}`);
+  let total = 0;
+  movements.eachRow((row, n) => {
+    if (n > 1 && row.getCell(8).value === key && row.getCell(2).value === type) total += row.getCell(5).value;
+  });
+  return total;
+}
+
+for (const language of ['es', 'en', 'pt']) {
+  test(`Ronda 3 (${language}): el presupuesto de una categoría normal y el de ahorro recalculan igual que su valor guardado`, async () => {
+    const { withRegion } = await import('./i18n/index.js');
+    await withRegion({ language, currency: 'COP', country: 'CO' }, async () => {
+      const rows = [
+        tx({ date: '2026-12-03', amount: 100, category: 'ahorro_inversion', categoryName: 'Ahorro/Inversión' }),
+        tx({ date: '2026-12-04', amount: 30, category: 'alimentacion', categoryName: 'Alimentación' }),
+      ];
+      const budgets = [
+        { key: 'ahorro_inversion', category: 'Ahorro/Inversión', limit: 500, spent: 100, available: 400, usage: 0.2, level: 'none' },
+        { key: 'alimentacion', category: 'Alimentación', limit: 100, spent: 30, available: 70, usage: 0.3, level: 'none' },
+      ];
+      const wb = await roundTrip(sampleReport({ from: '2026-12-01', to: '2026-12-31', rows, budgets }));
+      const [, movements, , , budgetSheet] = wb.worksheets;
+      assert.equal(movements.getColumn(8).hidden, true);
+      for (const [r, expected] of [[6, 100], [7, 30]]) {
+        const cell = budgetSheet.getCell(`C${r}`);
+        assert.equal(shown(cell), expected, 'valor guardado');
+        assert.equal(recalcBudgetSpent(cell, movements), expected, 'valor recalculado');
+        assert.ok(!/\$G\$/.test(cell.value.formula), 'la clave ya separa el ahorro: sin condición G');
+      }
     });
   });
 }
