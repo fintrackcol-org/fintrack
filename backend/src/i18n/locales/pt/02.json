@@ -130,5 +130,12 @@
   "Debes aceptar los términos y la política de privacidad": "Você precisa aceitar os termos e a política de privacidade",
   "Demasiadas solicitudes. Espera un momento y vuelve a intentarlo.": "Muitas solicitações. Espere um momento e tente de novo.",
   "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.": "Muitas tentativas. Espere alguns minutos e tente de novo.",
-  "Detalle de movimientos": "Detalhe das movimentações"
+  "Detalle de movimientos": "Detalhe das movimentações",
+  "Alguien, quizá tú, intentó crear una cuenta de Rinde con este correo.": "Alguém, talvez você, tentou criar uma conta do Rinde com este e-mail.",
+  "Si fuiste tú, pon tu contraseña desde este enlace (vence en {minutes} minutos):": "Se foi você, defina sua senha por este link (vence em {minutes} minutos):",
+  "Si no fuiste tú, ignora este correo: nadie podrá entrar a esa cuenta.": "Se não foi você, ignore este e-mail: ninguém poderá entrar nessa conta.",
+  "Termina de crear tu cuenta de Rinde": "Termine de criar sua conta do Rinde",
+  "Pon tu contraseña": "Defina sua senha",
+  "Alguien, quizá tú, intentó crear una cuenta de Rinde con este correo. Si fuiste tú, toca el botón para poner tu contraseña.": "Alguém, talvez você, tentou criar uma conta do Rinde com este e-mail. Se foi você, toque no botão para definir sua senha.",
+  "Poner mi contraseña": "Definir minha senha"
 }

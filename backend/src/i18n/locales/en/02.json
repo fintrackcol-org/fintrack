@@ -130,5 +130,12 @@
   "Debes aceptar los términos y la política de privacidad": "You must accept the terms and the privacy policy",
   "Demasiadas solicitudes. Espera un momento y vuelve a intentarlo.": "Too many requests. Wait a moment and try again.",
   "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.": "Too many attempts. Wait a few minutes and try again.",
-  "Detalle de movimientos": "Transaction details"
+  "Detalle de movimientos": "Transaction details",
+  "Alguien, quizá tú, intentó crear una cuenta de Rinde con este correo.": "Someone, maybe you, tried to create a Rinde account with this email.",
+  "Si fuiste tú, pon tu contraseña desde este enlace (vence en {minutes} minutos):": "If it was you, set your password from this link (it expires in {minutes} minutes):",
+  "Si no fuiste tú, ignora este correo: nadie podrá entrar a esa cuenta.": "If it wasn't you, ignore this email: nobody will be able to sign in to that account.",
+  "Termina de crear tu cuenta de Rinde": "Finish creating your Rinde account",
+  "Pon tu contraseña": "Set your password",
+  "Alguien, quizá tú, intentó crear una cuenta de Rinde con este correo. Si fuiste tú, toca el botón para poner tu contraseña.": "Someone, maybe you, tried to create a Rinde account with this email. If it was you, tap the button to set your password.",
+  "Poner mi contraseña": "Set my password"
 }
