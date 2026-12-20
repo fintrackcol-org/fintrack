@@ -4,6 +4,7 @@ import {
   buildDetail,
   buildProjection,
   computeQuotas,
+  computeShares,
   daysBetween,
   displayName,
   elapsedFraction,
@@ -346,4 +347,159 @@ test('validar cuota, código y aporte', () => {
     () => parseContribution({ amount: 0, date: 'ayer', localId: 'x'.repeat(57) }),
     ['amount', 'date', 'localId'],
   );
+});
+
+test('reparto igual en pesos enteros: el residuo va de a 1 por orden de alta (D-B)', () => {
+  const quotas = computeQuotas(100000, [{ userId: 'a' }, { userId: 'b' }, { userId: 'c' }], 'igual');
+  assert.deepEqual([...quotas.values()], [33334, 33333, 33333]);
+});
+
+test('reparto igual: nadie queda con pendiente negativo y la suma es el faltante (D-C)', () => {
+  const members = [
+    { userId: 'a', quota: null, contributed: 800000 },
+    { userId: 'b', quota: null, contributed: 0 },
+  ];
+  const { shares, allocation } = computeShares(1800000, members, 'igual', { exContributed: 600000 });
+  assert.equal(shares.get('a').remaining, 0);
+  assert.equal(shares.get('b').remaining, 400000);
+  assert.deepEqual(allocation, { unassigned: 0, overAssigned: 0 });
+});
+
+test('cuotas a medida: sin asignar solo si todas están fijadas; de más si superan la meta', () => {
+  const fixed = (q) => ({ userId: String(q), quota: q });
+  assert.deepEqual(computeShares(1800000, [fixed(500000), fixed(500000), fixed(500000)], 'personalizado').allocation, {
+    unassigned: 300000,
+    overAssigned: 0,
+  });
+  const { shares, allocation } = computeShares(1800000, [fixed(1500000), { userId: 'x', quota: 1500000 }, { userId: 'z', quota: null }], 'personalizado');
+  assert.equal(shares.get('z').quota, 0);
+  assert.deepEqual(allocation, { unassigned: 0, overAssigned: 1200000 });
+  assert.deepEqual(computeShares(10, [{ userId: 'a', quota: 0 }, { userId: 'b', quota: null }], 'personalizado').allocation, { unassigned: 0, overAssigned: 0 });
+});
+
+/** Detalle mínimo para probar cuentas con `buildDetail`. */
+function detailOf({ goal, split = 'igual', total, members, me = 'a', digits }) {
+  const vaca = {
+    id: 'v', name: 'v', goal, split, total, currency: digits === 2 ? 'USD' : 'COP', createdDate: '2026-12-01',
+    deadline: null, firstContributionDate: null, personal: false, role: 'admin', code: 'X',
+  };
+  return buildDetail({ vaca, members, contributions: [], userId: me, today: '2026-12-19' });
+}
+
+test('cuotas a medida con ex miembro: las automáticas reparten lo que de verdad falta (F-04)', () => {
+  // Meta 1.800.000, un ex miembro puso 600.000: A y B deben 600.000 cada uno y todo cuadra.
+  const d = detailOf({
+    goal: 1800000, split: 'personalizado', total: 600000,
+    members: [{ userId: 'a', contributed: 0, quota: null }, { userId: 'b', contributed: 0, quota: null }],
+  });
+  assert.deepEqual(d.members.map((m) => m.remaining), [600000, 600000]);
+  assert.deepEqual(d.allocation, { unassigned: 0, overAssigned: 0 });
+  // Tres automáticas y A pone 1.000.000: faltan 800.000 y se reparten entre B y C.
+  const e = detailOf({
+    goal: 1800000, split: 'personalizado', total: 1000000,
+    members: [{ userId: 'a', contributed: 1000000, quota: null }, { userId: 'b', contributed: 0, quota: null }, { userId: 'c', contributed: 0, quota: null }],
+  });
+  assert.deepEqual(e.members.map((m) => m.remaining), [0, 400000, 400000]);
+  assert.deepEqual(e.allocation, { unassigned: 0, overAssigned: 0 });
+  // Tres fijas de 600.000 y un ex miembro con 600.000: las fijas exceden en 600.000 lo que falta.
+  const f = detailOf({
+    goal: 1800000, split: 'personalizado', total: 600000,
+    members: ['a', 'b', 'c'].map((userId) => ({ userId, contributed: 0, quota: 600000 })),
+  });
+  assert.deepEqual(f.allocation, { unassigned: 0, overAssigned: 600000 });
+});
+
+test('vacas en pesos con aportes con decimales no se traban: el faltante se redondea hacia arriba', () => {
+  const members = [
+    { userId: 'a', contributed: 66666.67, quota: null },
+    { userId: 'b', contributed: 66666.67, quota: null },
+    { userId: 'c', contributed: 0, quota: null },
+  ];
+  const before = detailOf({ goal: 200000, total: 133333.34, members, me: 'c' });
+  assert.equal(before.myRemaining, 66667);
+  assert.deepEqual(before.members.map((m) => m.remaining), [0, 0, 66667]);
+  members[2].contributed = 66667;
+  const after = detailOf({ goal: 200000, total: 200000.34, members, me: 'c' });
+  assert.equal(after.status, 'completada');
+  // Meta con centavos: no queda en 0 un faltante real.
+  const odd = detailOf({ goal: 100000.4, total: 100000, members: [{ userId: 'a', contributed: 100000, quota: null }] });
+  assert.equal(odd.status, 'activa');
+  assert.equal(odd.myRemaining, 1);
+  assert.ok(odd.percentage < 100);
+});
+
+test('fuzz: la suma de pendientes cubre lo que falta (exceso < 1 unidad) y nadie queda negativo', () => {
+  let seed = 7;
+  const rand = (n) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * n);
+  for (let it = 0; it < 5000; it += 1) {
+    const n = 1 + rand(6);
+    const goal = 1 + rand(2000000);
+    const split = rand(2) ? 'igual' : 'personalizado';
+    const members = Array.from({ length: n }, (_, i) => ({
+      userId: `u${i}`,
+      quota: split === 'personalizado' && rand(2) ? rand(goal) : null,
+      contributed: rand(3) ? 0 : rand(goal),
+    }));
+    const ex = rand(2) ? 0 : rand(goal);
+    const { shares, allocation } = computeShares(goal, members, split, { exContributed: ex });
+    const sum = members.reduce((a, m) => a + m.contributed, 0);
+    const missing = Math.max(0, goal - ex - sum);
+    const pending = [...shares.values()].reduce((a, x) => a + x.remaining, 0);
+    for (const x of shares.values()) {
+      assert.ok(x.remaining >= 0 && Number.isInteger(x.remaining));
+    }
+    assert.equal(pending - allocation.overAssigned + allocation.unassigned, missing);
+    if (split === 'igual') assert.deepEqual(allocation, { unassigned: 0, overAssigned: 0 });
+  }
+});
+
+test('al completarse la vaca la cuota de cada uno es lo que puso y todos quedan cumplidos (ronda 3)', () => {
+  // Meta 100.000 en partes iguales: A 60.000 y B 30.000; B debe 10.000 (su cuota es 40.000).
+  const members = [{ userId: 'a', contributed: 60000, quota: null }, { userId: 'b', contributed: 30000, quota: null }];
+  const before = detailOf({ goal: 100000, total: 90000, members, me: 'b' });
+  assert.equal(before.members[1].quota, 40000);
+  assert.equal(before.myRemaining, 10000);
+  members[1].contributed = 40000;
+  const after = detailOf({ goal: 100000, total: 100000, members, me: 'b' });
+  assert.equal(after.status, 'completada');
+  assert.deepEqual(after.members.map((m) => [m.quota, m.remaining, m.status]), [[60000, 0, 'cumplido'], [40000, 0, 'cumplido']]);
+  assert.equal(after.projection.remaining, 0);
+  assert.equal(after.members.filter((m) => m.status === 'cumplido').length, 2);
+  assert.equal(after.myStatus, 'cumplido');
+});
+
+test('cuotas fijas con centavos: pendiente 0 es cumplido (ronda 3)', () => {
+  // Meta 2.001 con dos fijas de 1.000,5 y cada uno puso 1.000: solo falta 1 peso, a cargo de A.
+  const fixed = (userId, contributed) => ({ userId, contributed, quota: 1000.5 });
+  const before = detailOf({ goal: 2001, split: 'personalizado', total: 2000, members: [fixed('a', 1000), fixed('b', 1000)] });
+  assert.deepEqual(before.members.map((m) => [m.remaining, m.status]), [[1, 'pendiente'], [0, 'cumplido']]);
+  const after = detailOf({ goal: 2001, split: 'personalizado', total: 2001, members: [fixed('a', 1001), fixed('b', 1000)] });
+  assert.equal(after.status, 'completada');
+  assert.deepEqual(after.members.map((m) => [m.remaining, m.status]), [[0, 'cumplido'], [0, 'cumplido']]);
+  // Cuota 0 explícita sin aportar sigue igual: ya era cumplido.
+  const zero = detailOf({ goal: 100, split: 'personalizado', total: 0, members: [{ userId: 'a', contributed: 0, quota: 0 }, { userId: 'b', contributed: 0, quota: 100 }] });
+  assert.equal(zero.members[0].status, 'cumplido');
+  assert.equal(zero.members[1].status, 'pendiente');
+});
+
+test('fuzz: vaca completada implica que nadie debe nada y todos quedan cumplidos', () => {
+  let seed = 11;
+  const rand = (n) => Math.floor(((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * n);
+  for (let it = 0; it < 5000; it += 1) {
+    const n = 1 + rand(5);
+    const goal = 1 + rand(1000000);
+    const split = rand(2) ? 'igual' : 'personalizado';
+    const members = Array.from({ length: n }, (_, i) => ({
+      userId: `u${i}`,
+      quota: split === 'personalizado' && rand(2) ? rand(goal) : null,
+      contributed: rand(2) ? rand(goal) : 0,
+    }));
+    const ex = rand(2) ? 0 : rand(goal);
+    const total = ex + members.reduce((a, m) => a + m.contributed, 0);
+    const d = detailOf({ goal, split, total, members });
+    if (d.status === 'completada') {
+      assert.ok(d.members.every((m) => m.remaining === 0 && m.status === 'cumplido'), JSON.stringify({ goal, split, members, ex }));
+      assert.deepEqual(d.allocation, { unassigned: 0, overAssigned: 0 });
+    }
+  }
 });

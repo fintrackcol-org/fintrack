@@ -151,28 +151,133 @@ export function generateCode(random = randomInt) {
 }
 
 /**
- * Cuota de cada miembro. Con reparto igual, la meta dividida entre todos. Con reparto
- * personalizado, quien tiene cuota la conserva y lo que falta se divide entre los demás.
+ * Decimales de la moneda de la vaca (0 en pesos colombianos). Sin moneda guardada, la del usuario.
+ * @param {string|null|undefined} currency
+ * @returns {number}
+ */
+function currencyDigitsOf(currency) {
+  if (!currency) return currencyDigits();
+  if (currency === 'COP') return 0;
+  return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits;
+}
+
+/**
+ * Reparte `total` (entero) entre `count` partes: el residuo va de a una unidad mínima por orden de alta.
+ * @param {number} total
+ * @param {number} count
+ * @returns {number[]} $100.000 entre 3 → [33.334, 33.333, 33.333].
+ */
+function splitInteger(total, count) {
+  const base = Math.floor(total / count);
+  const extra = total - base * count;
+  return Array.from({ length: count }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/**
+ * Llena de menor a mayor aporte hasta igualar el nivel: reparte `missing` entre quienes están por
+ * debajo del nivel, sin dejar a nadie con pendiente negativo. El residuo va de a 1 por orden de alta.
+ * @param {number[]} paid Lo aportado por cada uno, en centavos.
+ * @param {number} missing Lo que falta, en centavos.
+ * @returns {number[]} Pendiente de cada uno en centavos; suma exactamente `missing`.
+ */
+function fillLevel(paid, missing) {
+  const pending = paid.map(() => 0);
+  if (paid.length === 0 || missing <= 0) return pending;
+  const order = paid.map((_, i) => i).sort((a, b) => paid[a] - paid[b] || a - b);
+  let chosen = order;
+  let total = 0;
+  for (let k = order.length; k >= 1; k -= 1) {
+    chosen = order.slice(0, k);
+    total = missing + chosen.reduce((acc, i) => acc + paid[i], 0);
+    if (Math.floor(total / k) >= paid[chosen[k - 1]]) break;
+  }
+  const levels = splitInteger(total, chosen.length);
+  [...chosen].sort((a, b) => a - b).forEach((i, pos) => {
+    pending[i] = levels[pos] - paid[i];
+  });
+  return pending;
+}
+
+/**
+ * Cuota y pendiente de cada miembro, y el desfase entre lo que piden las cuotas y lo que falta.
+ * Se calcula en centavos exactos y solo al final se pasa a la unidad mínima de la moneda (pesos
+ * enteros en COP), redondeando HACIA ARRIBA lo que falta: el total de pendientes es
+ * `ceil(faltante)`, así que sobra menos de 1 unidad en todo el grupo y «poner lo que me falta»
+ * siempre completa la vaca. No se rechazan aportes con decimales en COP (pueden venir en cola de
+ * versiones viejas de la app).
+ *
+ * Reparto igual (todos «automáticos»): lo ya reunido, también por quienes salieron, se descuenta de
+ * la meta y lo que falta se reparte entre los activos descontando lo que cada uno aportó; quien ya
+ * pasó su parte queda en 0 y el faltante se redistribuye entre los demás.
+ * Cuotas a medida: la cuota fija se respeta y cubre `max(cuota, aportado)` de la meta; los
+ * automáticos se reparten lo que quede, igual que en reparto igual. El servidor no reacomoda las
+ * fijas: el desfase sale en `allocation` (`unassigned` = falta y nadie lo cubre, `overAssigned` =
+ * los pendientes superan lo que falta), con S − overAssigned + unassigned = faltante.
+ * @param {number} goal
+ * @param {Array<{ userId: string, quota: number|null, contributed?: number }>} members En orden de alta.
+ * @param {'igual'|'personalizado'} split
+ * @param {{ digits?: number, exContributed?: number }} [options] `exContributed`: lo aportado por quienes ya salieron.
+ * @returns {{ shares: Map<string, { quota: number, remaining: number }>, allocation: { unassigned: number, overAssigned: number } }}
+ */
+export function computeShares(goal, members, split, { digits = 0, exContributed = 0 } = {}) {
+  const shares = new Map();
+  const allocation = { unassigned: 0, overAssigned: 0 };
+  if (members.length === 0) return { shares, allocation };
+  const toCents = (value) => Math.round(value * 100);
+  // shortcut: monedas con más de 2 decimales se tratan con centavos, cuando haya una se revisa.
+  const unitC = 10 ** Math.max(2 - digits, 0);
+  const paid = members.map((m) => toCents(m.contributed ?? 0));
+  const fixed = members.map((m) =>
+    split === 'personalizado' && m.quota !== null && m.quota !== undefined ? toCents(m.quota) : null,
+  );
+  const open = members.map((_, i) => i).filter((i) => fixed[i] === null);
+  const goalC = toCents(goal);
+  const exC = toCents(exContributed);
+
+  const covered = members.reduce((acc, _, i) => acc + (fixed[i] === null ? 0 : Math.max(fixed[i], paid[i])), 0);
+  const toShare = Math.max(goalC - exC - covered, 0);
+  const missing = Math.max(toShare - open.reduce((acc, i) => acc + paid[i], 0), 0);
+  // Con la meta ya reunida nadie debe nada, ni siquiera quien tenga una cuota fija sin cubrir.
+  const done = goalC - exC - paid.reduce((a, b) => a + b, 0) <= 0;
+  const pendingC = members.map((_, i) => (fixed[i] === null || done ? 0 : Math.max(fixed[i] - paid[i], 0)));
+  fillLevel(open.map((i) => paid[i]), missing).forEach((p, j) => {
+    pendingC[open[j]] = p;
+  });
+
+  // A la unidad de la moneda: el piso de cada uno y las unidades que sobran, a quien más le quedó.
+  const units = pendingC.map((p) => Math.floor(p / unitC));
+  const extra = Math.ceil(pendingC.reduce((a, b) => a + b, 0) / unitC) - units.reduce((a, b) => a + b, 0);
+  members
+    .map((_, i) => i)
+    .sort((a, b) => (pendingC[b] % unitC) - (pendingC[a] % unitC) || a - b)
+    .slice(0, extra)
+    .forEach((i) => {
+      units[i] += 1;
+    });
+
+  const quotaC = members.map((_, i) => (fixed[i] === null ? paid[i] + units[i] * unitC : fixed[i]));
+  members.forEach((m, i) =>
+    shares.set(m.userId, { quota: quotaC[i] / 100, remaining: (units[i] * unitC) / 100 }),
+  );
+
+  const faltante = Math.ceil(Math.max(goalC - exC - paid.reduce((a, b) => a + b, 0), 0) / unitC);
+  const pending = units.reduce((a, b) => a + b, 0);
+  allocation.overAssigned = (Math.max(pending - faltante, 0) * unitC) / 100;
+  allocation.unassigned = (Math.max(faltante - pending, 0) * unitC) / 100;
+  return { shares, allocation };
+}
+
+/**
+ * Cuota de cada miembro (ver `computeShares`).
  * @param {number} goal
  * @param {Array<{ userId: string, quota: number|null }>} members
  * @param {'igual'|'personalizado'} split
+ * @param {number} [digits] Decimales de la moneda.
  * @returns {Map<string, number>}
  */
-export function computeQuotas(goal, members, split) {
-  const quotas = new Map();
-  if (members.length === 0) return quotas;
-  if (split === 'igual') {
-    const share = roundMoney(goal / members.length);
-    members.forEach((m) => quotas.set(m.userId, share));
-    return quotas;
-  }
-  const fixed = members.filter((m) => m.quota !== null && m.quota !== undefined);
-  const open = members.filter((m) => m.quota === null || m.quota === undefined);
-  const assigned = fixed.reduce((acc, m) => acc + m.quota, 0);
-  const share = open.length ? roundMoney(Math.max(goal - assigned, 0) / open.length) : 0;
-  fixed.forEach((m) => quotas.set(m.userId, m.quota));
-  open.forEach((m) => quotas.set(m.userId, share));
-  return quotas;
+export function computeQuotas(goal, members, split, digits = 0) {
+  const { shares } = computeShares(goal, members, split, { digits });
+  return new Map([...shares].map(([userId, share]) => [userId, share.quota]));
 }
 
 /**
@@ -192,11 +297,12 @@ export function elapsedFraction(createdDate, deadline, today) {
 /**
  * Estado de un miembro según su cuota, lo que lleva y el plazo transcurrido. Se le da un 10 % de
  * margen para no marcar atrasado a quien aportó hace poco y va casi al día.
- * @param {{ quota: number, contributed: number, fraction: number|null }} data
+ * @param {{ quota: number, contributed: number, fraction: number|null, remaining?: number }} data
  * @returns {MemberStatus}
  */
-export function memberStatus({ quota, contributed, fraction }) {
-  if (contributed >= quota) return 'cumplido';
+export function memberStatus({ quota, contributed, fraction, remaining }) {
+  // Sin nada por poner (aunque la cuota tenga centavos que la unidad de la moneda no cobra) está cumplido.
+  if (remaining === 0 || contributed >= quota) return 'cumplido';
   if (fraction === null) return 'pendiente';
   return contributed + 0.005 >= quota * fraction * 0.9 ? 'al_dia' : 'atrasado';
 }
@@ -381,10 +487,19 @@ const ADVICE_SYSTEM =
  * @returns {object}
  */
 export function buildDetail({ vaca, members, contributions, userId, today }) {
-  const quotas = computeQuotas(vaca.goal, members, vaca.split);
+  const sum = members.reduce((acc, m) => acc + m.contributed, 0);
+  const { shares, allocation } = computeShares(vaca.goal, members, vaca.split, {
+    digits: currencyDigitsOf(vaca.currency),
+    exContributed: Math.max(vaca.total - sum, 0),
+  });
   const fraction = elapsedFraction(vaca.createdDate, vaca.deadline, today);
+  // Un avance que redondea a 100 con algo por faltar no se muestra como completo.
+  const percent = (part, whole) => {
+    const value = Math.round((part / whole) * 1000) / 10;
+    return part < whole ? Math.min(value, 99.9) : value;
+  };
   const memberViews = members.map((m) => {
-    const quota = quotas.get(m.userId) ?? 0;
+    const { quota, remaining } = shares.get(m.userId);
     return {
       userId: m.userId,
       name: displayName(m.name, m.email),
@@ -393,9 +508,9 @@ export function buildDetail({ vaca, members, contributions, userId, today }) {
       quota,
       customQuota: m.quota,
       contributed: m.contributed,
-      remaining: roundMoney(Math.max(quota - m.contributed, 0)),
-      percentage: quota > 0 ? Math.round((m.contributed / quota) * 1000) / 10 : 100,
-      status: memberStatus({ quota, contributed: m.contributed, fraction }),
+      remaining,
+      percentage: quota > 0 ? percent(m.contributed, quota) : 100,
+      status: memberStatus({ quota, contributed: m.contributed, fraction, remaining }),
       joinedAt: m.joinedAt,
     };
   });
@@ -416,7 +531,8 @@ export function buildDetail({ vaca, members, contributions, userId, today }) {
     personal: Boolean(vaca.personal),
     role: vaca.role,
     total: vaca.total,
-    percentage: Math.round((vaca.total / vaca.goal) * 1000) / 10,
+    percentage: percent(vaca.total, vaca.goal),
+    allocation,
     status,
     membersCount: members.length,
     myQuota: me?.quota ?? 0,
