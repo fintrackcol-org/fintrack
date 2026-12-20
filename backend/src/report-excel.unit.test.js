@@ -247,7 +247,7 @@ test('los indicadores del resumen son fórmulas sobre Movimientos con el resulta
   assert.equal(ws.getCell('B5').value.formula, `SUMIFS('Movimientos'!$E$2:$E$4,'Movimientos'!$B$2:$B$4,"Ingreso")`);
   assert.equal(shown(ws.getCell('B5')), 350000);
   assert.equal(shown(ws.getCell('E5')), 20950);
-  assert.match(ws.getCell('H5').value.formula, /^B5-E5-SUMIFS\(.*"Ahorro\/Inversión"\)$/, 'balance = ingresos − gastos − ahorro');
+  assert.match(ws.getCell('H5').value.formula, /^B5-E5-SUMIFS\(.*\$G\$2:\$G\$4,1\)$/, 'balance = ingresos − gastos − ahorro');
   assert.equal(shown(ws.getCell('H5')), 329050);
   assert.equal(shown(ws.getCell('K5')), 3);
   assert.equal(shown(ws.getCell('E6')), '2 movimientos');
@@ -256,8 +256,8 @@ test('los indicadores del resumen son fórmulas sobre Movimientos con el resulta
 
 test('Movimientos trae las columnas del CSV, con fechas y montos que Excel puede operar', async () => {
   const ws = (await roundTrip(sampleReport())).getWorksheet('Movimientos');
-  assert.deepEqual(ws.getRow(1).values.slice(1), ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Monto', 'Origen']);
-  assert.deepEqual(ws.getRow(2).values.slice(2), ['Ingreso', 'Salario', 'Pago', 350000, 'Manual']);
+  assert.deepEqual(ws.getRow(1).values.slice(1), ['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Monto', 'Origen', 'Ahorro']);
+  assert.deepEqual(ws.getRow(2).values.slice(2), ['Ingreso', 'Salario', 'Pago', 350000, 'Manual', 0]);
   assert.ok(ws.getCell('A2').value instanceof Date, 'las fechas son fechas de Excel, no texto');
   assert.equal(typeof ws.getCell('E3').value, 'number');
   assert.equal(ws.autoFilter, 'A1:F4');
@@ -277,7 +277,7 @@ test('Categorías suma cada categoría de gasto con fórmulas, de mayor a menor'
   assert.equal(ws.getCell('A6').value, 'Alimentación');
   assert.equal(
     ws.getCell('B6').value.formula,
-    `SUMIFS('Movimientos'!$E$2:$E$4,'Movimientos'!$C$2:$C$4,"Alimentación",'Movimientos'!$B$2:$B$4,"Gasto")`,
+    `SUMIFS('Movimientos'!$E$2:$E$4,'Movimientos'!$C$2:$C$4,"Alimentación",'Movimientos'!$B$2:$B$4,"Gasto",'Movimientos'!$G$2:$G$4,0)`,
   );
   assert.equal(shown(ws.getCell('B6')), 18000);
   assert.equal(shown(ws.getCell('B7')), 2950);
@@ -437,7 +437,7 @@ test('F-03 el Excel de diciembre separa Gastos de Ahorro en todas sus hojas y su
   const wb = await roundTrip(sampleReport({ from: DEC.from, to: DEC.to, rows: DECEMBER }));
   const summary = wb.getWorksheet('Resumen');
   assert.equal(shown(summary.getCell('E5')), 80000, 'tarjeta Gastos');
-  assert.match(summary.getCell('E5').value.formula, /"<>Ahorro\/Inversión"/);
+  assert.match(summary.getCell('E5').value.formula, /\$G\$2:\$G\$6,0\)/);
   assert.equal(shown(summary.getCell('H5')), -1080000, 'balance neto');
   assert.equal(shown(summary.getCell('K5')), 5, 'las 5 operaciones');
 
@@ -456,3 +456,46 @@ test('F-03 el Excel de diciembre separa Gastos de Ahorro en todas sus hojas y su
   assert.ok(textsOf(wb.getWorksheet('Categorías')).includes('Alimentación'));
   assert.ok(!textsOf(wb.getWorksheet('Categorías')).includes('Ahorro/Inversión'), 'el ahorro no es una categoría de gasto');
 });
+
+// ---------------------------------------------------------------- Ronda 2: el ahorro se separa por clave, no por nombre visible
+
+/**
+ * Evalúa las fórmulas SUMIFS/SUMPRODUCT del ahorro como lo haría Excel, sobre las filas de Movimientos
+ * (la columna oculta G trae la marca). Solo entiende las formas que genera el reporte.
+ */
+const SAVING_NAMES = [
+  ['en', 'Savings/Investment'],
+  ['pt', 'Poupança/Investimento'],
+];
+for (const [language, visibleName] of SAVING_NAMES) {
+  test(`Ronda 2 (${language}): una categoría propia llamada «${visibleName}» no se confunde con el ahorro en las fórmulas`, async () => {
+    const { withRegion } = await import('./i18n/index.js');
+    await withRegion({ language, currency: 'USD', country: 'US' }, async () => {
+      const rows = [
+        tx({ date: '2026-12-03', amount: 100, category: 'ahorro_inversion', categoryName: 'Ahorro/Inversión' }),
+        tx({ date: '2026-12-04', amount: 70, category: 'cat-propia', categoryName: visibleName }),
+      ];
+      const wb = await roundTrip(sampleReport({ from: '2026-12-01', to: '2026-12-31', rows }));
+      const [summary, movements, categories, evolution] = wb.worksheets; // los nombres de hoja se traducen
+      assert.deepEqual([movements.getCell('G2').value, movements.getCell('G3').value], [1, 0], 'marca por clave');
+      assert.equal(movements.getColumn(7).hidden, true);
+      const nameOf = (c) => c.value?.formula ?? '';
+      const formulas = [
+        summary.getCell('E5'),
+        summary.getCell('H5'),
+        evolution.getCell('B7'),
+        evolution.getCell('B9'),
+        movements.getCell('E5'),
+        movements.getCell('E6'),
+      ];
+      for (const cell of formulas) {
+        assert.match(nameOf(cell), /\$G\$|G2:G3/, `${cell.address} filtra por la columna de marca`);
+        assert.ok(!nameOf(cell).includes(visibleName) && !nameOf(cell).includes('Ahorro/Inversión'), `${cell.address} no compara nombres`);
+      }
+      assert.equal(shown(summary.getCell('E5')), 70);
+      assert.equal(shown(evolution.getCell('B9')), 100);
+      // La categoría propia suma solo su gasto, sin el aporte de ahorro.
+            assert.match(nameOf(categories.getCell('B6')), /\$G\$2:\$G\$3,0/);
+    });
+  });
+}

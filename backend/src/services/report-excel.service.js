@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
-import { pointLabel } from './report-data.service.js';
+import { isSaving, pointLabel } from './report-data.service.js';
 import { addCharts } from './report-excel-charts.js';
 import { categoryText, dateLocale, excelMoneyFormat, t as tr } from '../i18n/index.js';
 
@@ -206,6 +206,9 @@ function addMovementsSheet(workbook, report) {
     { header: tr('Descripción'), key: 'description', width: 42 },
     { header: tr('Monto'), key: 'amount', width: 16, style: { numFmt: excelMoneyFormat() } },
     { header: tr('Origen'), key: 'source', width: 14 },
+    // Marca de ahorro (1/0) calculada por la clave de la categoría, no por su nombre: una categoría
+    // propia puede llamarse igual que la de ahorro. Va al final y oculta; las fórmulas filtran por ella.
+    { header: tr('Ahorro'), key: 'saving', width: 8, hidden: true },
   ];
 
   const header = ws.getRow(1);
@@ -228,6 +231,7 @@ function addMovementsSheet(workbook, report) {
       description: row.description,
       amount: row.amount,
       source: SOURCE_LABELS[row.source],
+      saving: isSaving(row) ? 1 : 0,
     });
     added.eachCell({ includeEmpty: true }, (cell, col) => {
       // El tipo va escrito en su columna; el verde del ingreso solo lo refuerza.
@@ -246,10 +250,10 @@ function addMovementsSheet(workbook, report) {
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: 6 } };
 
   // Totales que respetan los filtros: suman solo las filas visibles de cada tipo.
-  // `onlySaving`: true = solo la categoría de ahorro, false = todo menos ella, sin dato = sin filtro.
+  // `onlySaving`: true = solo el ahorro, false = todo menos él, sin dato = sin filtro (columna G).
   const visible = (label, onlySaving) =>
     `SUMPRODUCT(SUBTOTAL(109,OFFSET(E${first},ROW(E${first}:E${last})-ROW(E${first}),0))*(B${first}:B${last}=${q(label)})` +
-    (onlySaving === undefined ? '' : `*(C${first}:C${last}${onlySaving ? '=' : '<>'}${q(report.savingsCategory)})`) +
+    (onlySaving === undefined ? '' : `*(G${first}:G${last}=${onlySaving ? 1 : 0})`) +
     ')';
   [
     [tr('Ingresos (respeta los filtros)'), tr('Ingreso'), undefined, report.totals.income, COLORS.positive],
@@ -312,7 +316,8 @@ function addCategoriesSheet(workbook, report, rows, header) {
     const start = row + 2;
     const end = start + groups.length - 1;
     const totalRow = end + 1;
-    const ofType = `${mov('B', rows)},${q(typeLabel)}`;
+    // `G = 0`: una categoría propia con el nombre de la de ahorro no arrastra los aportes a metas.
+    const ofType = `${mov('B', rows)},${q(typeLabel)},${mov('G', rows)},0`;
     groups.forEach((g, i) => {
       const r = start + i;
       const ofCategory = `${mov('C', rows)},${q(g.name)},${ofType}`;
@@ -411,9 +416,8 @@ function addEvolutionSheet(workbook, report, rows, header) {
   const amounts = mov('E', rows);
   const types = mov('B', rows);
   const t = report.totals;
-  const cats = mov('C', rows);
-  const noSaving = `${cats},${q(`<>${report.savingsCategory}`)}`;
-  const onlySaving = `${cats},${q(report.savingsCategory)}`;
+  const noSaving = `${mov('G', rows)},0`;
+  const onlySaving = `${mov('G', rows)},1`;
 
   // Totales: de aquí lee el gráfico "Ingresos frente a gastos" del Resumen. El ahorro va en la
   // fila 9, debajo del balance, para no mover las celdas que ya existían (B6, B7, B8).
@@ -513,7 +517,7 @@ function addBudgetsSheet(workbook, report, rows, header) {
     ws.getCell(`A${r}`).value = b.category;
     ws.getCell(`B${r}`).value = b.limit;
     ws.getCell(`C${r}`).value = {
-      formula: `SUMIFS(${mov('E', rows)},${mov('C', rows)},${q(b.category)},${mov('B', rows)},"${tr('Gasto')}")`,
+      formula: `SUMIFS(${mov('E', rows)},${mov('C', rows)},${q(b.category)},${mov('B', rows)},"${tr('Gasto')}",${mov('G', rows)},0)`,
       result: b.spent,
     };
     ws.getCell(`D${r}`).value = { formula: `B${r}-C${r}`, result: b.available };
@@ -568,7 +572,7 @@ function addSummarySheet(workbook, report, rows, header) {
   const amounts = mov('E', rows);
   const types = mov('B', rows);
   const t = report.totals;
-  const noSaving = `${mov('C', rows)},${q(`<>${report.savingsCategory}`)}`;
+  const noSaving = `${mov('G', rows)},0`;
   const countOf = (type, extra) => `COUNTIFS(${types},${q(type)}${extra ? `,${extra}` : ''})`;
   const movementsText = (n) => `${n} ${n === 1 ? 'movimiento' : 'movimientos'}`;
 
@@ -636,7 +640,7 @@ function addSummarySheet(workbook, report, rows, header) {
     tr('Balance neto'),
     {
       value: {
-        formula: `B5-E5-SUMIFS(${amounts},${types},"${tr('Gasto')}",${mov('C', rows)},${q(report.savingsCategory)})`,
+        formula: `B5-E5-SUMIFS(${amounts},${types},"${tr('Gasto')}",${mov('G', rows)},1)`,
         result: t.balance,
       },
       numFmt: excelMoneyFormat(),

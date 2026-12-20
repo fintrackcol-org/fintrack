@@ -7,8 +7,6 @@ import { categoryText, currencyDigits, dateLocale, formatMoney, numberLocale, t 
 
 const DEFAULT_TIMEZONE = 'America/Bogota';
 const TOP_EXPENSES = 5;
-/** Nombre de la categoría de ahorro (db/init/02_seed_categorias.sql) cuando el periodo no tiene aportes. */
-const SAVINGS_NAME = 'Ahorro/Inversión';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -90,7 +88,7 @@ export const dateText = (iso, options) => {
  * @param {{ type: string, category?: string|null }} row
  * @returns {boolean}
  */
-const isSaving = (row) => row.type === 'gasto' && row.category === SAVINGS_CATEGORY;
+export const isSaving = (row) => row.type === 'gasto' && row.category === SAVINGS_CATEGORY;
 
 /** @returns {'income'|'saving'|'expense'} A qué total del reporte suma el movimiento. */
 const bucketOf = (row) => (row.type === 'ingreso' ? 'income' : isSaving(row) ? 'saving' : 'expense');
@@ -275,8 +273,6 @@ export function summarize(rows, { from, to, today }) {
       rows.length > 0 && rows.at(-1).date > lastCountedDay ? rows.at(-1).date : lastCountedDay,
     ),
     incomeByCategory: byCategory(incomes, income),
-    // Nombre con que sale la categoría de ahorro en los movimientos: las fórmulas del Excel lo usan.
-    savingsCategory: categoryText(savings[0]?.categoryName ?? SAVINGS_NAME),
     topExpenses: [...expenses]
       .sort((a, b) => b.amount - a.amount || a.date.localeCompare(b.date))
       .slice(0, TOP_EXPENSES),
