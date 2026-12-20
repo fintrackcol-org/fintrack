@@ -309,7 +309,7 @@ export async function reflectionTotals({ userId, from, to }) {
  */
 export async function listForExport({ userId, from, to }) {
   const { rows } = await pool.query(
-    `SELECT to_char(t.fecha, 'YYYY-MM-DD') AS date, t.tipo AS type, c.nombre AS "categoryName",
+    `SELECT to_char(t.fecha, 'YYYY-MM-DD') AS date, t.tipo AS type, c.key AS category, c.nombre AS "categoryName",
             t.descripcion AS description, t.monto::float8 AS amount, t.origen AS source
        FROM transacciones t ${JOIN}
       WHERE t.usuario_id = $1 AND t.deleted_at IS NULL AND t.fecha BETWEEN $2 AND $3

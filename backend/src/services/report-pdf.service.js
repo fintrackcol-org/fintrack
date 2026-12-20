@@ -235,7 +235,7 @@ function drawKpis(doc, report, y) {
     {
       label: tr('Balance neto'),
       value: money(t.balance),
-      sub: tr('Ingresos menos gastos'),
+      sub: tr('Ingresos menos gastos y ahorro'),
       color: t.balance < 0 ? C.negative : C.ink,
       fill: C.canvas,
     },
@@ -313,10 +313,11 @@ function drawInsights(doc, report, y) {
 function drawIncomeVsExpense(doc, report, x, y, width) {
   const t = report.totals;
   let top = sectionTitle(doc, tr('Ingresos frente a gastos'), x, y);
-  const max = Math.max(t.income, t.expense, 1);
+  const max = Math.max(t.income, t.expense, t.saving, 1);
   for (const [label, value, color] of [
     [tr('Ingresos'), t.income, C.positive],
     [tr('Gastos'), t.expense, C.brand],
+    [tr('Ahorro'), t.saving, C.caution],
   ]) {
     write(doc, label, x, top, { color: C.muted });
     write(doc, money(value), x, top, { font: BOLD, width, align: 'right' });
@@ -658,7 +659,7 @@ function drawMovements(doc, report, from) {
   }
   doc.rect(MARGIN, y - 2, CONTENT, 20).fill(C.brandSoft);
   const incomeX = MARGIN + 6 + COLUMNS.slice(0, 3).reduce((s, c) => s + c.width, 0);
-  write(doc, tr('Total'), MARGIN + 6, y + 4, { font: BOLD });
+  write(doc, tr('Total (sin ahorro)'), MARGIN + 6, y + 4, { font: BOLD });
   write(doc, money(report.totals.income), incomeX, y + 4, {
     font: BOLD,
     color: C.positive,
@@ -666,6 +667,18 @@ function drawMovements(doc, report, from) {
     align: 'right',
   });
   write(doc, money(report.totals.expense), incomeX + COLUMNS[3].width, y + 4, {
+    font: BOLD,
+    width: COLUMNS[4].width - 8,
+    align: 'right',
+  });
+  // El ahorro sale en su propia línea: los aportes a metas de arriba no suman en "Gastos".
+  y += 20;
+  if (y > BOTTOM - 24) {
+    doc.addPage();
+    y = TOP;
+  }
+  write(doc, tr('Ahorro'), MARGIN + 6, y + 4, { font: BOLD });
+  write(doc, money(report.totals.saving), incomeX + COLUMNS[3].width, y + 4, {
     font: BOLD,
     width: COLUMNS[4].width - 8,
     align: 'right',
