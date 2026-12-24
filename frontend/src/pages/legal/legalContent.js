@@ -143,7 +143,7 @@ export const PRIVACY = [
     items: [
       'Supabase: base de datos y almacenamiento de soportes.',
       'Render y Vercel: servidores donde corre la aplicación.',
-      'Google Gemini (IA): recibe la descripción de un movimiento para sugerir su categoría; para los consejos, solo totales agregados (sin nombres ni descripciones); y lo que le escribas al asistente o al bot de WhatsApp, junto con tus presupuestos del mes y los totales por categoría que el asistente consulte para responderte. [PENDIENTE: si Google usa lo enviado para mejorar sus productos; depende de que la clave de producción tenga facturación]',
+      'Google Gemini (IA): recibe la descripción de un movimiento para sugerir su categoría; para los consejos, solo totales agregados (sin nombres ni descripciones); y lo que le escribas al asistente o al bot de WhatsApp, junto con tus presupuestos del mes y los totales por categoría que el asistente consulte para responderte. Usamos su modalidad de pago: Google no usa lo que le enviamos ni las respuestas para mejorar sus productos, y las guarda por un tiempo limitado solo por seguridad, para detectar usos prohibidos o si la ley lo exige.',
       'Groq: transcribe el audio cuando dictas un movimiento; no guardamos el audio.',
       'Meta (WhatsApp), solo si vinculas tu número al bot.',
       'Brevo: envío de correos.',
