@@ -336,6 +336,19 @@ test('registros: ningún dato del invitado sale por el proceso, ni con un error 
   assert.doesNotMatch(out.join('\n'), /ZZ-PRUEBA|1234567/);
 });
 
+test('B04-8: un pago único del mes pasado que se paga este mes no se resta dos veces', () => {
+  const paid = (amount, date = '2026-12-16') => ({
+    commitments: [quota({ startDate: '2026-11-30', createdOn: '2026-12-01' })],
+    expenses: [spent({ description: 'Cuota del celular', amount, date, pendingMs: MIN })],
+  });
+  assert.equal(free(paid(180000)).free, 120000);
+  assert.equal(free(paid(80000)).free, 120000); // abono parcial: 220.000 menos los 100.000 que faltan
+  assert.equal(free(paid(180000, '2026-12-20')).free, 120000); // con fecha futura aún no paga
+  // Uno que se repite sigue exigiendo el mismo mes: el pago de diciembre no cubre el de noviembre.
+  const monthly = { ...paid(180000), commitments: [quota({ frequency: 'monthly', startDate: null, dayOfMonth: 30, createdOn: '2026-11-20' })] };
+  assert.equal(free(monthly).free, -60000);
+});
+
 test('B04-8: un pago único ya vencido al anotarlo se resta; los que se repiten cuentan desde su alta', () => {
   assert.equal(free({ commitments: [quota({ startDate: '2026-12-10' })] }).free, 120000);
   assert.equal(free({ commitments: [quota({ startDate: '2026-11-18', createdOn: '2026-11-23' })] }).free, 120000); // alta recortada a 31 días

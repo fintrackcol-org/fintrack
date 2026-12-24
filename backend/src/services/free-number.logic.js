@@ -118,7 +118,8 @@ function horizonOf(incomeType, payDays, today) {
 }
 
 /**
- * R9, lo pagado de cada pago fijo: la suma de los gastos que lo pagan en un mes. Paga un gasto ya ocurrido
+ * R9, lo pagado de cada pago fijo: la suma de los gastos que lo pagan en un mes (el de una sola vez, desde ese
+ * mes en adelante). Paga un gasto ya ocurrido
  * (fecha ≤ hoy), sin enlace a deuda ni vaca, con el mismo nombre normalizado; si dos pagos fijos comparten
  * nombre, ningún gasto los paga (no se adivina cuál era). Es la única definición: la usan este número y el
  * plan de Mi plata.
@@ -144,7 +145,11 @@ export function paymentPools(commitments, expenses, today) {
     const name = normalizeDescription(c.name);
     let pool = 0n;
     if (names.get(name) === 1)
-      for (const e of paid) if (e.month === month && e.name === name) pool += e.amount;
+      for (const e of paid) {
+        // El de una sola vez también se paga después: no hay otro cobro con el que confundirlo (B04-8).
+        const covers = e.month === month || (c.frequency === 'once' && e.month > month);
+        if (covers && e.name === name) pool += e.amount;
+      }
     return pool;
   };
 }
