@@ -1,8 +1,11 @@
 import { AppError } from '../errors/app-error.js';
 import { buildClaim, keyReused } from '../repositories/idempotency.repository.js';
+import { listSources } from '../repositories/income-sources.repository.js';
 import * as repo from '../repositories/money-profile.repository.js';
 import * as reminders from '../repositories/reminder-configs.repository.js';
+import { getFree } from './free-number.service.js';
 import { currentMoney, monthlyAmount } from './money-plan.service.js';
+import { evaluarPerfil, primerPasoDe, VERSION_REGLAS } from './perfil-inicial.service.js';
 import { checkWelcomeDates, MAX_COMMITMENTS } from '../validators/money-profile.validator.js';
 import { todayFor } from './vacas.service.js';
 import { t } from '../i18n/index.js';
@@ -132,6 +135,38 @@ export async function finishWelcome(userId, data, idempotencyKey = null, expecte
   if (outcome === 'reused') throw keyReused();
   if (outcome === 'conflict') throw profileChanged();
   return { profile: await get(userId), replayed: outcome === 'replayed' };
+}
+
+/**
+ * El primer paso, al cerrar la bienvenida (contrato B04-1 §5.3). Se calcula una vez con lo guardado;
+ * después siempre responde lo mismo. El perfil interno y su versión no salen (§5.4).
+ * @param {string} userId
+ * @returns {Promise<{ firstStep: string }>}
+ * @throws {AppError} 409 `WELCOME_PENDING` si la bienvenida no está hecha.
+ * @throws {import('./free-number.logic.js').FreeNumberError} Si falla la cifra: no se guarda nada y se puede reintentar.
+ */
+export async function firstStep(userId) {
+  const profile = await repo.findProfile(userId);
+  if (!profile?.welcomeAt) throw new AppError(409, 'WELCOME_PENDING', t('Primero termina la bienvenida.'));
+  let stored = await repo.findInitialProfile(userId);
+  if (!stored) {
+    const [pagosAnotados, sources, { shortfall }] = await Promise.all([
+      repo.countCommitments(userId),
+      listSources(userId),
+      getFree(userId),
+    ]);
+    const { usuallyEnough, debts, improveFirst } = profile;
+    const { perfil } = evaluarPerfil({
+      usuallyEnough,
+      debts,
+      improveFirst,
+      pagosAnotados,
+      fuentes: sources.map((s) => s.kind),
+      faltante: shortfall,
+    });
+    stored = await repo.saveInitialProfile(userId, perfil, VERSION_REGLAS);
+  }
+  return { firstStep: primerPasoDe(stored) };
 }
 
 /**

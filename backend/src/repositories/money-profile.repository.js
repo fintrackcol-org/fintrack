@@ -113,6 +113,34 @@ export async function findProfile(userId) {
 }
 
 /**
+ * El perfil interno ya calculado (B02-7). Va aparte de `findProfile` para que no llegue a ninguna
+ * respuesta (B04-1 §5.4).
+ * @param {string} userId
+ * @returns {Promise<string|null>} `null` si todavía no se calcula.
+ */
+export async function findInitialProfile(userId) {
+  const { rows } = await pool.query('SELECT perfil_inicial AS perfil FROM perfiles_financieros WHERE usuario_id = $1', [userId]);
+  return rows[0]?.perfil ?? null;
+}
+
+/**
+ * Guarda el perfil interno una sola vez y devuelve el que quedó: con dos cierres a la vez los dos
+ * leen el mismo (B04-1 §5.3). No sube `version`: la persona no cambió nada.
+ * @param {string} userId
+ * @param {string} perfil
+ * @param {string} rulesVersion
+ * @returns {Promise<string>}
+ */
+export async function saveInitialProfile(userId, perfil, rulesVersion) {
+  await pool.query(
+    `UPDATE perfiles_financieros SET perfil_inicial = $2, perfil_reglas_version = $3, updated_at = now()
+     WHERE usuario_id = $1 AND perfil_inicial IS NULL`,
+    [userId, perfil, rulesVersion],
+  );
+  return findInitialProfile(userId);
+}
+
+/**
  * Lo registrado después de que el usuario dijo cuánta plata tenía. Un movimiento nuevo con fecha
  * anterior a ese día ya estaba incluido en el saldo: no se cuenta. «Después» es cuando la persona lo
  * anotó (`registrado_at`, RIN-011), no cuando llegó al servidor: lo anotado sin conexión antes de

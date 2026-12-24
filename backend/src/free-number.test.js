@@ -373,7 +373,10 @@ test(
         for (const e of data.expenses) {
           await tx(me.id, e.type, e.amount, e.description, e.date, { registeredAt: ago(e.pendingMs) });
         }
-        assert.deepEqual(guestFree(data, now), await account.getFree(me.id), `caso ${i}`);
+        // El primer paso solo va en la ruta de invitado (B02-7).
+        const { firstStep, ...guest } = guestFree(data, now);
+        assert.equal(firstStep, i === 3 ? 'pagos' : 'anotar'); // con saldo 0 le falta plata para los pagos
+        assert.deepEqual(guest, await account.getFree(me.id), `caso ${i}`);
       }
     });
     assert.equal(guestFree(base, now).money, 1_512_000.22);
