@@ -592,7 +592,9 @@ test('B04-8: un gasto anterior al saldo no se resta y uno posterior sí, y la cu
       assert.equal(saved.status, 200);
       const expense = { type: 'gasto', amount: 8000, date: today, description: 'Almuerzo', category: 'alimentacion', pendingMs };
       assert.equal((await api('/transactions', { method: 'POST', token, body: expense })).status, 201);
-      assert.equal((await api('/liquidity/free', { token })).body.free, free, `gasto de hace ${pendingMs} ms`);
+      const { body } = await api('/liquidity/free', { token });
+      assert.equal(body.free, free, `gasto de hace ${pendingMs} ms`);
+      assert.ok(body.warnings.includes('overdue'), 'la cuota sale como atrasada');
     }
   });
 });

@@ -1725,7 +1725,7 @@ paths:
                       nullable: true
                       minimum: 0
                       maximum: 15552000000
-                      description: "Hace cuánto dijo el saldo, en ms (hasta 180 días). Sin él, la hora del guardado. Sin saldo se ignora."
+                      description: "Hace cuánto dijo el saldo, en ms (hasta 180 días). Sin él, la hora del guardado. Sin saldo no cambia nada, pero el rango se revisa."
                     commitments:
                       type: array
                       maxItems: 30
