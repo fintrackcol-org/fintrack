@@ -1409,8 +1409,8 @@ paths:
         El mismo cálculo de `GET /liquidity/free` con los datos que manda el celular. **No guarda nada**,
         no lee ni escribe la base y no mira `Authorization`. El «hoy» lo pone el servidor en hora de
         Bogotá; moneda COP; tarjetas, deudas y metas van vacías. Se ignora todo campo que no esté en la
-        lista (`today`, `userId`...), incluidas por ahora `debts`, `improveFirst` y `usuallyEnough`: el
-        primer paso (`firstStep`) lo agrega B02-7. Solo lo anotado después del saldo cambia la plata; lo
+        lista (`today`, `userId`...). `debts`, `improveFirst` y `usuallyEnough` solo deciden `firstStep`, no la
+        cifra; ese primer paso es provisional y vale el de `POST /money-profile/first-step`. Solo lo anotado después del saldo cambia la plata; lo
         anterior sirve para reconocer un pago ya hecho con el mismo nombre. Dos pagos con el mismo nombre
         cuentan como uno, igual que en la cuenta. Límite propio: 60 por IP y minuto. Apagada por defecto
         (`GUEST_FREE_ENABLED`): responde 404.
@@ -1425,6 +1425,9 @@ paths:
               balancePendingMs: 5400000
               commitments: [{ name: Cuota del celular, amount: 180000, frequency: once, startDate: "2026-12-18", createdOn: "2026-12-16" }]
               sources: [{ kind: sueldo, name: Sueldo, payDays: [30] }]
+              improveFirst: llegar
+              usuallyEnough: a_veces
+              debts: [cuotas]
               expenses: [{ amount: 8000, type: gasto, date: "2026-12-16", description: Almuerzo, category: Comida, pendingMs: 600000 }]
       responses:
         "200":
@@ -1438,7 +1441,7 @@ paths:
               examples:
                 normal:
                   summary: El ejemplo de la entrada, si hoy es 16-dic-2026 en Bogotá
-                  value: {"status": "ok", "today": "2026-12-16", "currency": "COP", "money": 292000, "free": 112000, "shortfall": 0, "perDay": 8000, "days": 14, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 180000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 180000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                  value: {"status": "ok", "today": "2026-12-16", "currency": "COP", "money": 292000, "free": 112000, "shortfall": 0, "perDay": 8000, "days": 14, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 180000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 180000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2", "firstStep": "anotar"}
         "400":
           description: "VALIDATION_ERROR — el cuerpo no es un objeto JSON"
           headers:
@@ -1675,6 +1678,39 @@ paths:
         "409": { $ref: "#/components/responses/ProfileChanged" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
+  /money-profile/first-step:
+    post:
+      tags: [MoneyProfile]
+      summary: El primer paso al cerrar la bienvenida (B02-7, contrato B04-1 §5.3)
+      description: >-
+        Sin cuerpo. Se pide al final, con la bienvenida, las fuentes y los gastos ya guardados. La primera vez
+        se calcula con lo guardado y queda fijo: repetir la llamada, o hacer dos a la vez, responde siempre lo
+        mismo aunque después cambien el perfil o las reglas. No cambia `version`.
+      responses:
+        "200":
+          description: Por dónde empieza la persona
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [firstStep]
+                properties:
+                  firstStep: { $ref: "#/components/schemas/FirstStep" }
+              example: { firstStep: pagos }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: "WELCOME_PENDING — la bienvenida no está hecha; no se calcula nada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "500":
+          description: "INTERNAL_ERROR — no se pudo calcular la cifra. No se guardó nada: se puede reintentar"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /money-profile/tutorial:
     post:
       tags: [MoneyProfile]
@@ -1754,7 +1790,7 @@ paths:
                       description: "`null` = prefirió omitir. Si la clave no viene, no cambia lo guardado."
                       type: string
                       nullable: true
-                      enum: [gastos, ahorro, deudas, aprender]
+                      enum: [gastos, ahorro, deudas, aprender, llegar]
                     usuallyEnough:
                       description: "`null` = prefirió omitir. Si la clave no viene, no cambia lo guardado."
                       type: string
@@ -4651,11 +4687,15 @@ components:
           type: array
           nullable: true
           items: { type: string, enum: [ninguna, tarjeta, cuotas, prestamo_banco, prestamo_informal] }
-        improveFirst: { type: string, nullable: true, enum: [gastos, ahorro, deudas, aprender] }
+        improveFirst: { type: string, nullable: true, enum: [gastos, ahorro, deudas, aprender, llegar] }
         usuallyEnough: { type: string, nullable: true, enum: [si, a_veces, casi_nunca] }
         commitments:
           type: array
           items: { $ref: "#/components/schemas/Commitment" }
+    FirstStep:
+      type: string
+      enum: [repartir, anotar, pagos]
+      description: Qué le conviene hacer primero a la persona
     GuestFreeInput:
       type: object
       required: [sources]
@@ -4684,6 +4724,16 @@ components:
           minItems: 1
           maxItems: 8
           items: { $ref: "#/components/schemas/IncomeSource" }
+        debts:
+          type: array
+          nullable: true
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items: { type: string, enum: [ninguna, tarjeta, cuotas, prestamo_banco, prestamo_informal] }
+          description: "Solo para `firstStep`. `ninguna` va sola. `null` o ausente: no respondió"
+        improveFirst: { type: string, nullable: true, enum: [gastos, ahorro, deudas, aprender, llegar], description: "Solo para `firstStep`" }
+        usuallyEnough: { type: string, nullable: true, enum: [si, a_veces, casi_nunca], description: "Solo para `firstStep`" }
         expenses:
           type: array
           maxItems: 200
@@ -4702,6 +4752,9 @@ components:
       additionalProperties: false
       required: [status, today, currency, money, free, shortfall, perDay, days, horizonKind, horizonEnd, nextIncomeDate, deducted, missing, warnings, rulesVersion]
       properties:
+        firstStep:
+          allOf: [{ $ref: "#/components/schemas/FirstStep" }]
+          description: "Solo en `POST /liquidity/free/guest`, siempre (B02-7)"
         status: { type: string, enum: [ok, negative, missing_data] }
         today: { type: string, format: date }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: "Moneda principal de la persona (ISO 4217); todos los montos van en ella" }

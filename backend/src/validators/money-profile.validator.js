@@ -232,7 +232,7 @@ export function parseWelcome(body) {
 }
 
 const DEBT_KINDS = ['tarjeta', 'cuotas', 'prestamo_banco', 'prestamo_informal'];
-const IMPROVE_FIRST = ['gastos', 'ahorro', 'deudas', 'aprender'];
+const IMPROVE_FIRST = ['gastos', 'ahorro', 'deudas', 'aprender', 'llegar'];
 const USUALLY_ENOUGH = ['si', 'a_veces', 'casi_nunca'];
 
 /**
@@ -506,6 +506,7 @@ export function parseGuestFree(body, today) {
     })),
     sources: sources.map((s, i) => readSource(s, details, `sources[${i}].`)),
     expenses: expenses.map((e, i) => readGuestExpense(e, details, `expenses[${i}].`)),
+    answers: readWelcomeAnswers(body, details),
   };
   throwIfInvalid(details);
   return clean;

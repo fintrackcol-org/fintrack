@@ -186,3 +186,30 @@ test('el parche 044 agrega las respuestas de la bienvenida, limita sus valores y
     await pool.query('DELETE FROM usuarios WHERE id = $1', [user[0].id]);
   }
 });
+
+test('el parche 045 acepta «llegar» sobre el CHECK del 044 y corre dos veces', options, async () => {
+  const { statements } = MIGRATIONS.find((m) => m.id === '045_objetivo_llegar');
+  const client = await pool.connect();
+  try {
+    // Una tabla temporal con el CHECK viejo tapa a la real: las otras pruebas no se enteran.
+    await client.query(`CREATE TEMP TABLE perfiles_financieros (
+      que_mejorar VARCHAR(10) NULL CHECK (que_mejorar IN ('gastos', 'ahorro', 'deudas', 'aprender')))`);
+    const save = (value) => client.query('INSERT INTO perfiles_financieros VALUES ($1)', [value]);
+    await save('deudas');
+    await assert.rejects(save('llegar'), { code: '23514' });
+    for (let i = 0; i < 2; i += 1) for (const sql of statements) await client.query(sql);
+    await save('llegar');
+    await assert.rejects(save('todo'), { code: '23514' });
+  } finally {
+    await client.query('DROP TABLE IF EXISTS pg_temp.perfiles_financieros');
+    client.release();
+  }
+  // La tabla real queda con un solo CHECK, venga de db/init o de los parches.
+  await runMigrations();
+  const { rows: checks } = await pool.query(
+    `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+     WHERE conrelid = 'public.perfiles_financieros'::regclass AND pg_get_constraintdef(oid) LIKE '%que_mejorar%'`,
+  );
+  assert.equal(checks.length, 1);
+  assert.match(checks[0].def, /llegar/);
+});

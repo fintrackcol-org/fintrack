@@ -97,6 +97,16 @@ export async function postWelcome(req, res) {
 }
 
 /**
+ * `POST /api/v1/money-profile/first-step`: el primer paso al cerrar la bienvenida (B02-7).
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {Promise<void>}
+ */
+export async function postFirstStep(req, res) {
+  res.json(await moneyProfile.firstStep(req.userId));
+}
+
+/**
  * `POST /api/v1/money-profile/tutorial`: marca el tutorial de primera vez como visto (FT-0071).
  * @param {import('express').Request} req
  * @param {import('express').Response} res
