@@ -1,6 +1,7 @@
 # Contrato de señales de Rinde 1.0 (beta)
 
 Tarjeta **B18-2** · Sprint S3 · Dueño: Felipe (Aprendizaje e inteligencia) · Aprueban: David, Julián y César
+Versión V1.0 · Estado: propuesta, hasta que la aprueben en la PR
 
 Una **señal** es un dato que el trabajo nocturno calcula sobre cómo maneja una persona su plata, por
 ejemplo «tiene 2 deudas activas» o «su ingreso cambia mucho». Con las señales se decide qué lección
@@ -30,7 +31,7 @@ existe o una regla no da lo que espera el simulador, la prueba falla.
 2. **Ventana por defecto: 30 días**, contados en el día local de la persona (`usuarios.timezone`,
    que por defecto es `America/Bogota`). Así calcula el servidor el «hoy» de las tarjetas
    (`todayIso(…, user.timezone)` en `cards.service.js`). La liquidez (de donde sale S14) todavía usa
-   Bogotá fijo (`liquidity.service.js`): está en los pendientes.
+   Bogotá fijo (`liquidity.service.js`).
 3. **Nunca el texto ni el valor sensible.** Ninguna señal guarda `descripcion`, el valor de Kakeibo o
    de la emoción por gasto, ni montos de una persona fuera de su fila.
 4. **El perfil interno nunca se muestra.** «¿Por qué veo esto?» nombra la señal («tienes 2 deudas
@@ -146,17 +147,17 @@ Notas:
 - **S14 déficit:** el dinero libre lo calcula el servidor en JavaScript (B03-2, `GET
   /api/v1/liquidity/free`), no el SQL. Para no tener dos fórmulas, el trabajo nocturno de Node lo
   escribe en `ml.senales.deficit` (`true` si `free < 0`). `13_senales.sql` **nunca reescribe esa
-  columna** (actualiza o inserta las demás), para no borrar lo que puso el servidor. **Pendiente de
-  David en B15-2a:** quién lo escribe y a qué hora.
+  columna** (actualiza o inserta las demás), para no borrar lo que puso el servidor. B15-2a fija
+  en qué paso de la noche se escribe.
 - **S10 pago parcial:** en cuentas a cuotas, el calendario es el mismo del servidor (`schedule()` de
   `debt-schedule.js`): en pesos (COP) las cuotas van en pesos enteros y la última absorbe la
   diferencia; la mensual cae el mismo día de cada mes o el último si el mes es más corto. Una cuota
   vence **al terminar su día**: la de hoy todavía no cuenta. Una cuenta vieja con cuota de 0 (de
   antes del freno de B20-2b) no da error: se ignora. Límite conocido: si todas vencieron y lo abonado
   es justo un múltiplo de la cuota normal, la última a medias no se marca. «Parcial» es abonar una parte de la
-  cuota que toca; **no abonar nada no es parcial** (eso es atraso, otra señal). La parte de tarjeta
-  (`total_extracto` frente a `pagos_tarjeta` del ciclo) **está pendiente**: la define B15-2a con la
-  regla de ciclo del servidor (`cards.logic.js`). Hasta entonces S10 solo mira cuentas a cuotas.
+  cuota que toca; **no abonar nada no es parcial** (eso es atraso, otra señal). En la beta S10 mira
+  solo cuentas a cuotas. La parte de tarjeta (`total_extracto` frente a `pagos_tarjeta` del ciclo) la
+  suma B15-2a con la regla de ciclo del servidor (`cards.logic.js`).
 - **S18 meta sin aportes:** una meta es una vaca de una sola persona (`vacas.personal`, parche 021).
   `true` si tiene una meta y ningún aporte suyo en `vaca_aportes` en 30 días. Lo escribe B15-2a.
 - **S15 ingreso variable:** `true` si tiene una fuente activa de tipo `comisiones`, `proyectos` o
@@ -234,7 +235,7 @@ LEFT JOIN perfiles_financieros p ON p.usuario_id = u.id;
 | Lección | Qué enseña | Sale cuando | Excluye |
 |---|---|---|---|
 | L01 | Pagar el mínimo o una parte cuesta intereses | `pago_parcial` | Pago acordado con el acreedor (falso positivo conocido) |
-| L02 | Qué pagar primero | `n_deudas_activas` ≥ 2 **o** `deficit` | Deudas saldadas |
+| L02 | Qué pagar primero | `n_deudas_activas` ≥ 2 **o** `deficit` | Deudas saldadas y las solo declaradas en la bienvenida (cuentan las registradas) |
 | L05 | Costo y presión del crédito informal | `debe_a_persona` | Nada por frecuencia: ni deuda semanal ni 3 abonos por sí solos |
 | L09 | Ingresos variables y flujo de caja | `ingreso_variable` | Transferencias propias |
 | L08 | Cuánto gastar hoy | `deficit`, o ingreso declarado (fuente activa o `tipo_ingreso`) | — |
@@ -249,8 +250,7 @@ Las filas de L08 a L22 son la propuesta para B15-6, que puede afinar umbrales co
 Con un pago en riesgo (`deficit` o `pago_parcial`) solo salen L01, L02, L05, L23, L24 y L08 (sección 6).
 
 **L05 (decisión de David, 16-dic):** la bienvenida ya no pregunta por préstamos (B04-1 V1.4), así que
-L05 deja de depender de ella y queda para todos. Propuesta de Felipe, **que revisa David**: sale desde
-la **etapa semilla** cuando la persona anotó en «Debo» que le debe plata a alguien y no lo ha saldado,
+L05 deja de depender de ella y queda para todos. Sale desde la **etapa semilla** cuando la persona anotó en «Debo» que le debe plata a alguien y no lo ha saldado,
 porque es un dato que ella registró y no una frecuencia. En la prioridad va **debajo de L01 y L02**.
 Falso positivo conocido: alguien que anota un crédito de banco en «Debo».
 
@@ -259,15 +259,15 @@ Falso positivo conocido: alguien que anota un crédito de banco en «Debo».
 ## 6. Etapa mínima y prioridad de las 11 lecciones de la beta
 
 Manda v3.3 §5.1 sobre el título de B18-2: en la etapa semilla pueden salir **L08, L09 y L25** por lo
-declarado. **Propuesta de Felipe** (la revisa David): también L01, L02 y L05 desde la etapa semilla,
-porque salen de una deuda que la persona registró y no de una frecuencia.
+declarado. Este documento suma L01, L02 y L05 a la etapa semilla, porque salen de una deuda que la
+persona registró y no de una frecuencia.
 
 | Prioridad | Lección | Qué enseña | Etapa mínima | Se apoya en |
 |---|---|---|---|---|
 | 1 | L01 | Pago mínimo y parcial | 0 semilla | S10 |
 | 2 | L02 | Qué pagar primero | 0 semilla | S12, S14 |
 | 3 | L05 | Crédito informal | 0 semilla | Debo a alguien |
-| 4 | L24 | Avalancha (primero la de mayor tasa) | 1 mixta | S12 con tasas (pendiente de B20) |
+| 4 | L24 | Avalancha (primero la de mayor tasa) | 1 mixta | S12 con tasas (llegan con B20) |
 | 5 | L23 | Bola de nieve (primero la más pequeña) | 1 mixta | S12 |
 | 6 | L08 | Cuánto gastar hoy | 0 semilla | Ingreso declarado, S14 |
 | 7 | L09 | Ingresos variables | 0 semilla | S15 |
@@ -277,7 +277,7 @@ porque salen de una deuda que la persona registró y no de una frecuencia.
 | 11 | L22 | Cobros recurrentes | 2 comportamiento | S02 |
 
 - Con un pago en riesgo (`deficit` o `pago_parcial`), **solo lecciones de deuda** (L01, L02, L05, L23,
-  L24) **y L08**, que es la que responde al déficit. Propuesta de Felipe, la revisa David.
+  L24) **y L08**, que es la que responde al déficit.
 - Los topes (una al día, no repetir la misma en 30 días, «Después» y «No me interesa») los aplica
   B15-11 con los eventos de E0-12.
 - La prioridad es una propuesta para B15-6: el orden fino lo ajustan con datos de la beta.
@@ -295,7 +295,7 @@ cumplen su condición; nunca dispara una lección sola.
 | `gastos` | L11, L22, L08 |
 | `ahorro` | L19, L25 |
 | `aprender` | L25, L08 |
-| `llegar` (pendiente: lo agrega B02-7 al CHECK) | L08, L09 |
+| `llegar` (lo agrega B02-7 a la base) | L08, L09 |
 
 ---
 
@@ -314,8 +314,8 @@ y las señales, porque los usa.
 | 6 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
 | 7 | `16_historia.sql` | foto del día para comparar después | B15-2a |
 
-S14 (déficit) lo escribe el servidor; a qué hora está pendiente (sección 12). Como `13_senales.sql` no
-toca esa columna, el orden no la borra.
+S14 (déficit) lo escribe el servidor, en el paso que fije B15-2a. Como `13_senales.sql` no toca esa
+columna, el orden no la borra.
 
 ---
 
@@ -353,35 +353,17 @@ la escribe David en B15-2. Desde `ml` entrega:
 - las lecciones que se le mostraron y con qué señal («¿Por qué veo esto?»).
 
 No entrega el perfil interno (estable, por organizar o prioritario), que nunca sale por la API
-(B04-1 §5.4). **Pendiente de David:** si el perfil interno entra en la respuesta de la Ley 1581
-aunque no salga en la app.
+(B04-1 §5.4).
 
 ---
 
-## 12. Decisiones y pendientes
+## 12. Decisiones de este documento
 
-Decidido en este documento (Felipe):
-
-- Ventana en el día local de `usuarios.timezone`, como el servidor.
+- Ventana en el día local de `usuarios.timezone`, como el servidor de tarjetas.
 - `dias_historial` desde el primer gasto **anotado**, no desde la `fecha` del gasto.
-- L05 desde la etapa semilla con «Debo» sin saldar (lo revisa David).
+- L01, L02 y L05 desde la etapa semilla; L05 con «Debo» sin saldar, debajo de L01 y L02.
+- Con un pago en riesgo salen las lecciones de deuda y L08.
+- Para L02 cuentan las deudas registradas, no las declaradas en la bienvenida.
+- L25 sale con la bienvenida respondida u omitida.
 - S14 no se recalcula en SQL: lo escribe el servidor.
-
-Pendiente:
-
-| Qué | Quién |
-|---|---|
-| Etapa y prioridad de L05 | David revisa la propuesta |
-| ¿Cuentan las deudas declaradas en la bienvenida para L02? Hoy no: solo las registradas | David y Felipe |
-| Quién escribe `ml.senales.deficit` y a qué hora | David (B15-2a) |
-| Dónde queda el permiso «Ayúdanos a mejorar Rinde» y el de emociones | David (E0-16) |
-| `llegar` en `que_mejorar` | B02-7 |
-| Tasas para L24 | B20 |
-| Rol `ml_lector` | B15-2a |
-| ¿Entra el perfil interno en la respuesta de la Ley 1581? | David (B15-2) |
-| S10 de tarjeta (extracto frente a pagos del ciclo) | B15-2a |
-| S15 por coeficiente de variación (> 0,3 en 3 meses con 3 ingresos) | B15-6 |
-| Con pago en riesgo, ¿sale L08 junto a las de deuda? | David revisa la propuesta |
-| L25 con la bienvenida omitida: ¿sale o pide que la haya respondido? | David y Felipe |
-| Liquidez (S14) con `usuarios.timezone` y no Bogotá fijo | David |
-| L01, L02 y L05 en la etapa semilla | David revisa la propuesta |
+- S10 de la beta solo con cuentas a cuotas; S15 de la beta solo por lo declarado.
