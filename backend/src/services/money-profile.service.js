@@ -3,7 +3,8 @@ import { buildClaim, keyReused } from '../repositories/idempotency.repository.js
 import * as repo from '../repositories/money-profile.repository.js';
 import * as reminders from '../repositories/reminder-configs.repository.js';
 import { currentMoney, monthlyAmount } from './money-plan.service.js';
-import { MAX_COMMITMENTS } from '../validators/money-profile.validator.js';
+import { checkWelcomeDates, MAX_COMMITMENTS } from '../validators/money-profile.validator.js';
+import { todayFor } from './vacas.service.js';
 import { t } from '../i18n/index.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,22 +105,29 @@ export function listAdjustments(userId, range) {
  * @param {import('../validators/money-profile.validator.js').ProfileData & { commitments: import('../validators/money-profile.validator.js').NewCommitment[] }} data
  * @param {string|null} [idempotencyKey] Cabecera `Idempotency-Key`; sin ella, como siempre.
  * @param {number|null} [expectedVersion] Se revisa después de la llave (una repetición responde 200).
+ * @param {unknown} [balancePendingMs] Hace cuánto dijo el saldo, sin validar (contrato B04-1 §2.5); `null`: ahora.
  * @returns {Promise<{ profile: object, replayed: boolean }>} El perfil actual; `replayed` si la llave ya se había aplicado.
  * @throws {AppError} 409 `IDEMPOTENCY_KEY_REUSED` si la llave ya se usó con otros datos, o
- * `PROFILE_CHANGED` si la versión no coincide (la llave queda libre).
+ * `PROFILE_CHANGED` si la versión no coincide; 422 si una fecha está fuera de rango (en los dos la llave queda libre).
  */
-export async function finishWelcome(userId, data, idempotencyKey = null, expectedVersion = null) {
+export async function finishWelcome(userId, data, idempotencyKey = null, expectedVersion = null, balancePendingMs = null) {
   const current = await repo.findProfile(userId);
   // Omitir no borra lo que ya estaba: quien ya respondió pudo cambiarlo en Cuenta.
   const answered = data.incomeType !== null || data.balance !== null;
   // Sin respuestas nuevas, la huella queda igual que antes de B02-8: una llave vieja sigue siendo repetición.
   const { answers, ...withoutAnswers } = data;
   const claim = buildClaim('money-profile.welcome', idempotencyKey, Object.keys(answers).length > 0 ? data : withoutAnswers);
+  const today = await todayFor(userId);
   const outcome = await repo.saveWelcome(
     userId,
     answered || !current ? data : { ...current, commitments: data.commitments, answers: data.answers },
     claim,
     expectedVersion,
+    {
+      // Sin saldo en el cuerpo no hay hora que cambiar.
+      balancePendingMs: data.balance === null ? null : balancePendingMs,
+      check: () => checkWelcomeDates({ commitments: data.commitments, balancePendingMs }, today),
+    },
   );
   if (outcome === 'reused') throw keyReused();
   if (outcome === 'conflict') throw profileChanged();

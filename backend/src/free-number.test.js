@@ -360,9 +360,11 @@ test(
           });
           assert.ok(res.ok, `${path} ${res.status}`);
         };
-        await send('POST', '/money-profile/welcome', { balance: data.balance, commitments: data.commitments });
+        // Sin `createdOn`: el servidor lo compara con el día real y esta prueba usa un «hoy» fijo.
+        const commitments = data.commitments.map((c) => ({ ...c, createdOn: undefined }));
+        await send('POST', '/money-profile/welcome', { balance: data.balance, commitments });
         await send('PUT', '/money-profile/sources', { sources: data.sources });
-        // Las horas reales son las de esta prueba: se llevan a las del «hoy» fijo (`createdOn` es B04-8).
+        // Las horas reales son las de esta prueba: se llevan a las del «hoy» fijo (con las horas reales: B04-8, money-profile.test.js).
         await q(`UPDATE perfiles_financieros SET saldo_at = $2 WHERE usuario_id = $1 AND saldo_at IS NOT NULL`, [
           me.id,
           ago(data.balancePendingMs),

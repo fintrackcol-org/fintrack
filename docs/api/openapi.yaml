@@ -1701,7 +1701,11 @@ paths:
         30 días; las vencidas se borran cuando ese usuario reclama otra (no hay limpieza periódica).
         Ver docs/idempotencia-bienvenida.md. `expectedVersion` (opcional) se revisa DESPUÉS de la
         llave: una repetición responde 200 aunque la versión ya haya cambiado; un 409
-        `PROFILE_CHANGED` no aplica nada y deja la llave libre.
+        `PROFILE_CHANGED` no aplica nada y deja la llave libre. `balancePendingMs` y `createdOn` (opcionales)
+        conservan la hora del saldo y el día de cada pago que se dieron sin cuenta (B04-1 §2.5). Su rango
+        también se revisa DESPUÉS de la llave: una repetición responde 200 aunque la fecha ya haya salido
+        del rango; un 422 no aplica nada y deja la llave libre. `balancePendingMs` no cuenta para saber si
+        los datos son los mismos; `createdOn` sí.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -1716,10 +1720,21 @@ paths:
                 - { $ref: "#/components/schemas/MoneyProfileInput" }
                 - type: object
                   properties:
+                    balancePendingMs:
+                      type: integer
+                      nullable: true
+                      minimum: 0
+                      maximum: 15552000000
+                      description: "Hace cuánto dijo el saldo, en ms (hasta 180 días). Sin él, la hora del guardado. Sin saldo no cambia nada, pero el rango se revisa."
                     commitments:
                       type: array
                       maxItems: 30
-                      items: { $ref: "#/components/schemas/CommitmentInput" }
+                      items:
+                        allOf:
+                          - { $ref: "#/components/schemas/CommitmentInput" }
+                          - type: object
+                            properties:
+                              createdOn: { type: string, format: date, nullable: true, description: "Día en que se anotó, de hoy a 31 días atrás según la zona de la persona. Sin él, el día del guardado." }
                     debts:
                       description: >-
                         B04-1 §5.2. `["ninguna"]`, o de 1 a 4 tipos distintos. `null` = prefirió omitir.

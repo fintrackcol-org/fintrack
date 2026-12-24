@@ -572,7 +572,7 @@ function toSummary(detail) {
  * @param {string} userId
  * @returns {Promise<string>} Hoy en la zona horaria del usuario.
  */
-async function todayFor(userId) {
+export async function todayFor(userId) {
   const user = await findUserById(userId);
   try {
     return todayIso(new Date(), user?.timezone ?? DEFAULT_TIMEZONE);

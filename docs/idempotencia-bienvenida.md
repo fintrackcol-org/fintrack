@@ -17,7 +17,14 @@ Para la app móvil (Rinde Mobile, etapa 3). La web (PWA) no cambia: no manda la 
 
 "Mismos datos" = mismo cuerpo **después de validarlo** (sha256 del JSON validado: días de pago
 ordenados, nombres sin espacios sobrantes, montos redondeados). Dos cuerpos que se escriben distinto
-pero significan lo mismo cuentan como iguales.
+pero significan lo mismo cuentan como iguales. `expectedVersion` y `balancePendingMs` no entran: la app
+los recalcula en cada intento. `createdOn` de cada pago sí entra, y si un pago no lo trae su huella es la
+misma de antes de B04-8.
+
+**Fechas (B04-8).** El rango de `balancePendingMs` (0 a 180 días) y de `createdOn` (hoy a 31 días atrás) se
+revisa **después** de reclamar la llave, dentro de la transacción. Repetir días después una llave ya
+aplicada responde la repetición, no `422`. Con una llave nueva, el `422` deshace todo y la llave queda
+libre: prueba que ese intento nunca se guardó.
 
 **El cuerpo de una repetición es el perfil ACTUAL**, no una copia guardada de la primera respuesta:
 refleja la primera operación terminada más todo lo que se haya aplicado después (por ejemplo, un
