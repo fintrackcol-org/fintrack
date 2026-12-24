@@ -11,6 +11,15 @@ export const LEGAL_VERSION = '2026-12-01';
 /** Canal para consultas, reclamos y el ejercicio de los derechos sobre los datos. */
 export const CONTACT_EMAIL = 'rindeoficial@gmail.com';
 
+/**
+ * Fecha de este texto, que aclara la versión vigente sin subir `LEGAL_VERSION` (PUB-14a). Con ella y la
+ * fecha de aceptación se sabe qué texto leyó cada persona.
+ */
+const TEXT_UPDATED = '[PENDIENTE: fecha de publicación]';
+
+/** Domicilio, dirección y teléfono de los responsables (Decreto 1377 de 2013, art. 13). */
+const CONTACT_ADDRESS = '[PENDIENTE: domicilio, dirección y teléfono]';
+
 /** Responsables del tratamiento de los datos. */
 export const RESPONSIBLES = [
   'Andrés Felipe González Quiñones',
@@ -30,8 +39,10 @@ export const TERMS = [
   {
     title: '1. Qué es Rinde',
     paragraphs: [
-      'Rinde es una aplicación web para llevar las finanzas personales: registrar ingresos y gastos, armar presupuestos, recibir consejos y recordatorios, juntar plata en grupo (vacas) y llevar las cuentas de un emprendimiento con sus socios. Es un proyecto de estudiantes y hoy es gratuito.',
-      `La prestan ${RESPONSIBLES.join(', ')} (en adelante, "nosotros"). Puedes escribirnos a ${CONTACT_EMAIL}.`,
+      `Texto actualizado el ${TEXT_UPDATED}. Aclara la versión del 1 de diciembre de 2026.`,
+      'Rinde es una aplicación para llevar las finanzas personales: registrar ingresos y gastos, armar presupuestos, recibir consejos y recordatorios, juntar plata en grupo (vacas) y llevar las cuentas de un emprendimiento con sus socios. Se usa en la web y en la app para Android, que está en pruebas. Es un proyecto de estudiantes.',
+      'Hoy Rinde no cobra. Si más adelante ofrecemos un plan Premium, verás el precio y las condiciones antes de pagar, y solo lo pagarás si lo aceptas.',
+      `La prestan ${RESPONSIBLES.join(', ')} (en adelante, "nosotros"). Contacto: ${CONTACT_EMAIL}. ${CONTACT_ADDRESS}.`,
     ],
   },
   {
@@ -69,13 +80,13 @@ export const TERMS = [
   {
     title: '6. Disponibilidad',
     paragraphs: [
-      'Hacemos lo posible para que Rinde funcione siempre, pero al ser un servicio gratuito en etapa de proyecto puede tener interrupciones, cambios o dejar de prestarse. Si eso pasa te avisaremos con anticipación para que puedas descargar tus movimientos.',
+      'Hacemos lo posible para que Rinde funcione siempre, pero es un proyecto en pruebas y puede tener interrupciones, cambios o dejar de prestarse. Si eso pasa te avisaremos con anticipación para que puedas descargar tus movimientos.',
     ],
   },
   {
     title: '7. Responsabilidad',
     paragraphs: [
-      'En la medida que lo permita la ley, no respondemos por pérdidas derivadas de decisiones tomadas con base en la información de la aplicación, de datos mal registrados o de fallas de servicios de terceros. Nada de esto limita los derechos que te da el Estatuto del Consumidor (Ley 1480 de 2011).',
+      'Respondemos por lo que la ley nos obliga. No respondemos por decisiones tomadas con datos mal registrados ni por la orientación general de la aplicación, salvo que el error sea nuestro. Nada de esto limita los derechos que te da el Estatuto del Consumidor (Ley 1480 de 2011).',
     ],
   },
   {
@@ -91,21 +102,27 @@ export const PRIVACY = [
   {
     title: '1. Quién trata tus datos',
     paragraphs: [
-      `Los responsables del tratamiento son ${RESPONSIBLES.join(', ')}. Contacto: ${CONTACT_EMAIL}. Esta política sigue la Ley 1581 de 2012 y el Decreto 1377 de 2013 de protección de datos personales.`,
+      `Texto actualizado el ${TEXT_UPDATED}. Aclara la versión del 1 de diciembre de 2026 y no cambia para qué usamos tus datos.`,
+      `Los responsables del tratamiento son ${RESPONSIBLES.join(', ')}. ${CONTACT_ADDRESS}. El equipo de Rinde atiende las consultas y los reclamos sobre tus datos en ${CONTACT_EMAIL}.`,
+      'Esta política sigue la Ley 1581 de 2012 y el Decreto 1377 de 2013 de protección de datos personales.',
     ],
   },
   {
     title: '2. Qué datos recogemos',
     items: [
-      'Cuenta: correo, nombre (opcional), contraseña guardada de forma cifrada (nunca la vemos), zona horaria y preferencias.',
+      'Cuenta: correo, nombre, contraseña guardada de forma cifrada (nunca la vemos), zona horaria y preferencias.',
       'Inicio con Google (solo si lo usas): tu correo, tu nombre y la confirmación de Google de que eres tú. No recibimos tu contraseña de Google.',
       'Finanzas: los movimientos, presupuestos, tarjetas, cuentas por cobrar o pagar y metas que registres, y los soportes (fotos o PDF) que adjuntes.',
       'Grupos: las vacas y los negocios de los que hagas parte, tus aportes y movimientos en ellos, y tu rol.',
-      'Voz y WhatsApp (solo si los usas): el audio que dictas para anotar y los mensajes que envíes al bot.',
+      'Reflexión (opcional): qué representó una compra para ti y cómo te sentiste con ella.',
+      'Voz y WhatsApp (solo si los usas): el audio que dictas para anotar y los mensajes que envíes al bot. De WhatsApp guardamos tu número o tu identificador de usuario y el identificador de cada mensaje, no el texto.',
       'Notificaciones: un identificador técnico de tu navegador o de tu celular para enviarte avisos, si los activas.',
       'Reportes de fallos de la app: si la app del celular se cierra por un error, el detalle técnico del error, el modelo y la versión del sistema del teléfono y la versión de la app. No incluye tus movimientos, montos, correo ni nombre.',
     ],
-    paragraphs: ['No recogemos datos de tus cuentas bancarias ni tus contraseñas bancarias.'],
+    paragraphs: [
+      'No recogemos datos de tus cuentas bancarias ni tus contraseñas bancarias.',
+      'Cómo te sentiste con una compra lo tratamos como dato sensible: no estás obligado a responder y Rinde funciona igual sin esa respuesta. La usamos solo para mostrarte tu reflexión semanal y no se la enviamos a la IA. No te pedimos otros datos sensibles, como los de salud; evita escribirlos en tus descripciones.',
+    ],
   },
   {
     title: '3. Para qué los usamos',
@@ -121,16 +138,17 @@ export const PRIVACY = [
   {
     title: '4. Con quién se comparten',
     paragraphs: [
-      'Usamos proveedores que procesan datos por nosotros, solo para lo necesario. Algunos están fuera de Colombia, así que al aceptar autorizas esa transferencia internacional:',
+      'Usamos proveedores que procesan datos por nosotros, solo para lo necesario. Algunos tratan tus datos fuera de Colombia, sobre todo en Estados Unidos, y al aceptar autorizas ese envío:',
     ],
     items: [
       'Supabase: base de datos y almacenamiento de soportes.',
       'Render y Vercel: servidores donde corre la aplicación.',
-      'Google Gemini (IA): recibe la descripción de un movimiento para sugerir su categoría; para los consejos, solo totales agregados (sin nombres ni descripciones); y lo que le escribas al asistente o al bot de WhatsApp, junto con los totales por categoría que el asistente consulte para responderte.',
+      'Google Gemini (IA): recibe la descripción de un movimiento para sugerir su categoría; para los consejos, solo totales agregados (sin nombres ni descripciones); y lo que le escribas al asistente o al bot de WhatsApp, junto con tus presupuestos del mes y los totales por categoría que el asistente consulte para responderte. [PENDIENTE: si Google usa lo enviado para mejorar sus productos; depende de que la clave de producción tenga facturación]',
       'Groq: transcribe el audio cuando dictas un movimiento; no guardamos el audio.',
       'Meta (WhatsApp), solo si vinculas tu número al bot.',
       'Brevo: envío de correos.',
       'Google Firebase (Cloud Messaging y Crashlytics): envía las notificaciones al celular y recibe los reportes de fallos de la app.',
+      'RevenueCat: gestionará la suscripción Premium cuando exista. Hoy no cobramos y no le enviamos tus datos.',
       'Google, solo si entras con tu cuenta de Google.',
       'Los servicios de notificaciones de tu navegador o de tu celular (Google, Apple o Mozilla), si activas los avisos.',
     ],
@@ -149,13 +167,13 @@ export const PRIVACY = [
   {
     title: '6. Cómo ejercerlos',
     paragraphs: [
-      `Escríbenos a ${CONTACT_EMAIL} desde el correo de tu cuenta. Respondemos consultas en máximo 10 días hábiles y reclamos en máximo 15 días hábiles, como indica la ley.`,
+      `Escríbenos a ${CONTACT_EMAIL} desde el correo de tu cuenta. Respondemos consultas en máximo 10 días hábiles y reclamos en máximo 15 días hábiles. Si necesitamos más tiempo te diremos por qué, y la ley nos da hasta 5 días hábiles más para consultas y 8 para reclamos.`,
     ],
   },
   {
     title: '7. Cuánto tiempo los guardamos',
     paragraphs: [
-      'Mientras tengas la cuenta. Al eliminarla borramos tus datos personales y tus registros; los aportes y movimientos que hiciste en vacas o negocios de otros quedan sin tu nombre para no alterar los totales del grupo. Las copias de seguridad de los proveedores se borran en sus ciclos normales.',
+      'Las bases de datos estarán vigentes mientras exista Rinde, y tus datos, mientras tengas la cuenta. Al eliminarla borramos tus datos personales y tus registros; los aportes y movimientos que hiciste en vacas o negocios de otros quedan sin tu nombre para no alterar los totales del grupo. Las copias de seguridad de los proveedores se borran en sus ciclos normales.',
     ],
   },
   {
