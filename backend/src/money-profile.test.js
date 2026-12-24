@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { createVerifiedSession } from './verified-session.helper.js';
 import { pool } from './config/db.js';
+import { addDays, todayIso } from './services/insights.service.js';
 
 // Estas pruebas usan la base de datos real: necesitan el esquema de `db/init/`.
 const { rows } = await pool.query("SELECT to_regclass('public.compromisos') AS tabla");
@@ -564,5 +565,82 @@ test('Mi plata: solo el gasto con el nombre exacto paga el pago fijo; aportes y 
     assert.deepEqual(after.pending, []);
     assert.equal(after.free, before.free, 'pagarlo no cambia lo libre: ya estaba apartado');
     assert.equal(await status(), 'pagado');
+  });
+});
+
+// B04-8: lo dicho como invitado conserva su hora y su día al guardarse en la cuenta (contrato B04-1 §2.5).
+const FREE_WELCOME = { incomeType: 'fecha_fija', payDays: [15, 30], balance: 300000 };
+const cuota = (startDate, createdOn) => ({
+  name: 'Cuota del celular',
+  amount: 180000,
+  frequency: 'once',
+  startDate,
+  ...(createdOn && { createdOn }),
+});
+
+test('B04-8: un gasto anterior al saldo no se resta y uno posterior sí, y la cuota vencida sigue contando', options, async () => {
+  await withApi(async (api) => {
+    const today = todayIso();
+    // [edad del gasto en ms, libre]; el saldo se dijo hace 30 s.
+    for (const [pendingMs, free] of [[50_000, 120000], [10_000, 112000]]) {
+      const token = await newUserToken();
+      const saved = await api('/money-profile/welcome', {
+        method: 'POST',
+        token,
+        body: { ...FREE_WELCOME, balancePendingMs: 30_000, commitments: [cuota(addDays(today, -2), addDays(today, -5))] },
+      });
+      assert.equal(saved.status, 200);
+      const expense = { type: 'gasto', amount: 8000, date: today, description: 'Almuerzo', category: 'alimentacion', pendingMs };
+      assert.equal((await api('/transactions', { method: 'POST', token, body: expense })).status, 201);
+      assert.equal((await api('/liquidity/free', { token })).body.free, free, `gasto de hace ${pendingMs} ms`);
+    }
+  });
+});
+
+test('B04-8: un pago único anotado cuando ya había vencido se resta, también sin fecha de alta', options, async () => {
+  await withApi(async (api) => {
+    const today = todayIso();
+    const yesterday = addDays(today, -1);
+    const viaWelcome = await newUserToken();
+    await api('/money-profile/welcome', { method: 'POST', token: viaWelcome, body: { ...FREE_WELCOME, commitments: [cuota(yesterday, today)] } });
+    const viaApp = await newUserToken();
+    await api('/money-profile/welcome', { method: 'POST', token: viaApp, body: FREE_WELCOME });
+    assert.equal((await api('/money-profile/commitments', { method: 'POST', token: viaApp, body: cuota(yesterday) })).status, 201);
+    for (const token of [viaWelcome, viaApp]) assert.equal((await api('/liquidity/free', { token })).body.free, 120000);
+  });
+});
+
+test('B04-8: el pago queda creado al empezar su día en la zona de la persona; sin fecha, ahora', options, async () => {
+  await withApi(async (api) => {
+    const { accessToken: token, user } = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+    await pool.query("UPDATE usuarios SET timezone = 'Asia/Tokyo' WHERE id = $1", [user.id]);
+    const createdOn = todayIso(new Date(), 'Asia/Tokyo'); // de noche en Colombia ya es mañana allá: igual se acepta
+    const res = await api('/money-profile/welcome', {
+      method: 'POST',
+      token,
+      body: { ...FREE_WELCOME, commitments: [{ ...ARRIENDO, createdOn }, { name: 'Celular', amount: 50000, dayOfMonth: 22 }] },
+    });
+    assert.equal(res.status, 200);
+    const { rows: found } = await pool.query(
+      `SELECT nombre, created_at, now() AS ahora FROM compromisos WHERE usuario_id = $1 ORDER BY nombre`,
+      [user.id],
+    );
+    assert.equal(found[0].created_at.toISOString(), new Date(`${createdOn}T00:00:00+09:00`).toISOString());
+    assert.ok(found[1].ahora - found[1].created_at < 60_000);
+  });
+});
+
+test('B04-8: sin `balancePendingMs`, repetir el mismo saldo no cambia su hora; `PUT /money-profile` lo ignora', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const send = (body) => api('/money-profile/welcome', { method: 'POST', token, body });
+    const first = await send(FREE_WELCOME);
+    assert.equal((await send(FREE_WELCOME)).body.balanceAt, first.body.balanceAt);
+    const put = await api('/money-profile', { method: 'PUT', token, body: { ...FREE_WELCOME, balancePendingMs: 86_400_000 } });
+    assert.equal(put.body.balanceAt, first.body.balanceAt);
+    const older = await send({ ...FREE_WELCOME, balancePendingMs: 86_400_000 });
+    assert.ok(Math.abs(Date.now() - 86_400_000 - Date.parse(older.body.balanceAt)) < 60_000);
+    // Sin saldo no hay hora que guardar.
+    assert.equal((await send({ balancePendingMs: 1000, incomeType: 'sin_fecha' })).body.balanceAt, null);
   });
 });

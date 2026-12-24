@@ -29,6 +29,7 @@ export const MAX_COMMITMENTS = 30;
  * @property {string|null} [startDate] AAAA-MM-DD del primer pago (o el único) si va anclado a una fecha.
  * @property {number|null} [secondDay] Segundo día del mes (1 a 31) si es dos veces al mes.
  * @property {import('./reminders.validator.js').ReminderConfig|null} [reminder] "Avisarme"; `null` = no avisar.
+ * @property {string} [createdOn] AAAA-MM-DD en que la persona lo anotó sin cuenta. Solo en la bienvenida (B04-8).
  */
 
 /** Tipos y frecuencias de un compromiso (FT-0067). */
@@ -219,7 +220,12 @@ export function parseWelcome(body) {
     details.push({ field: 'commitments', problem: t('Debe ser una lista de hasta {MAX_COMMITMENTS}', { MAX_COMMITMENTS }) });
     throwIfInvalid(details);
   }
-  const clean = commitments.map((item, i) => readCommitment(item, details, `commitments[${i}].`));
+  // `createdOn` sale como vino: su rango se revisa después de la llave (`checkWelcomeDates`). Sin él, el
+  // pago queda igual que antes de B04-8 y una llave vieja sigue siendo repetición.
+  const clean = commitments.map((item, i) => {
+    const commitment = readCommitment(item, details, `commitments[${i}].`);
+    return isObject(item) && given(item.createdOn) ? { ...commitment, createdOn: item.createdOn } : commitment;
+  });
   const answers = readWelcomeAnswers(source, details);
   throwIfInvalid(details);
   return { ...profile, commitments: clean, answers };
@@ -415,6 +421,35 @@ export function readCreatedOn(source, today, details, prefix = '') {
   return value;
 }
 
+/**
+ * @param {unknown} value Hace cuánto dijo el saldo, en milisegundos.
+ * @param {FieldProblem[]} details
+ * @returns {void}
+ */
+function checkBalancePendingMs(value, details) {
+  if (!Number.isInteger(value) || value < 0 || value > MAX_PENDING_MS) {
+    details.push({ field: 'balancePendingMs', problem: t('Debe ser un entero de 0 a 180 días en milisegundos') });
+  }
+}
+
+/**
+ * Revisa las dos fechas de la bienvenida que dependen de la hora actual (contrato B04-1 §2.5). Va aparte de
+ * `parseWelcome` porque solo se revisan si la llave es nueva: repetir días después un envío ya aplicado
+ * responde la repetición, no 422.
+ * @param {{ commitments: Array<{ createdOn?: unknown }>, balancePendingMs: unknown }} data
+ * @param {string} today AAAA-MM-DD de la persona.
+ * @returns {void}
+ * @throws {AppError} 422 `VALIDATION_ERROR`.
+ */
+export function checkWelcomeDates({ commitments, balancePendingMs }, today) {
+  const details = [];
+  if (balancePendingMs !== null) checkBalancePendingMs(balancePendingMs, details);
+  commitments.forEach((c, i) => {
+    if ('createdOn' in c) readCreatedOn(c, today, details, `commitments[${i}].`);
+  });
+  throwIfInvalid(details);
+}
+
 /** Lo mismo que un lote de `/sync/batch`. */
 const MAX_GUEST_EXPENSES = 200;
 
@@ -451,9 +486,7 @@ export function parseGuestFree(body, today) {
   const { balancePendingMs = 0, commitments = [], sources, expenses = [] } = body;
   const details = [];
   const { balance } = readProfile({ balance: body.balance }, details);
-  if (!Number.isInteger(balancePendingMs) || balancePendingMs < 0 || balancePendingMs > MAX_PENDING_MS) {
-    details.push({ field: 'balancePendingMs', problem: t('Debe ser un entero de 0 a 180 días en milisegundos') });
-  }
+  checkBalancePendingMs(balancePendingMs, details);
   if (!Array.isArray(commitments) || commitments.length > MAX_COMMITMENTS) {
     details.push({ field: 'commitments', problem: t('Debe ser una lista de hasta {MAX_COMMITMENTS}', { MAX_COMMITMENTS }) });
   }

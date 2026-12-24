@@ -150,8 +150,8 @@ export function paymentPools(commitments, expenses, today) {
 }
 
 /**
- * R8 y R9, pagos fijos: cada cobro desde el día 1 del mes anterior (o desde su creación) hasta el corte,
- * menos lo pagado ese mes (`paymentPools`).
+ * R8 y R9, pagos fijos: cada cobro desde el día 1 del mes anterior (o desde su creación, salvo los de una
+ * sola vez) hasta el corte, menos lo pagado ese mes (`paymentPools`).
  * @param {object[]} commitments
  * @param {object[]} expenses
  * @param {string} today
@@ -169,7 +169,8 @@ function commitmentObligations(commitments, expenses, today, end, warnings) {
     if (amount <= 0n || !FREQUENCIES.has(c.frequency ?? 'monthly')) throw invalid();
     validDate(c.createdOn);
     if (c.startDate) validDate(c.startDate);
-    const from = c.createdOn > windowStart ? c.createdOn : windowStart;
+    // Un pago único anotado cuando ya había vencido se debe igual: cuenta desde su fecha, no desde su alta (B04-8).
+    const from = c.frequency !== 'once' && c.createdOn > windowStart ? c.createdOn : windowStart;
     const byMonth = new Map();
     for (const d of commitmentOccurrences(c, from, end)) {
       const m = d.slice(0, 7);

@@ -335,3 +335,10 @@ test('registros: ningún dato del invitado sale por el proceso, ni con un error 
   );
   assert.doesNotMatch(out.join('\n'), /ZZ-PRUEBA|1234567/);
 });
+
+test('B04-8: un pago único ya vencido al anotarlo se resta; los que se repiten cuentan desde su alta', () => {
+  assert.equal(free({ commitments: [quota({ startDate: '2026-12-10' })] }).free, 120000);
+  assert.equal(free({ commitments: [quota({ startDate: '2026-11-18', createdOn: '2026-11-23' })] }).free, 120000); // alta recortada a 31 días
+  assert.equal(free({ commitments: [quota({ startDate: '2026-10-31' })] }).free, 300000); // antes de la ventana de R8
+  assert.equal(free({ commitments: [quota({ frequency: 'monthly', startDate: null, dayOfMonth: 10 })] }).free, 300000);
+});

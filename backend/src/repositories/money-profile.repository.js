@@ -49,9 +49,13 @@ export const commitmentColumns = (p = '') => `${p}id, ${p}nombre AS name, ${p}mo
   ${p}mes::int AS month, to_char(${p}fecha_inicio, 'YYYY-MM-DD') AS "startDate", ${p}dia_mes_2::int AS "secondDay"`;
 const COMMITMENT_COLUMNS = commitmentColumns();
 
-/** Crea un compromiso; si ya hay uno con ese nombre no hace nada. Valores de `commitmentValues`. */
-const INSERT_COMMITMENT = `INSERT INTO compromisos (usuario_id, nombre, monto, dia_mes, tipo, frecuencia, mes, fecha_inicio, dia_mes_2)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+/**
+ * Crea un compromiso; si ya hay uno con ese nombre no hace nada. Valores de `commitmentValues` y $10. Con $10
+ * (`createdOn`) queda creado al empezar ese día en la zona de la persona: el número libre cuenta desde ahí.
+ */
+const INSERT_COMMITMENT = `INSERT INTO compromisos (usuario_id, nombre, monto, dia_mes, tipo, frecuencia, mes, fecha_inicio, dia_mes_2, created_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+          COALESCE((SELECT $10::date::timestamp AT TIME ZONE u.timezone FROM usuarios u WHERE u.id = $1), now()))
   ON CONFLICT (usuario_id, lower(nombre)) DO NOTHING`;
 
 /**
@@ -66,16 +70,17 @@ function commitmentValues(userId, { name, amount, dayOfMonth, kind = 'fixed', fr
 /**
  * Guarda el perfil. La hora del saldo solo cambia si cambió el saldo o si el usuario lo corrigió
  * ($6): si no, lo registrado desde entonces dejaría de contar. Con $8 (`expectedVersion`) solo
- * actualiza si la versión guardada es esa; si no, no devuelve fila y no cambia nada.
+ * actualiza si la versión guardada es esa; si no, no devuelve fila y no cambia nada. Con $9 (hace cuántos
+ * milisegundos dijo el saldo, B04-8) manda esa hora, aunque el saldo sea el mismo.
  */
 const SAVE_PROFILE = `INSERT INTO perfiles_financieros AS p
     (usuario_id, tipo_ingreso, dias_pago, saldo_inicial, saldo_at, bienvenida_at, saldo_corregido)
-  VALUES ($1, $2, $3, $4, CASE WHEN $4::numeric IS NULL THEN NULL ELSE now() END, CASE WHEN $5 THEN now() END, $7)
+  VALUES ($1, $2, $3, $4, CASE WHEN $4::numeric IS NULL THEN NULL ELSE now() - make_interval(secs => COALESCE($9::numeric, 0) / 1000) END, CASE WHEN $5 THEN now() END, $7)
   ON CONFLICT (usuario_id) DO UPDATE SET
     tipo_ingreso = EXCLUDED.tipo_ingreso,
     dias_pago = EXCLUDED.dias_pago,
     saldo_inicial = EXCLUDED.saldo_inicial,
-    saldo_at = CASE WHEN NOT $6 AND p.saldo_inicial IS NOT DISTINCT FROM EXCLUDED.saldo_inicial
+    saldo_at = CASE WHEN NOT $6 AND $9::numeric IS NULL AND p.saldo_inicial IS NOT DISTINCT FROM EXCLUDED.saldo_inicial
                     THEN p.saldo_at ELSE EXCLUDED.saldo_at END,
     bienvenida_at = COALESCE(p.bienvenida_at, EXCLUDED.bienvenida_at),
     saldo_corregido = p.saldo_corregido OR EXCLUDED.saldo_corregido,
@@ -182,7 +187,7 @@ export async function expensesOfDay(userId, date) {
  * @returns {Promise<boolean>} `false` si la versión no coincidía: no se guardó nada.
  */
 export async function saveProfile(userId, { incomeType, payDays, balance, resetBalance = false }, adjustment = null, expectedVersion = null) {
-  const values = [userId, incomeType, payDays, balance, false, resetBalance, resetBalance, expectedVersion];
+  const values = [userId, incomeType, payDays, balance, false, resetBalance, resetBalance, expectedVersion, null];
   if (!adjustment) return (await pool.query(SAVE_PROFILE, values)).rowCount > 0;
   // El saldo y su rastro se guardan juntos o no se guarda ninguno.
   const client = await pool.connect();
@@ -240,10 +245,12 @@ export async function listAdjustments(userId, { from = null, to = null } = {}) {
  * @param {import('../validators/money-profile.validator.js').ProfileData & { commitments: import('../validators/money-profile.validator.js').NewCommitment[] }} data
  * @param {{ scope: string, key: string, fingerprint: string }|null} [claim]
  * @param {number|null} [expectedVersion] Se revisa después de la llave: una repetición no choca.
+ * @param {{ balancePendingMs?: number|null, check?: () => void }} [dates] `check` lanza si una fecha no sirve. Corre
+ * después de reclamar la llave y antes de escribir: una repetición no lo ejecuta y un rechazo deja la llave libre.
  * @returns {Promise<'applied'|'replayed'|'reused'|'conflict'>} `'reused'`: la llave ya se usó con otros
  * datos; `'conflict'`: la versión no coincidía (en ninguno de los dos se aplicó nada ni queda la llave).
  */
-export async function saveWelcome(userId, { incomeType, payDays, balance, balanceCorrected, commitments, answers = {} }, claim = null, expectedVersion = null) {
+export async function saveWelcome(userId, { incomeType, payDays, balance, balanceCorrected, commitments, answers = {} }, claim = null, expectedVersion = null, { balancePendingMs = null, check = () => {} } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -254,7 +261,8 @@ export async function saveWelcome(userId, { incomeType, payDays, balance, balanc
         return outcome;
       }
     }
-    const saved = await client.query(SAVE_PROFILE, [userId, incomeType, payDays, balance, true, false, balanceCorrected ?? balance !== null, expectedVersion]);
+    check();
+    const saved = await client.query(SAVE_PROFILE, [userId, incomeType, payDays, balance, true, false, balanceCorrected ?? balance !== null, expectedVersion, balancePendingMs]);
     if (saved.rowCount === 0) {
       await client.query('ROLLBACK');
       return 'conflict';
@@ -266,7 +274,7 @@ export async function saveWelcome(userId, { incomeType, payDays, balance, balanc
     }
     // Con su tipo y su frecuencia: antes se guardaban todos como pago fijo mensual.
     for (const commitment of commitments) {
-      await client.query(INSERT_COMMITMENT, commitmentValues(userId, commitment));
+      await client.query(INSERT_COMMITMENT, [...commitmentValues(userId, commitment), commitment.createdOn ?? null]);
     }
     await client.query('COMMIT');
     return 'applied';
@@ -308,7 +316,7 @@ export async function countCommitments(userId) {
  * @returns {Promise<CommitmentRecord|null>} `null` si el nombre ya existía.
  */
 export async function insertCommitment(userId, data) {
-  const { rows } = await pool.query(`${INSERT_COMMITMENT} RETURNING ${COMMITMENT_COLUMNS}`, commitmentValues(userId, data));
+  const { rows } = await pool.query(`${INSERT_COMMITMENT} RETURNING ${COMMITMENT_COLUMNS}`, [...commitmentValues(userId, data), null]);
   return rows[0] ?? null;
 }
 
