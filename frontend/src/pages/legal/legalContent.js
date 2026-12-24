@@ -18,7 +18,8 @@ export const CONTACT_EMAIL = 'rindeoficial@gmail.com';
 const TEXT_UPDATED = '[PENDIENTE: fecha de publicación]';
 
 /** Domicilio, dirección y teléfono de los responsables (Decreto 1377 de 2013, art. 13). */
-const CONTACT_ADDRESS = '[PENDIENTE: domicilio, dirección y teléfono]';
+const CONTACT_ADDRESS =
+  'Domicilio y notificaciones: Carrera 13A # 14A-33, barrio Los Molinos, Campoalegre, Huila. Teléfono: [PENDIENTE: teléfono]';
 
 /** Responsables del tratamiento de los datos. */
 export const RESPONSIBLES = [
