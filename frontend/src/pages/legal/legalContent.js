@@ -19,7 +19,7 @@ const TEXT_UPDATED = '[PENDIENTE: fecha de publicación]';
 
 /** Domicilio, dirección y teléfono de los responsables (Decreto 1377 de 2013, art. 13). */
 const CONTACT_ADDRESS =
-  'Domicilio y notificaciones: Carrera 13A # 14A-33, barrio Los Molinos, Campoalegre, Huila. Teléfono: [PENDIENTE: teléfono]';
+  'Domicilio y notificaciones: Carrera 13A # 14A-33, barrio Los Molinos, Campoalegre, Huila. Teléfono: +57 317 385 1783';
 
 /** Responsables del tratamiento de los datos. */
 export const RESPONSIBLES = [
