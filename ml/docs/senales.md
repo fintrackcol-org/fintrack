@@ -30,11 +30,11 @@ existe o una regla no da lo que espera el simulador, la prueba falla.
    se dispara por ella. Cero significa «se midió y dio cero».
 2. **Ventana por defecto: 30 días**, contados en el día local de la persona (`usuarios.timezone`,
    que por defecto es `America/Bogota`). Así calcula el servidor el «hoy» de las tarjetas
-   (`todayIso(…, user.timezone)` en `cards.service.js`). La liquidez (de donde sale S14) todavía usa
-   Bogotá fijo (`liquidity.service.js`).
+   (`todayIso(…, user.timezone)` en `cards.service.js`). S14 (déficit) sale de `GET /liquidity/free`
+   (`free-number.service.js`), que también usa la zona de cada persona.
 3. **Nunca el texto ni el valor sensible.** Ninguna señal guarda `descripcion`, el valor de Kakeibo o
    de la emoción por gasto, ni montos de una persona fuera de su fila.
-4. **El perfil interno nunca se muestra.** «¿Por qué veo esto?» nombra la señal («tienes 2 deudas
+4. **El perfil interno nunca se muestra en la app.** (La entrega por la Ley 1581 está en la sección 11.) «¿Por qué veo esto?» nombra la señal («tienes 2 deudas
    activas»), nunca «estable», «por organizar» ni «prioritario».
 5. **Ninguna lección por frecuencia sola** cuando la condición pide algo declarado o registrado.
 
@@ -352,8 +352,10 @@ la escribe David en B15-2. Desde `ml` entrega:
   permiso, la de emoción);
 - las lecciones que se le mostraron y con qué señal («¿Por qué veo esto?»).
 
-No entrega el perfil interno (estable, por organizar o prioritario), que nunca sale por la API
-(B04-1 §5.4).
+El perfil interno (estable, por organizar o prioritario) nunca se muestra en la app ni sale por la
+API (B04-1 §5.4). Pero si la persona pide formalmente sus datos por la Ley 1581, **sí se le entrega**,
+explicado en palabras sencillas (por ejemplo, «por organizar: Rinde le muestra primero lecciones para
+ordenar sus gastos»). Esta entrega queda pendiente de confirmación legal.
 
 ---
 
@@ -366,4 +368,5 @@ No entrega el perfil interno (estable, por organizar o prioritario), que nunca s
 - Para L02 cuentan las deudas registradas, no las declaradas en la bienvenida.
 - L25 sale con la bienvenida respondida u omitida.
 - S14 no se recalcula en SQL: lo escribe el servidor.
+- El perfil interno no se muestra en la app, pero se entrega explicado si la persona lo pide por la Ley 1581 (pendiente de confirmación legal).
 - S10 de la beta solo con cuentas a cuotas; S15 de la beta solo por lo declarado.
