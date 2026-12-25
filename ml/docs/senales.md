@@ -1,0 +1,372 @@
+# Contrato de señales de Rinde 1.0 (beta)
+
+Tarjeta **B18-2** · Sprint S3 · Dueño: Felipe (Aprendizaje e inteligencia) · Aprueban: David, Julián y César
+Versión V1.0 · Estado: propuesta, hasta que la aprueben en la PR
+
+Una **señal** es un dato que el trabajo nocturno calcula sobre cómo maneja una persona su plata, por
+ejemplo «tiene 2 deudas activas» o «su ingreso cambia mucho». Con las señales se decide qué lección
+de Rin puede salirle. Este documento fija, **antes de escribir el SQL**, qué significa cada señal,
+con cuántos datos vale y qué lección dispara, para que todos programen lo mismo.
+
+Lo usan: B15-2a (esquema `ml`), B15-6 (lecciones como reglas y perfil), B15-7 y B15-8 (detectores),
+B15-11 (selección nocturna), B11-1 (contrato de lecciones) y B15-14a (trabajo nocturno).
+
+> **Fuentes.** «Contratos y catálogos Rinde 1.0 v3.3» (documento interno, en el Drive del equipo), §2 (señales), §5.1 (lecciones), §6 (Kakeibo) y
+> §7 (eventos). Umbrales de Kakeibo y emoción: comentario de David en B18-1 (16-dic). L05: decisión de
+> David del 16-dic en esta tarjeta. Columnas: `db/init/01_schema.sql` de `develop`.
+>
+> **Todas las cifras son hipótesis** que se calibran con los datos de la beta. Este documento no trae
+> ninguna cifra real de producción.
+
+**Las reglas de este documento se prueban solas.** Los bloques SQL marcados con `<!-- prueba: … -->`
+los corre `ml/pruebas/test_senales.py` contra la base local con personas simuladas: si una columna no
+existe o una regla no da lo que espera el simulador, la prueba falla.
+
+---
+
+## 1. Reglas de oro
+
+1. **Señal vacía no es cero.** Si no hay datos suficientes, la señal queda en `NULL` y ninguna lección
+   se dispara por ella. Cero significa «se midió y dio cero».
+2. **Ventana por defecto: 30 días**, contados en el día local de la persona (`usuarios.timezone`,
+   que por defecto es `America/Bogota`). Así calcula el servidor el «hoy» de las tarjetas
+   (`todayIso(…, user.timezone)` en `cards.service.js`). S14 (déficit) sale de `GET /liquidity/free`
+   (`free-number.service.js`), que también usa la zona de cada persona.
+3. **Nunca el texto ni el valor sensible.** Ninguna señal guarda `descripcion`, el valor de Kakeibo o
+   de la emoción por gasto, ni montos de una persona fuera de su fila.
+4. **El perfil interno nunca se muestra en la app.** (La entrega por la Ley 1581 está en la sección 11.) «¿Por qué veo esto?» nombra la señal («tienes 2 deudas
+   activas»), nunca «estable», «por organizar» ni «prioritario».
+5. **Ninguna lección por frecuencia sola** cuando la condición pide algo declarado o registrado.
+
+---
+
+## 2. La vista `ml.v_gastos`
+
+Es la lista limpia de gastos de la que salen casi todas las señales. Una fila por gasto vivo.
+
+| Columna | De dónde sale | Qué significa |
+|---|---|---|
+| `id`, `usuario_id`, `monto`, `fecha`, `categoria_id`, `tarjeta_id` | `transacciones` | Igual que en la tabla |
+| `gasto_del_sistema` | el `id` está en `transaccion_id` de `abonos_cuenta`, `cuentas_personales`, `vaca_aportes` o `ajustes_tarjeta` | Lo creó la app al abonar una deuda, saldar una cuenta, aportar a una vaca o ajustar una tarjeta. No es una compra de la persona: queda fuera de hormiga, recurrentes y etapas |
+| `via_atajo` | el `id` está en `pagos_por_confirmar.transaccion_id` | Llegó por el atajo de notificaciones. **Cuenta como gasto normal**; la marca solo sirve para medir el atajo |
+| `tiene_kakeibo` | `transacciones.kakeibo IS NOT NULL` | Sí o no. **Nunca el valor** (necesidad, deseo…): ninguna señal de la beta lo necesita |
+| `tiene_emocion` | `transacciones.emocion IS NOT NULL` | Sí o no. **Nunca el valor** |
+| `created_at`, `registrado_at` | `transacciones` | `registrado_at` (parche 043) es cuándo se anotó en el celular sin conexión; si es `NULL`, vale `created_at`. Nunca queda después de `created_at` (hora del servidor), por si el reloj del celular va adelantado |
+
+Fuera de la vista: `tipo = 'ingreso'`, `deleted_at IS NOT NULL`, la `descripcion` (texto libre) y los
+valores de Kakeibo y emoción.
+
+<!-- prueba: v_gastos -->
+```sql
+CREATE OR REPLACE VIEW ml.v_gastos AS
+SELECT t.id, t.usuario_id, t.monto, t.fecha, t.categoria_id, t.tarjeta_id,
+       t.kakeibo IS NOT NULL AS tiene_kakeibo,
+       t.emocion IS NOT NULL AS tiene_emocion,
+       EXISTS (SELECT 1 FROM abonos_cuenta a WHERE a.transaccion_id = t.id)
+         OR EXISTS (SELECT 1 FROM cuentas_personales c WHERE c.transaccion_id = t.id)
+         OR EXISTS (SELECT 1 FROM vaca_aportes v WHERE v.transaccion_id = t.id)
+         OR EXISTS (SELECT 1 FROM ajustes_tarjeta j WHERE j.transaccion_id = t.id) AS gasto_del_sistema,
+       EXISTS (SELECT 1 FROM pagos_por_confirmar p WHERE p.transaccion_id = t.id) AS via_atajo,
+       t.created_at, LEAST(COALESCE(t.registrado_at, t.created_at), t.created_at) AS registrado_at
+FROM transacciones t
+WHERE t.tipo = 'gasto' AND t.deleted_at IS NULL;
+```
+
+---
+
+## 3. Historial y etapas del perfil
+
+- **`dias_historial`**: días desde el **primer gasto propio anotado** hasta hoy, contando los dos
+  extremos, en el día local de la persona. Se usa cuándo se anotó (`registrado_at`) y no la `fecha`
+  del gasto, porque alguien puede anotar el primer día gastos de hace dos meses: eso no es historial
+  de uso. Sin gastos propios = 0.
+- **`n_gastos`**: gastos propios vivos (sin `gasto_del_sistema`), sin ventana.
+
+| Etapa | Nombre | Cuándo (hipótesis) | Qué puede salir |
+|---|---|---|---|
+| 0 | semilla | menos de lo de la etapa 1 | Solo lecciones por lo declarado o registrado (sección 6) |
+| 1 | mixta | `dias_historial` ≥ 14 **y** `n_gastos` ≥ 10 | Lo de semilla + señales con poco historial |
+| 2 | comportamiento | `dias_historial` ≥ 30 **y** `n_gastos` ≥ 20 | Todas |
+
+El `CASE` revisa de la etapa más alta a la más baja y termina en `ELSE 0`, así que **cada persona
+queda en una sola etapa y nadie queda sin etapa**, también quien no tiene gastos.
+
+<!-- prueba: etapas -->
+```sql
+CREATE OR REPLACE VIEW ml.v_etapas AS
+WITH base AS (
+  SELECT u.id AS usuario_id,
+         (now() AT TIME ZONE u.timezone)::date AS hoy,
+         min((g.registrado_at AT TIME ZONE u.timezone)::date) AS primer_dia,
+         count(g.id) AS n_gastos
+  FROM usuarios u
+  LEFT JOIN ml.v_gastos g ON g.usuario_id = u.id AND NOT g.gasto_del_sistema
+  GROUP BY u.id, u.timezone
+)
+SELECT usuario_id,
+       COALESCE(hoy - primer_dia + 1, 0) AS dias_historial,
+       n_gastos,
+       CASE
+         WHEN COALESCE(hoy - primer_dia + 1, 0) >= 30 AND n_gastos >= 20 THEN 2
+         WHEN COALESCE(hoy - primer_dia + 1, 0) >= 14 AND n_gastos >= 10 THEN 1
+         ELSE 0
+       END AS etapa
+FROM base;
+```
+
+---
+
+## 4. Señales de la beta
+
+Tablas destino (las crea B15-2a): `ml.comportamiento` (una fila por persona con datos de uso) y
+`ml.senales` (una fila por persona con las señales que disparan lecciones). Archivos de `ml/sql/` en el
+orden de la sección 8.
+
+| Señal | Columna | Tabla | Archivo | Ventana | Mínimo para no ser `NULL` | `NULL` significa | Lección |
+|---|---|---|---|---|---|---|---|
+| Historial | `dias_historial`, `n_gastos`, `etapa` | `ml.comportamiento` | `11_comportamiento.sql` | toda | — (nunca `NULL`) | — | Etapas |
+| Kakeibo marcado | `n_kakeibo_30d`, `dias_kakeibo_30d`, `cobertura_kakeibo_30d` | `ml.comportamiento` | `11_comportamiento.sql` | 30 días por `fecha` | 8 gastos propios en la ventana | Pocos gastos para medir | Ninguna en la beta (reflexión, L20 después) |
+| Emoción marcada | `n_emocion_30d`, `dias_emocion_30d`, `cobertura_emocion_30d` | `ml.comportamiento` | `11_comportamiento.sql` | 30 días por `fecha` | 8 gastos propios **y** permiso de emociones | Pocos gastos o sin permiso | Ninguna en la beta |
+| S01 gasto hormiga | `hormiga_n_30d`, `hormiga_acumulado_30d` | `ml.senales` | `12_detectores.sql` (B15-7) | 30 días | 10 gastos propios | Pocos gastos | L11 |
+| S02 cobro recurrente | `recurrentes_n` | `ml.senales` | `12_detectores.sql` (B15-8) | 2 meses | 2 ciclos del mismo cobro | Sin historia suficiente | L22 |
+| S10 pago parcial | `pago_parcial` | `ml.senales` | `13_senales.sql` | último ciclo vencido | — (nunca `NULL`) | Sin cuotas vencidas da `false`, no `NULL` | L01 |
+| S12 varias deudas | `n_deudas_activas` | `ml.senales` | `13_senales.sql` | hoy | — (0 es un valor) | — | L02, L23, L24 |
+| S14 déficit | `deficit` | `ml.senales` | lo escribe el servidor (ver abajo) | hasta el próximo ingreso | ingreso y pagos anotados | El servidor no pudo calcular el libre | L08, L02 |
+| S15 ingreso variable | `ingreso_variable` | `ml.senales` | `13_senales.sql` | 3 meses | una fuente activa o `tipo_ingreso` | No dijo cómo le pagan | L09 |
+| S18 meta sin aportes | `metas_sin_aportes_30d` | `ml.senales` | `13_senales.sql` | 30 días | 1 meta propia (vaca `personal`) | No tiene metas | L19 |
+| Debo a alguien | `debe_a_persona` | `ml.senales` | `13_senales.sql` | hoy | — | — | L05 |
+| Bienvenida | `bienvenida_at` | `ml.senales` | `13_senales.sql` | — | — | No ha pasado por la bienvenida (ni la respondió ni la omitió) | L25, L08 |
+
+Notas:
+
+- **Kakeibo y emoción (B18-1):** con el mínimo, la cobertura es `marcados ÷ gastos propios` en 30
+  días. Para afirmar un patrón (L20 y S07, después de la beta) se piden 15 a 20 marcados, 30 % de
+  cobertura y al menos 5 días distintos, porque la adherencia se mide mejor por días que por total.
+- **Emoción:** solo se calcula con el permiso propio de emociones (nivel 3, después de la beta). Sin
+  permiso las tres columnas quedan en `NULL`, aunque haya datos.
+- **S14 déficit:** el dinero libre lo calcula el servidor en JavaScript (B03-2, `GET
+  /api/v1/liquidity/free`), no el SQL. Para no tener dos fórmulas, el trabajo nocturno de Node lo
+  escribe en `ml.senales.deficit` (`true` si `free < 0`). `13_senales.sql` **nunca reescribe esa
+  columna** (actualiza o inserta las demás), para no borrar lo que puso el servidor. B15-2a fija
+  en qué paso de la noche se escribe.
+- **S10 pago parcial:** en cuentas a cuotas, el calendario es el mismo del servidor (`schedule()` de
+  `debt-schedule.js`): en pesos (COP) las cuotas van en pesos enteros y la última absorbe la
+  diferencia; la mensual cae el mismo día de cada mes o el último si el mes es más corto. Una cuota
+  vence **al terminar su día**: la de hoy todavía no cuenta. Una cuenta vieja con cuota de 0 (de
+  antes del freno de B20-2b) no da error: se ignora. Límite conocido: si todas vencieron y lo abonado
+  es justo un múltiplo de la cuota normal, la última a medias no se marca. «Parcial» es abonar una parte de la
+  cuota que toca; **no abonar nada no es parcial** (eso es atraso, otra señal). En la beta S10 mira
+  solo cuentas a cuotas. La parte de tarjeta (`total_extracto` frente a `pagos_tarjeta` del ciclo) la
+  suma B15-2a con la regla de ciclo del servidor (`cards.logic.js`).
+- **S18 meta sin aportes:** una meta es una vaca de una sola persona (`vacas.personal`, parche 021).
+  `true` si tiene una meta y ningún aporte suyo en `vaca_aportes` en 30 días. Lo escribe B15-2a.
+- **S15 ingreso variable:** `true` si tiene una fuente activa de tipo `comisiones`, `proyectos` o
+  `diario`, o con `frecuencia = 'irregular'`, o si `perfiles_financieros.tipo_ingreso = 'sin_fecha'`.
+  El coeficiente de variación > 0,3 en 3 meses con 3 ingresos (v3.3) lo suma B15-6 en la etapa 2:
+  **dos montos distintos no bastan**.
+- **S12 varias deudas:** cuenta las cuentas «Debo» sin saldar más las tarjetas vivas que deben algo,
+  con la misma cuenta que el servidor (`purchasesSince` y `listPayments` de `cards.repository.js`):
+  deuda base + compras desde la base − pagos desde la base. Una tarjeta pagada completa no cuenta. **L24
+  pide además tasas**, que hoy no existen en `cuentas_personales` ni `tarjetas`: llegan con el motor
+  de deuda (B20). Hasta entonces L24 no sale.
+- **S01 y S02** las define el detector de su tarjeta (B15-7 y B15-8). Aquí solo se fija su columna,
+  mínimo y lección.
+
+<!-- prueba: reglas -->
+```sql
+CREATE OR REPLACE VIEW ml.v_reglas AS
+SELECT u.id AS usuario_id,
+       -- S12: cuentas «Debo» sin saldar + tarjetas vivas que deben algo (misma cuenta que el servidor).
+       (SELECT count(*) FROM cuentas_personales c
+         WHERE c.usuario_id = u.id AND c.tipo = 'por_pagar' AND c.saldada_at IS NULL)
+       + (SELECT count(*) FROM tarjetas k
+           WHERE k.usuario_id = u.id AND k.deleted_at IS NULL
+             AND k.deuda_base
+                 + (SELECT COALESCE(sum(t.monto), 0) FROM transacciones t
+                     WHERE t.tarjeta_id = k.id AND t.usuario_id = k.usuario_id AND t.tipo = 'gasto'
+                       AND t.deleted_at IS NULL AND COALESCE(t.registrado_at, t.created_at) > k.base_at
+                       AND t.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
+                 - (SELECT COALESCE(sum(p.monto), 0) FROM pagos_tarjeta p
+                     WHERE p.tarjeta_id = k.id AND p.usuario_id = k.usuario_id AND p.deleted_at IS NULL
+                       AND p.created_at > k.base_at AND p.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
+                 >= 0.01)
+         AS n_deudas_activas,
+       -- L05: le debe plata a una persona y lo anotó (nunca por frecuencia).
+       EXISTS (SELECT 1 FROM cuentas_personales c
+               WHERE c.usuario_id = u.id AND c.tipo = 'por_pagar' AND c.saldada_at IS NULL) AS debe_a_persona,
+       -- S15: ingreso variable por lo que dijo (fuentes activas o tipo de ingreso).
+       CASE
+         WHEN EXISTS (SELECT 1 FROM fuentes_ingreso f WHERE f.usuario_id = u.id AND f.activo
+                        AND (f.tipo IN ('comisiones', 'proyectos', 'diario') OR f.frecuencia = 'irregular'))
+              OR p.tipo_ingreso = 'sin_fecha' THEN true
+         WHEN EXISTS (SELECT 1 FROM fuentes_ingreso f WHERE f.usuario_id = u.id AND f.activo)
+              OR p.tipo_ingreso IS NOT NULL THEN false
+       END AS ingreso_variable,
+       -- S10, cuentas a cuotas: va atrasada y la cuota que toca quedó pagada solo en parte.
+       EXISTS (
+         SELECT 1 FROM cuentas_personales c
+         CROSS JOIN LATERAL (SELECT COALESCE(sum(a.monto), 0) AS pagado
+                             FROM abonos_cuenta a WHERE a.cuenta_id = c.id) ab
+         -- Cuota como schedule() del servidor: pesos enteros en COP y monedas sin centavos.
+         CROSS JOIN LATERAL (
+           SELECT CASE WHEN u.moneda IN ('COP', 'CLP', 'PYG', 'JPY', 'KRW', 'VND', 'XAF') AND c.monto >= c.cuotas
+                       THEN floor(round(c.monto) / c.cuotas)
+                       ELSE floor(c.monto * 100 / c.cuotas) / 100 END AS cuota) q
+         -- Cuotas cuyo día ya terminó; la mensual suma meses a la primera (31-ene → 28-feb → 31-mar).
+         CROSS JOIN LATERAL (
+           SELECT count(*) AS vencidas
+           FROM generate_series(0, c.cuotas - 1) k
+           WHERE CASE c.frecuencia WHEN 'mensual' THEN (c.primera_cuota + k * interval '1 month')::date
+                                   WHEN 'semanal' THEN c.primera_cuota + k * 7
+                                   ELSE c.primera_cuota + k * 15 END
+                 < (now() AT TIME ZONE u.timezone)::date) v
+         WHERE c.usuario_id = u.id AND c.tipo = 'por_pagar' AND c.saldada_at IS NULL AND c.cuotas IS NOT NULL
+           AND v.vencidas > 0
+           AND ab.pagado < CASE WHEN v.vencidas = c.cuotas THEN c.monto ELSE v.vencidas * q.cuota END
+           AND q.cuota > 0 AND mod(ab.pagado, q.cuota) > 0) AS pago_parcial
+FROM usuarios u
+LEFT JOIN perfiles_financieros p ON p.usuario_id = u.id;
+```
+
+---
+
+## 5. Reglas de las lecciones que dependen de columnas
+
+| Lección | Qué enseña | Sale cuando | Excluye |
+|---|---|---|---|
+| L01 | Pagar el mínimo o una parte cuesta intereses | `pago_parcial` | Pago acordado con el acreedor (falso positivo conocido) |
+| L02 | Qué pagar primero | `n_deudas_activas` ≥ 2 **o** `deficit` | Deudas saldadas y las solo declaradas en la bienvenida (cuentan las registradas) |
+| L05 | Costo y presión del crédito informal | `debe_a_persona` | Nada por frecuencia: ni deuda semanal ni 3 abonos por sí solos |
+| L09 | Ingresos variables y flujo de caja | `ingreso_variable` | Transferencias propias |
+| L08 | Cuánto gastar hoy | `deficit`, o ingreso declarado (fuente activa o `tipo_ingreso`) | — |
+| L25 | Planear antes de gastar | `bienvenida_at` no es `NULL` (la respondió o la omitió) | — |
+| L23 | Bola de nieve | `n_deudas_activas` ≥ 2 | — |
+| L24 | Avalancha | `n_deudas_activas` ≥ 2 con tasas | No sale hasta B20 |
+| L19 | Págate primero | `deficit = false` y `metas_sin_aportes_30d` | El número fino lo define B15-6 |
+| L11 | Gastos hormiga | `hormiga_n_30d` ≥ el umbral de B15-7 | — |
+| L22 | Cobros recurrentes | `recurrentes_n` ≥ 1 | — |
+
+Las filas de L08 a L22 son la propuesta para B15-6, que puede afinar umbrales con datos de la beta.
+Con un pago en riesgo (`deficit` o `pago_parcial`) solo salen L01, L02, L05, L23, L24 y L08 (sección 6).
+
+**L05 (decisión de David, 16-dic):** la bienvenida ya no pregunta por préstamos (B04-1 V1.4), así que
+L05 deja de depender de ella y queda para todos. Sale desde la **etapa semilla** cuando la persona anotó en «Debo» que le debe plata a alguien y no lo ha saldado,
+porque es un dato que ella registró y no una frecuencia. En la prioridad va **debajo de L01 y L02**.
+Falso positivo conocido: alguien que anota un crédito de banco en «Debo».
+
+---
+
+## 6. Etapa mínima y prioridad de las 11 lecciones de la beta
+
+Manda v3.3 §5.1 sobre el título de B18-2: en la etapa semilla pueden salir **L08, L09 y L25** por lo
+declarado. Este documento suma L01, L02 y L05 a la etapa semilla, porque salen de una deuda que la
+persona registró y no de una frecuencia.
+
+| Prioridad | Lección | Qué enseña | Etapa mínima | Se apoya en |
+|---|---|---|---|---|
+| 1 | L01 | Pago mínimo y parcial | 0 semilla | S10 |
+| 2 | L02 | Qué pagar primero | 0 semilla | S12, S14 |
+| 3 | L05 | Crédito informal | 0 semilla | Debo a alguien |
+| 4 | L24 | Avalancha (primero la de mayor tasa) | 1 mixta | S12 con tasas (llegan con B20) |
+| 5 | L23 | Bola de nieve (primero la más pequeña) | 1 mixta | S12 |
+| 6 | L08 | Cuánto gastar hoy | 0 semilla | Ingreso declarado, S14 |
+| 7 | L09 | Ingresos variables | 0 semilla | S15 |
+| 8 | L25 | Planear antes de gastar | 0 semilla | Bienvenida |
+| 9 | L19 | Págate primero | 1 mixta | `deficit = false` y S18 |
+| 10 | L11 | Gastos hormiga | 2 comportamiento | S01 |
+| 11 | L22 | Cobros recurrentes | 2 comportamiento | S02 |
+
+- Con un pago en riesgo (`deficit` o `pago_parcial`), **solo lecciones de deuda** (L01, L02, L05, L23,
+  L24) **y L08**, que es la que responde al déficit.
+- Los topes (una al día, no repetir la misma en 30 días, «Después» y «No me interesa») los aplica
+  B15-11 con los eventos de E0-12.
+- La prioridad es una propuesta para B15-6: el orden fino lo ajustan con datos de la beta.
+
+---
+
+## 7. Mapa «qué quieres mejorar» → lección
+
+`perfiles_financieros.que_mejorar` (parche 044). Sirve para **desempatar** entre lecciones que ya
+cumplen su condición; nunca dispara una lección sola.
+
+| `que_mejorar` | Lecciones que suben |
+|---|---|
+| `deudas` | L02, L23, L24, L05 |
+| `gastos` | L11, L22, L08 |
+| `ahorro` | L19, L25 |
+| `aprender` | L25, L08 |
+| `llegar` (lo agrega B02-7 a la base) | L08, L09 |
+
+---
+
+## 8. Orden de la noche
+
+`run.py` corre los `.sql` de `ml/sql/` en orden de nombre. El perfil corre **después** de los detectores
+y las señales, porque los usa.
+
+| Orden | Archivo | Qué hace | Tarjeta |
+|---|---|---|---|
+| 1 | `10_vistas.sql` | `ml.v_gastos`, `ml.v_etapas`, `ml.v_reglas` | B15-2a |
+| 2 | `11_comportamiento.sql` | historial, etapas, Kakeibo y emoción | B15-2a |
+| 3 | `12_detectores.sql` | S01 hormiga y S02 recurrentes | B15-7, B15-8 |
+| 4 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
+| 5 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
+| 6 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
+| 7 | `16_historia.sql` | foto del día para comparar después | B15-2a |
+
+S14 (déficit) lo escribe el servidor, en el paso que fije B15-2a. Como `13_senales.sql` no toca esa
+columna, el orden no la borra.
+
+---
+
+## 9. Quién lee qué
+
+| Quién | Qué puede leer | Dónde |
+|---|---|---|
+| `ml_lector` (lo crea B15-2a, hoy no existe) | Solo las vistas y tablas de `ml`; nunca `transacciones.descripcion` ni tablas de cuentas | Producción |
+| Credencial nocturna de QA | Lo mismo. La base de QA solo tiene personas simuladas (B15-3); nunca se copia producción ahí | QA |
+| Servidor (`GET /api/v1/lessons/next`, B11-5) | Solo `ml.leccion_sugerida` (B15-10) | Todos |
+| Personas del equipo | Agregados, nunca una persona | Producción |
+
+Las vistas de `ml` leen `cuentas_personales`, `tarjetas` y demás con el permiso de su dueño: `ml_lector`
+ve el resultado de la vista, no esas tablas. Es a propósito.
+
+---
+
+## 10. Kakeibo y emoción: eventos sin valor
+
+Los eventos son los del catálogo (`ml/docs/catalogo_eventos.md`, §7 de v3.3), no `kakeibo_marcado` ni
+`emocion_marcada`, que no existen: `kakeibo_prompt_shown`, `kakeibo_classified`, `kakeibo_skipped`,
+`spending_reflection_completed` y `spending_reflection_skipped`. **Ninguno lleva el valor elegido**
+(necesidad, deseo, cómo se sintió). Las señales de la sección 4 salen de la base, no de los eventos.
+
+---
+
+## 11. Qué entrega la consulta del perfil de una persona
+
+Ley 1581 de 2012, art. 8 a: la persona puede conocer los datos que se tienen sobre ella. La consulta
+la escribe David en B15-2. Desde `ml` entrega:
+
+- `etapa`, `dias_historial` y `n_gastos`;
+- las señales de la sección 4 con su valor de hoy (incluida la cobertura de Kakeibo y, si dio el
+  permiso, la de emoción);
+- las lecciones que se le mostraron y con qué señal («¿Por qué veo esto?»).
+
+El perfil interno (estable, por organizar o prioritario) nunca se muestra en la app ni sale por la
+API (B04-1 §5.4). Pero si la persona pide formalmente sus datos por la Ley 1581, **sí se le entrega**,
+explicado en palabras sencillas (por ejemplo, «por organizar: Rinde le muestra primero lecciones para
+ordenar sus gastos»). Esta entrega queda pendiente de confirmación legal.
+
+---
+
+## 12. Decisiones de este documento
+
+- Ventana en el día local de `usuarios.timezone`, como el servidor de tarjetas.
+- `dias_historial` desde el primer gasto **anotado**, no desde la `fecha` del gasto.
+- L01, L02 y L05 desde la etapa semilla; L05 con «Debo» sin saldar, debajo de L01 y L02.
+- Con un pago en riesgo salen las lecciones de deuda y L08.
+- Para L02 cuentan las deudas registradas, no las declaradas en la bienvenida.
+- L25 sale con la bienvenida respondida u omitida.
+- S14 no se recalcula en SQL: lo escribe el servidor.
+- El perfil interno no se muestra en la app, pero se entrega explicado si la persona lo pide por la Ley 1581 (pendiente de confirmación legal).
+- S10 de la beta solo con cuentas a cuotas; S15 de la beta solo por lo declarado.
