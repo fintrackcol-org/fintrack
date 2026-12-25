@@ -1,156 +1,230 @@
-# Bienvenida: preguntas nuevas y frases de Rin
+# Bienvenida: preguntas y frases de Rin
 
-Tarjeta **B02-5** · Sprint S1 · Dueño: Julián · Revisan: Nicolás (los textos van en sus pantallas) y
-David (valores del contrato B04-1)
+Tarjetas **B02-5** (v0.6, cerrada) y **B02-12** (v0.7) · Dueño: Julián · Revisan: Nicolás (los textos van en
+sus pantallas) y David (valores del contrato B04-1)
 
-**Versión:** 0.6, para aprobar · **Fecha:** 15-dic-2026
+**Versión:** 0.7, para aprobar · **Fecha:** 25-dic-2026
 
-Este documento trae los textos de las 3 preguntas nuevas de la bienvenida y lo que dice Rin con cada
-respuesta. Rin escucha: no califica, no regaña y no da cifras. Lo usan B02-2 y B02-3 (pantallas) y
-B02-4 (reacciones de Rin). Si falta un texto, se agrega aquí; no se inventa en la pantalla.
+Este documento trae las opciones, los valores y lo que dice Rin en la bienvenida como invitado, según el
+diseño aprobado. Rin escucha: no califica, no regaña y no da cifras. Lo usan B02-2, B02-3 y B04-2 (pantallas)
+y B02-4 (reacciones de Rin). Si falta un texto, se agrega aquí; no se inventa en la pantalla.
 
-> **Fuentes.** Contrato B04-1 V1.1 (`docs/contratos/bienvenida-sin-cuenta.md` §2.5 para los campos y
-> valores, §5.2 para las reglas de validación) · «Rinde + Rin: propuesta unificada v3», pasos 2 y 3 ·
-> «Sistema de Rin» §2 a §4 (voz y palabras que no usa) · «Contratos y catálogos v3.3» §5.1 y §7 ·
-> `rinde/lib/features/rin/rin_motion.dart` para emociones y gestos ·
-> `rinde/lib/features/onboarding/domain/income_sources.dart` para las formas de ingreso.
+> **Fuentes.** Diseño aprobado de la bienvenida como invitado, páginas 1 a 8 (vistas P01A a P08B) · Contrato
+> B04-1 V1.4 (`docs/contratos/bienvenida-sin-cuenta.md` §2.5: valores, orden y qué queda solo en el celular) ·
+> «Sistema de Rin» §2 a §4 (voz y palabras que no usa) · `rinde/lib/features/rin/rin_motion.dart` para
+> emociones y gestos · `rinde/docs/RIN_EN_MOBILE.md`.
 > En este documento `rinde/` es el repositorio rinde-mobile.
+
+**Cómo leer las tablas.** La columna «Fuente» dice de dónde sale cada frase: **Diseño** = copiada tal cual, no
+se cambia sin David; **Nueva** = escrita en esta versión; **0.6** = viene de la versión anterior.
 
 ---
 
 ## 1. Reglas para usar las frases
 
-1. **Al entrar** a una pregunta, Rin muestra la frase «Al entrar». Al tocar una opción, la cambia por
-   la de esa opción y hace el gesto una sola vez.
-2. **Si se pueden marcar varias** (ingresos y deudas), se muestra la frase de la última que se marcó.
-   Al desmarcarla, vuelve la de la marcada antes; si no queda ninguna, la de «Al entrar».
-3. **«Prefiero omitir»** es una opción de las 3 preguntas nuevas: tiene frase, borra lo que estuviera
-   marcado en esa pregunta y guarda `null`. No es lo mismo que `ninguna`, que sí es una respuesta.
-   Ingresos, Saldo y Pagos no tienen esa opción: ahí está el botón «Omitir» de arriba, que pasa de
-   pantalla enseguida. Por eso omitir esos pasos no lleva frase.
-4. **«Sin gesto»** es `null` en el código. En Saldo y en Pagos Rin queda quieto (B02-4) y no se
-   dibuja con el teclado abierto («Sistema de Rin» §4); la frase se ve al cerrarlo.
+1. **Al entrar** a una pregunta, Rin muestra la nota de la pantalla. **La reacción a cada opción es de B02-4:**
+   al tocar una opción, la nota cambia por la de esa opción y Rin hace el gesto una sola vez. Hasta que B02-4
+   esté lista, la nota de la pantalla se queda, como en el diseño.
+2. **Si se pueden marcar varias** (ingresos), se muestra la frase de la última que se marcó. Al desmarcarla,
+   vuelve la de la marcada antes; si no queda ninguna, no hay nota.
+3. **Dejar algo pendiente no es responder.** «Prefiero no responder», «No estoy seguro», «Lo reviso después» y
+   «Completar después» nunca guardan `0`, `ninguna` ni un valor inventado. Los enlaces que pasan de pantalla no
+   llevan frase.
+4. **«Sin gesto»** es `null` en el código. En Saldo y en Pagos Rin queda quieto (B02-4) y no se dibuja con el
+   teclado abierto («Sistema de Rin» §4); la frase se ve al cerrarlo.
 5. **El texto lo dice todo.** Con «reducir movimiento» Rin no se mueve y la frase cambia igual.
 6. **Nada de esto va a la analítica:** ni la respuesta, ni la frase, ni la emoción.
-7. **Máximo 70 caracteres por frase.** Las de este documento ocupan 2 líneas en `RinNote` en un celular
-   de 360 de ancho y hasta 3 en uno de 320, con letra 1,3 (calculado con Inter Tight; falta verlo en
-   un teléfono).
-8. **Ninguna frase anuncia el primer paso** («mira tus pagos», «reparte tu plata», «anota tus gastos») ni
-   dice qué concluyó Rinde: eso dejaría ver el diagnóstico interno. Rin confirma lo que oyó y acompaña.
+7. **Máximo 70 caracteres por frase.** Es un límite provisional: falta verlo en un teléfono, a 320 de ancho y
+   con letra 1,3.
+8. **Ninguna frase dice qué concluyó Rinde ni anuncia el primer paso:** eso dejaría ver el diagnóstico interno.
+   Rin confirma lo que oyó y presenta la pregunta que sigue.
+9. **Rin solo repite lo que la persona eligió.** Si edita la respuesta, la frase cambia. Si no respondió o dijo
+   «No estoy seguro», la frase no le atribuye nada.
+10. **Rin no celebra** con «Llego con lo justo» ni con «A veces me falta», en ninguna pantalla que venga
+    después: ni `feliz`, ni `emocionado`, ni el gesto `celebrar`.
 
 ---
 
-## 2. Las 3 preguntas nuevas
+## 2. Las dos primeras preguntas
 
-Van en este orden. La sección 4 explica qué cambia frente a la tarjeta.
+**Orden.** Primero el objetivo, después «¿te alcanza?» y luego según el objetivo (contrato §2.5, DB11):
 
-### 2.1 ¿Estás pagando algo a cuotas o debes plata?
+| Objetivo | Después de «¿te alcanza?» |
+|---|---|
+| Organizar mis cuotas o Llegar al próximo pago | Pagos → ingresos → saldo |
+| Empezar a ahorrar o Entender mis gastos | Ingresos → saldo → pagos |
 
-Campo `debts` · se pueden marcar varias · **Ayuda bajo el título:** «Marca todo lo que tengas.»
+### 2.1 ¿Qué quieres resolver con tu plata hoy? (P01A)
 
-| Id | Valor | Opción | Ayuda de la opción | Frase de Rin | Emoción | Gesto |
-|---|---|---|---|---|---|---|
-| D0 | — | *Al entrar* | — | Te pregunto para saber por dónde empezar contigo. | `curioso` | sin gesto |
-| D1 | `tarjeta` | Una tarjeta de crédito | — | Listo, ya sé que usas tarjeta. Luego la agregas con calma. | `tranquilo` | `asentir` |
-| D2 | `cuotas` | Compras a cuotas | Celular, computador, ropa… | Las cuotas también cuentan. Luego las agregas una por una. | `tranquilo` | `asentir` |
-| D3 | `prestamo_banco` | Un préstamo de un banco | También de una cooperativa o financiera | Entendido. Luego lo agregas con los datos que tengas. | `tranquilo` | `asentir` |
-| D4 | `prestamo_informal` | Un préstamo de un particular | Familia, amigos, un prestamista o «gota a gota», con o sin intereses | Gracias por contarme. Vamos paso a paso, a tu ritmo. | `empatico` | `asentir` |
-| D5 | `ninguna` | Nada por ahora | — | Listo. Si más adelante cambia, lo anotas en Deudas. | `tranquilo` | `asentir` |
-| D6 | `null` | Prefiero omitir | — | Dale, seguimos. Cuéntame solo lo que quieras. | `tranquilo` | `asentir` |
+Campo `improveFirst` · una sola opción · siempre visible · «¡Hola! Soy Rin.» · **Bajo el título:** «Elige por
+dónde quieres empezar.»
 
-- `ninguna` va sola: al marcarla se desmarcan las demás, y al marcar otra se desmarca `ninguna`.
-- `prestamo_informal` incluye lo que se le debe a un familiar o a un amigo, aunque no cobre intereses.
-- Las frases no dicen que la deuda ya entró en las cuentas: aquí solo se marca el tipo, sin montos.
-- La pregunta no menciona topes ni Premium: las deudas son gratis y sin límite.
-
-### 2.2 ¿Te suele alcanzar hasta el siguiente ingreso?
-
-Campo `usuallyEnough` · una sola opción
-
-| Id | Valor | Opción | Frase de Rin | Emoción | Gesto |
-|---|---|---|---|---|---|
-| A0 | — | *Al entrar* | Responde como lo sientes: no es un examen. | `curioso` | sin gesto |
-| A1 | `si` | Sí | Entendido: te suele alcanzar hasta el próximo ingreso. | `tranquilo` | `asentir` |
-| A2 | `a_veces` | A veces | Hay veces que alcanza y otras que no. Lo miramos con calma. | `tranquilo` | `asentir` |
-| A3 | `casi_nunca` | Casi nunca | Te acompaño. Vamos un paso a la vez, sin afán. | `empatico` | `asentir` |
-| A4 | `null` | Prefiero omitir | Dale, seguimos. No tienes que contarme todo. | `tranquilo` | `asentir` |
-
-- Con `casi_nunca` Rin acompaña: nunca `feliz`, `emocionado` ni el gesto `celebrar`.
-- Con `si` tampoco celebra: Rin reconoce hábitos, no cuánta plata hay.
-
-### 2.3 ¿Qué quieres mejorar primero?
-
-Campo `improveFirst` · una sola opción · **Sale solo si la respuesta cambia algo visible** (sección 4)
-
-| Id | Valor | Opción | Frase de Rin | Emoción | Gesto |
-|---|---|---|---|---|---|
-| M0 | — | *Al entrar* | Elige una para empezar. Las demás también caben después. | `curioso` | sin gesto |
-| M1 | `gastos` | Entender mis gastos | Entendido: quieres tener más claros tus gastos. | `curioso` | `asentir` |
-| M2 | `ahorro` | Ahorrar | De a poquitos también vale. Vamos paso a paso. | `tranquilo` | `asentir` |
-| M3 | `deudas` | Manejar mis deudas | Cuenta conmigo para tus deudas, sin afán ni regaños. | `empatico` | `asentir` |
-| M4 | `aprender` | Aprender sobre plata | Te voy contando cosas cortas, en palabras simples. | `curioso` | `asentir` |
-| M5 | `null` | Prefiero omitir | Dale, seguimos. Lo vas descubriendo con el uso. | `tranquilo` | `asentir` |
-
----
-
-## 3. Frases para los pasos que ya existen
-
-### 3.1 ¿Cómo te entra la plata?
-
-Se conservan el título y las opciones de `income_step.dart`. La frase «Al entrar» de hoy pasa de 70
-caracteres; I0 la reemplaza y conserva para qué sirve y que es solo para planear. Las 5 formas de
-ingreso llevan la misma emoción a propósito: ninguna es mejor que otra. `feliz` es lo que ya hace la
-pantalla al marcar cualquier fuente: responde a que la persona contestó, no a cuánto gana.
-
-| Id | Valor (`IncomeKind`) | Opción | Frase de Rin | Emoción | Gesto |
-|---|---|---|---|---|---|
-| I0 | — | *Al entrar* | Así sé cuándo te entra plata. Es solo para planear. | `tranquilo` | sin gesto |
-| I1 | `sueldo` | Sueldo fijo | Si me dices tus días de pago, sé cuándo llega lo próximo. | `feliz` | `asentir` |
-| I2 | `comisiones` | Sueldo + comisiones | Una parte fija y otra que cambia: planeamos con las dos. | `feliz` | `asentir` |
-| I3 | `proyectos` | Por proyectos u honorarios | Unos meses entra más y otros menos. Planeamos con eso. | `feliz` | `asentir` |
-| I4 | `diario` | Por días o por apps | Tu plata se mueve día a día. Vamos a ese ritmo. | `feliz` | `asentir` |
-| I5 | `mesada` | Mesada o ayuda | Esa plata también cuenta y también se organiza. | `feliz` | `asentir` |
-
-### 3.2 ¿Cuánta plata tienes hoy, más o menos?
-
-| Id | Situación | Frase de Rin | Emoción | Gesto |
+| Id | Valor | Opción | Emoción | Gesto |
 |---|---|---|---|---|
-| S1 | Escribió un monto | Desde ahí empezamos a sumar y restar. | `tranquilo` | sin gesto |
+| M0 | — | *Al entrar* | `feliz` | `saludar` |
+| M1 | `llegar` | Llegar al próximo pago | `curioso` | `asentir` |
+| M2 | `deudas` | Organizar mis cuotas | `curioso` | `asentir` |
+| M3 | `ahorro` | Empezar a ahorrar | `curioso` | `asentir` |
+| M4 | `gastos` | Entender mis gastos | `curioso` | `asentir` |
 
-### 3.3 ¿Qué pagos fijos tienes?
+- Aquí Rin es grande y no tiene nota: el diseño no la trae. Lo que dice de cada objetivo está en la nota de la
+  pantalla siguiente (2.2).
+- Salidas: «Continuar» e «Ir a Inicio como invitado», que deja `improveFirst: null`.
+- `aprender` sigue siendo válido en el contrato, pero ninguna opción lo produce.
 
-| Id | Situación | Frase de Rin | Emoción | Gesto |
-|---|---|---|---|---|
-| P1 | Agregó un pago | Listo, ese pago ya quedó en tu lista. | `tranquilo` | sin gesto |
+### 2.2 ¿Te suele alcanzar la plata hasta tu próximo ingreso? (P01B)
+
+Campo `usuallyEnough` · una sola opción · la opción exacta se guarda **solo en el celular**
+(`usuallyEnoughChoice`)
+
+**Nota al entrar, según el objetivo:**
+
+| Id | Objetivo | Nota de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|
+| A0a | `deudas` | Con esto sabré cómo ayudarte a organizar tus cuotas. | `curioso` | sin gesto | Diseño |
+| A0b | `llegar` | Con esto sabré cómo ayudarte a llegar a tu próximo pago. | `curioso` | sin gesto | Nueva |
+| A0c | `ahorro` | Con esto sabré cómo ayudarte a empezar a ahorrar. | `curioso` | sin gesto | Nueva |
+| A0d | `gastos` | Con esto sabré cómo ayudarte a entender tus gastos. | `curioso` | sin gesto | Nueva |
+| A0e | `null` | Con esto sabré cómo ayudarte mejor. | `curioso` | sin gesto | Nueva |
+
+**Opciones:**
+
+| Id | Valor | En el celular | Opción | Frase de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|---|---|
+| A1 | `si` | `sobra` | Me suele sobrar | Listo: te suele sobrar algo hasta tu próximo ingreso. | `tranquilo` | `asentir` | Nueva |
+| A2 | `a_veces` | `justo` | Llego con lo justo | Entendido: llegas con lo justo. Lo miramos con calma. | `tranquilo` | `asentir` | Nueva |
+| A3 | `a_veces` | `falta` | A veces me falta | Gracias por contarme. Vamos un paso a la vez, sin afán. | `empatico` | `asentir` | Nueva |
+| A4 | `null` | `no_se` | No estoy seguro | Está bien no saberlo. Lo vamos mirando juntos. | `tranquilo` | `asentir` | Nueva |
+| A5 | `null` | `prefiero_no` | Prefiero no responder | Dale, seguimos. No tienes que contarme todo. | `tranquilo` | `asentir` | 0.6 |
+
+- «Llego con lo justo» y «A veces me falta» viajan igual (`a_veces`), pero son respuestas distintas: cada una
+  conserva su frase en P02A, P03B y P07B.
+- Con «Me suele sobrar» tampoco celebra: Rin reconoce hábitos, no cuánta plata hay.
+- `casi_nunca` sigue siendo válido en el contrato, sin opción en pantalla.
 
 ---
 
-## 4. Qué cambia frente a la tarjeta
+## 3. Pagos, ingresos, saldo y resumen
 
-Las tres mejoras se aprobaron el 13-dic. Salen del estudio de bienvenida del equipo, que ya comparó
-tres versiones y 54 preguntas.
+### 3.1 ¿Qué pagos tienes por delante? (P06A, P02A y P05A)
 
-| # | En la tarjeta | Queda así | Por qué |
+Ya no hay una pregunta aparte de deudas: las cuotas y la tarjeta se anotan como pagos.
+
+| Id | Opción | Ayuda de la opción | Qué guarda |
 |---|---|---|---|
-| 1 | «¿Tienes deudas, cuotas o tarjeta de crédito?» | «¿Estás pagando algo a cuotas o debes plata?» | Es la redacción que recomienda el estudio (§8). Mucha gente paga un celular a cuotas y no lo llama deuda. Los valores guardados no cambian |
-| 2 | Orden: deudas, qué mejorar, si alcanza | Orden: deudas, si alcanza, qué mejorar | Junta las dos preguntas sobre su situación y la bienvenida termina mirando hacia adelante |
-| 3 | «¿Qué quieres mejorar primero?» siempre sale | Sale solo si la respuesta cambia algo que la persona ve | El estudio pide no hacer preguntas que no cambien nada visible |
+| D1 | Cuotas | Moto, celular o préstamo | El pago en `commitments` y `cuotas` en `debts` |
+| D2 | Tarjeta de crédito | El pago que viene | El pago en `commitments` y `tarjeta` en `debts` |
+| D3 | Pagos fijos | Arriendo, servicios o internet | Solo el pago en `commitments` |
+| D4 | No tengo pagos pendientes | — | `commitments: []` y `debts: null`; en el celular, `paymentsReviewed: true` |
+| D5 | Lo reviso después | — | Los pagos que ya anotó, sin cambios; en el celular, `paymentsReviewed: false` |
 
-**Cómo se comprueba la mejora 3.** Las reglas del primer paso (`backend/src/reglas/perfil_inicial.json`, B02-6)
-reciben esta respuesta. La pregunta sale si, con las demás respuestas iguales, al menos dos opciones llevan a un
-primer paso distinto. Si no, no sale y se guarda `null`.
+- **No tener pagos pendientes no es no tener deudas:** desde aquí nunca sale `ninguna`.
+- Ninguna pantalla menciona topes ni Premium: las deudas son gratis y sin límite.
 
-**Deudas con familia o amigos.** También se decidió el 13-dic: deberle a un familiar o a un amigo, aunque
-no cobre intereses, es `prestamo_informal`. Como esa respuesta puede traer la lección L05 (crédito
-informal), B11-2a y B18-2 deben tener en cuenta que no siempre es un «gota a gota».
+**Nota de Rin.** Gana la primera fila que se cumple:
+
+| Id | Cuándo | Nota de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|
+| P0 | Todavía no hay pagos (P06A) | ¿Tienes algún pago pendiente? Si no, sigue con el próximo paso. | `tranquilo` | sin gesto | Diseño |
+| P1 | «Llego con lo justo» | Dijiste que llegas con lo justo. Veamos qué pagos vienen primero. | `tranquilo` | sin gesto | Diseño |
+| P2 | «Me suele sobrar» | Dijiste que te suele sobrar. Veamos qué pagos vienen primero. | `tranquilo` | sin gesto | Nueva |
+| P3 | «A veces me falta» | Dijiste que a veces te falta. Veamos qué pagos vienen primero. | `empatico` | sin gesto | Nueva |
+| P4 | «No estoy seguro», «Prefiero no responder» o sin respuesta | Veamos qué pagos vienen primero. | `tranquilo` | sin gesto | Nueva |
+
+### 3.2 ¿Cómo te entra la plata? (P02B y P06B)
+
+**Bajo el título:** «Elige todas tus fuentes de ingreso.» · se pueden marcar varias
+
+| Id | Valor | Opción | Frase de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|---|
+| I1 | `sueldo` | Sueldo | Dime cuándo llega lo próximo y planeamos hasta ese día. | `tranquilo` | `asentir` | Nueva |
+| I2 | `mesada` | Mesada o ayuda | Esa plata también cuenta y también se organiza. | `tranquilo` | `asentir` | 0.6 |
+| I3 | `proyectos` | Trabajo por mi cuenta | Unos meses entra más y otros menos. Planeamos con eso. | `tranquilo` | `asentir` | 0.6 |
+| I4 | `proyectos`, con el nombre «Otra fuente» | Otra fuente | Listo. Venga de donde venga, también se organiza. | `tranquilo` | `asentir` | Nueva |
+
+**¿Cuándo vuelves a recibir plata?**
+
+| Id | Opción | Qué guarda | Nota de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|---|
+| F1 | Una fecha | `payDays: [día]` en cada fuente marcada | Sin nota | — | — | — |
+| F2 | No tengo una fecha fija | `payDays: []` | Usaremos un periodo de referencia. Podrás ajustar la fecha después. | `tranquilo` | sin gesto | Diseño |
+
+- El diseño no trae nota al entrar a esta pantalla: sale solo al marcar algo.
+- F2 le gana a las frases de I1 a I4 mientras esté marcada.
+- Las cuatro fuentes llevan la misma emoción a propósito: ninguna es mejor que otra. En la 0.6 era `feliz`;
+  ahora «¿te alcanza?» va antes, y no se celebra después de «A veces me falta» (regla 10).
+- `comisiones` y `diario` siguen siendo válidos en el contrato; el diseño no los ofrece.
+
+### 3.3 ¿Cuánta plata tienes hoy? (P03A)
+
+**Bajo el título:** «Suma el efectivo y lo que tienes en tus cuentas. No incluyas el próximo pago.» · **Bajo el
+monto:** «Si hoy no tienes saldo, puedes poner $0.»
+
+| Id | Opción | Qué guarda |
+|---|---|---|
+| B1 | Un monto | `balance` con ese monto |
+| B2 | $0 | `balance: 0`. Es una respuesta: hoy no tiene plata |
+| B3 | Completar después | `balance: null`. No es $0 |
+
+**Nota de Rin.** Gana la primera fila que se cumple:
+
+| Id | Cuándo | Nota de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|
+| S1 | Ya anotó al menos una cuota | Incluye la plata que tienes para la cuota. Yo la descuento después. | `tranquilo` | sin gesto | Diseño |
+| S2 | Dijo «No tengo pagos pendientes» | Desde ahí empezamos a sumar y restar. | `tranquilo` | sin gesto | 0.6 |
+| S3 | Cualquier otro caso: pagos sin cuotas, o todavía no llega a Pagos | Incluye también la plata para tus pagos. Yo la descuento después. | `tranquilo` | sin gesto | Nueva |
+
+S3 hace falta porque con «Empezar a ahorrar» y «Entender mis gastos» el saldo se pregunta **antes** que los
+pagos: ahí todavía no hay ninguna cuota de la cual hablar.
+
+### 3.4 ¿Quedó todo bien? (P03B)
+
+**Nota de Rin (diseño):** «Puedes ver tu plan sin crear cuenta. Tu avance queda en este celular.» ·
+`tranquilo` · sin gesto
+
+| Fila | Qué muestra | Fuente |
+|---|---|---|
+| Tu objetivo | La opción de P01A, tal cual | Diseño |
+| Cómo sueles llegar | `justo`: «Con lo justo» | Diseño |
+| | `sobra`: «Me suele sobrar» · `falta`: «A veces me falta» · `no_se`: «No estoy seguro» | Nueva |
+| | `prefiero_no`: «Sin responder» | Nueva |
+| Próximo ingreso | Etiqueta «Próximo sueldo» si la única fuente es Sueldo | Diseño |
+| | Etiqueta «Próximo ingreso» con cualquier otra fuente o con varias | Nueva |
+| | Sin fecha: «Sin fecha fija» | Nueva |
+| Pagos o saldo pendientes | «Por completar», nunca $0 | Nueva |
+
+### 3.5 Resultado por organizar (P07B)
+
+| Id | Cuándo | Nota de Rin | Emoción | Gesto | Fuente |
+|---|---|---|---|---|---|
+| R1 | «A veces me falta» | Me dijiste que a veces te falta plata. ¿Quedó algún gasto por fuera? | `empatico` | sin gesto | Diseño |
+| R2 | Cualquier otra respuesta, o ninguna | ¿Quedó algún gasto por fuera? | `tranquilo` | sin gesto | Diseño, sin la primera frase |
+
+Los demás textos de las pantallas de resultado (P04A, P07A, P08A y P08B) están completos en el diseño: B04-2 los
+toma de ahí.
+
+---
+
+## 4. Qué cambia frente a la 0.6
+
+| # | En la 0.6 | En la 0.7 | Por qué |
+|---|---|---|---|
+| 1 | Orden: deudas, si alcanza, qué mejorar | Objetivo, si alcanza y después según el objetivo | Diseño aprobado y contrato §2.5 (DB11) |
+| 2 | «¿Qué quieres mejorar primero?» salía solo si cambiaba algo visible | «¿Qué quieres resolver con tu plata hoy?» sale siempre y es la primera | Ahora sí cambia algo que la persona ve: el orden de las preguntas |
+| 3 | Pregunta aparte: «¿Estás pagando algo a cuotas o debes plata?» | No existe. Cuotas, Tarjeta de crédito y Pagos fijos se anotan como pagos | Diseño aprobado |
+| 4 | Sí, A veces, Casi nunca, Prefiero omitir | Me suele sobrar, Llego con lo justo, A veces me falta, No estoy seguro, Prefiero no responder | Diseño aprobado. Los valores del contrato no cambian |
+| 5 | Objetivo «Aprender sobre plata» | «Llegar al próximo pago» (`llegar`) | Diseño aprobado |
+| 6 | Cinco formas de ingreso | Cuatro | Diseño aprobado |
+
+**Consecuencia para las lecciones.** La bienvenida ya no pregunta por préstamos informales, así que
+`prestamo_informal` no sale de aquí. La lección L05 (crédito informal) no puede depender de esta respuesta; lo
+ajusta Felipe en B18-2 y B11-1.
+
+**Traducción.** Cada pantalla traduce sus textos en `rinde/tool/l10n_mobile/`, como piden B02-2 y B02-3.
 
 ## 5. Por confirmar
 
-Nada de esto impide revisar los textos.
-
 | # | Duda | Quién | Mientras tanto |
 |---|---|---|---|
-| 1 | ¿Sirven el nombre «Un préstamo de un particular» y su ayuda? | Felipe y David | Se usan esos textos |
-| 2 | ¿Sirve el máximo de 70 caracteres con letra 1,3 en un teléfono real? Es un límite provisional | Nicolás | Ninguna frase lo pasa |
-| 3 | La app está en español, inglés y portugués. ¿Quién traduce estas frases en `rinde/tool/l10n_mobile`? | Nicolás | Solo español |
-| 4 | Rin en Saldo y Pagos cambia la decisión vigente de `rinde/docs/RIN_EN_MOBILE.md` (opción B) | Nicolás, en B02-4 | Frases listas; el dibujo lo decide él |
+| 1 | En Saldo, el diseño dice «No incluyas el próximo pago» y, debajo, «Incluye la plata que tienes para la cuota». «Próximo pago» se puede leer como la cuota: quien la quite del saldo la verá descontada dos veces. Propuesta: «No incluyas tu próximo ingreso.» | David | Queda el texto del diseño |
+| 2 | ¿Sirve el máximo de 70 caracteres con letra 1,3 en un teléfono real? | Nicolás, en B02-3 | Ninguna frase lo pasa |
