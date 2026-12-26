@@ -157,7 +157,7 @@ Ya no hay una pregunta aparte de deudas: las cuotas y la tarjeta se anotan como 
 
 ### 3.3 ¿Cuánta plata tienes hoy? (P03A)
 
-**Bajo el título:** «Suma el efectivo y lo que tienes en tus cuentas. No incluyas el próximo pago.» · **Bajo el
+**Bajo el título:** «Suma el efectivo y lo que tienes en tus cuentas. No incluyas tu próximo ingreso.» · **Bajo el
 monto:** «Si hoy no tienes saldo, puedes poner $0.»
 
 | Id | Opción | Qué guarda |
@@ -226,5 +226,5 @@ ajusta Felipe en B18-2 y B11-1.
 
 | # | Duda | Quién | Mientras tanto |
 |---|---|---|---|
-| 1 | En Saldo, el diseño dice «No incluyas el próximo pago» y, debajo, «Incluye la plata que tienes para la cuota». «Próximo pago» se puede leer como la cuota: quien la quite del saldo la verá descontada dos veces. Propuesta: «No incluyas tu próximo ingreso.» | David | Queda el texto del diseño |
+| 1 | Resuelta: en Saldo, «No incluyas el próximo pago» pasa a «No incluyas tu próximo ingreso.» para que nadie quite la plata de la cuota y Rinde la descuente dos veces | David, 26-dic-2026 | — |
 | 2 | ¿Sirve el máximo de 70 caracteres con letra 1,3 en un teléfono real? | Nicolás, en B02-3 | Ninguna frase lo pasa |
