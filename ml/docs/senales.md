@@ -133,7 +133,7 @@ orden de la sección 8.
 | Pago parcial de tarjeta | `pago_parcial_tarjeta` | `ml.comportamiento` | `11_comportamiento.sql` (B15-4) | ciclo del extracto vigente | 1 extracto vigente | Ninguna tarjeta tiene un extracto vigente | L01, por S10 (ver abajo) |
 | S01 gasto hormiga | `hormiga_n_30d`, `hormiga_acumulado_30d` | `ml.senales` | `12_detectores.sql` (B15-7) | 30 días | 10 gastos propios | Pocos gastos | L11 |
 | S02 cobro recurrente | `recurrentes_n` | `ml.senales` | `12_detectores.sql` (B15-8) | 2 meses | 2 ciclos del mismo cobro | Sin historia suficiente | L22 |
-| S10 pago parcial | `pago_parcial` | `ml.senales` | `13_senales.sql` | último ciclo vencido | — (nunca `NULL`) | Sin cuotas vencidas da `false`, no `NULL` | L01 |
+| S10 pago parcial | `pago_parcial` | `ml.senales` | `13_senales.sql` | última cuota vencida o extracto de tarjeta vigente | — (nunca `NULL`) | Sin cuotas vencidas ni extracto vigente da `false`, no `NULL` | L01 |
 | S12 varias deudas | `n_deudas_activas` | `ml.senales` | `13_senales.sql` | hoy | — (0 es un valor) | — | L02, L23, L24 |
 | S14 déficit | `deficit` | `ml.senales` | lo escribe el servidor (ver abajo) | hasta el próximo ingreso | ingreso y pagos anotados | El servidor no pudo calcular el libre | L08, L02 |
 | S15 ingreso variable | `ingreso_variable` | `ml.senales` | `13_senales.sql` | 3 meses | una fuente activa o `tipo_ingreso` | No dijo cómo le pagan | L09 |
@@ -171,8 +171,10 @@ Notas:
   antes del freno de B20-2b) no da error: se ignora. Límite conocido: si todas vencieron y lo abonado
   es justo un múltiplo de la cuota normal, la última a medias no se marca. «Parcial» es abonar una parte de la
   cuota que toca; **no abonar nada no es parcial** (eso es atraso, otra señal). En la beta S10 mira
-  solo cuentas a cuotas. La parte de tarjeta ya la calcula B15-4 en `pago_parcial_tarjeta`; la
-  suma B15-2a leyendo esa columna, sin repetir la regla.
+  cuentas a cuotas **y tarjetas**, como el catálogo v3.3 (§5.1, L01): B15-2a escribe
+  `ml.senales.pago_parcial` como `ml.v_reglas.pago_parcial OR COALESCE(pago_parcial_tarjeta, false)`,
+  sin repetir la regla de la tarjeta. En la tarjeta cuenta desde que abona una parte, aunque no haya
+  llegado la fecha límite: todavía está a tiempo de completar el pago.
 - **S18 meta sin aportes:** una meta es una vaca de una sola persona (`vacas.personal`, parche 021).
   `true` si tiene una meta y ningún aporte suyo en `vaca_aportes` en 30 días. Lo escribe B15-2a.
 - **S15 ingreso variable:** `true` si tiene una fuente activa de tipo `comisiones`, `proyectos` o
@@ -385,4 +387,4 @@ ordenar sus gastos»). Esta entrega queda pendiente de confirmación legal.
 - S14 no se recalcula en SQL: lo escribe el servidor.
 - `dias_hasta_ingreso` sale de los días de pago del perfil, no de `fuentes_ingreso`.
 - El perfil interno no se muestra en la app, pero se entrega explicado si la persona lo pide por la Ley 1581 (pendiente de confirmación legal).
-- S10 de la beta solo con cuentas a cuotas; S15 de la beta solo por lo declarado.
+- S10 de la beta con cuentas a cuotas y tarjetas (decisión de David, 26-dic-2026); S15 de la beta solo por lo declarado.
