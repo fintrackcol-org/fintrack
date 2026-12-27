@@ -15,7 +15,7 @@ export const CONTACT_EMAIL = 'rindeoficial@gmail.com';
  * Fecha de este texto, que aclara la versión vigente sin subir `LEGAL_VERSION` (PUB-14a). Con ella y la
  * fecha de aceptación se sabe qué texto leyó cada persona.
  */
-const TEXT_UPDATED = '[PENDIENTE: fecha de publicación]';
+const TEXT_UPDATED = '26 de diciembre de 2026';
 
 /** Domicilio, dirección y teléfono de los responsables (Decreto 1377 de 2013, art. 13). */
 const CONTACT_ADDRESS =
