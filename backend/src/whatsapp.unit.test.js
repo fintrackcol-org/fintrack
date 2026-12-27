@@ -4,7 +4,8 @@ import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { env } from './config/env.js';
 import { parseSpokenTransaction } from './services/entry-parser.js';
-import { sendText } from './services/whatsapp-client.service.js';
+import { MAX_AUDIO_BYTES } from './services/transcription.service.js';
+import { downloadMedia, sendText } from './services/whatsapp-client.service.js';
 import {
   REPLIES,
   STRANGER_DAILY_MAX,
@@ -17,11 +18,13 @@ import {
 
 const PHONE = '573001112233';
 const message = (text, id = 'wamid.1') => ({ id, from: PHONE, text });
+const voice = (id = 'wamid.1', mimeType = 'audio/ogg') => ({ ...message(null, id), audio: { id: 'media-1', mimeType } });
 
 /**
  * Servicio con repositorio en memoria.
  * @param {{ linked?: boolean, recent?: number, save?: (userId: string, input: object) => Promise<object>, income?: number, expense?: number, savings?: number, byCategory?: object[], summary?: (userId: string, query: object) => Promise<object>, plan?: object|(() => Promise<object>) }} [options]
  *   `plan`: lo que devuelve Mi plata; por defecto, sin configurar. `last`: el último movimiento del bot.
+ *   `said`: enciende la voz; es lo que se oye en la nota (un `Error` si Groq falla). `media`: lo que entrega Meta.
  * @returns {{ service: ReturnType<typeof createWhatsappService>, sent: string[], saved: object[], queries: object[], statuses: Array<[string, string]>, changes: object[] }}
  */
 function setup(options = {}) {
@@ -47,6 +50,10 @@ function setup(options = {}) {
   // Qué pasó con cada mensaje: [tipo, estado].
   const statuses = [];
   const changes = [];
+  // Antes de qué hora se buscó el último movimiento.
+  const asked = [];
+  // Audios pedidos a Meta y enviados a transcribir.
+  const heard = [];
   let sends = options.monthSends ?? 0;
   const service = createWhatsappService({
     repository: {
@@ -73,7 +80,10 @@ function setup(options = {}) {
         statuses.at(-1)[1] = status;
       },
     },
-    findLastFromBot: async () => options.last ?? null,
+    findLastFromBot: async (_userId, before) => {
+      asked.push(before);
+      return options.last ?? null;
+    },
     updateTransaction: async (_userId, _id, patch) => {
       changes.push(patch);
       return { ...options.last, ...patch, category: 'alimentacion' };
@@ -107,6 +117,17 @@ function setup(options = {}) {
       }),
     getPlan: typeof plan === 'function' ? plan : async () => plan,
     getLiquidity: async () => options.liquidity ?? { ready: false },
+    voiceEnabled: options.said !== undefined,
+    downloadMedia: async (id, maxBytes) => {
+      heard.push(['bajar', id, maxBytes]);
+      if (options.media instanceof Error) throw options.media;
+      return options.media === undefined ? Buffer.from('audio') : options.media;
+    },
+    transcribe: async (audio, mimeType) => {
+      heard.push(['oír', String(audio), mimeType]);
+      if (options.said instanceof Error) throw options.said;
+      return options.said;
+    },
     sendText: async (to, body) => {
       if (options.sendFails) throw new Error('Meta respondió 500');
       recipients.push(to);
@@ -118,7 +139,7 @@ function setup(options = {}) {
     now: () => new Date('2026-11-02T15:00:00Z'),
     dailyMax: 3,
   });
-  return { service, sent, saved, queries, mails, links, recipients, alerts, statuses, changes, sends: () => sends };
+  return { service, sent, saved, queries, mails, links, recipients, alerts, statuses, changes, asked, heard, sends: () => sends };
 }
 
 test('la copia del analizador es igual a la del frontend', async () => {
@@ -809,4 +830,133 @@ test('un aviso solo sale por WhatsApp dentro de la ventana de 24 h; si no, va po
   } finally {
     keys.forEach((key, i) => (env[key] = before[i]));
   }
+});
+
+test('extractMessages trae el audio con su formato sin parámetros (B07-1)', () => {
+  const messages = [
+    { id: 'm1', from: '57300', type: 'audio', audio: { id: 'a1', mime_type: 'audio/ogg; codecs=opus', voice: true } },
+    { id: 'm2', from: '57300', type: 'audio', audio: { id: 'a2' } },
+    { id: 'm3', from: '57300', type: 'audio' },
+    { id: 'm4', from: '57300', type: 'image', image: { id: 'i1', mime_type: 'image/jpeg' } },
+  ];
+  const payload = { entry: [{ changes: [{ value: { metadata: { phone_number_id: 'bot' }, messages } }] }] };
+  const found = extractMessages(payload, 'bot');
+  assert.deepEqual(found.map((m) => m.text), [null, null, null, null]);
+  assert.deepEqual(found[0].audio, { id: 'a1', mimeType: 'audio/ogg' });
+  assert.equal(found[1].audio.id, 'a2');
+  assert.deepEqual(found.map((m) => 'audio' in m), [true, true, false, false]);
+});
+
+test('downloadMedia pide la dirección y baja el archivo con el token, sin pasar del tamaño', async () => {
+  const run = async (info, file = 'audio', status = 200) => {
+    const calls = [];
+    const http = async (url, init) => {
+      calls.push([url, init.headers.Authorization]);
+      return calls.length === 1 ? Response.json(info, { status }) : new Response(file);
+    };
+    return { result: await downloadMedia('a/1', 5, http), calls };
+  };
+  const auth = `Bearer ${env.whatsappAccessToken}`;
+  const ok = await run({ url: 'https://lookaside.fbsbx.com/x', file_size: '5' });
+  assert.equal(String(ok.result), 'audio');
+  assert.deepEqual(ok.calls, [
+    [`https://graph.facebook.com/v25.0/a%2F1?phone_number_id=${env.whatsappPhoneNumberId}`, auth],
+    ['https://lookaside.fbsbx.com/x', auth],
+  ]);
+  const big = await run({ url: 'https://lookaside.fbsbx.com/x', file_size: 6 });
+  assert.deepEqual([big.result, big.calls.length], [null, 1], 'si ya se sabe que pesa mucho, no se baja');
+  assert.equal((await run({ url: 'https://lookaside.fbsbx.com/x' }, 'audios')).result, null);
+  await assert.rejects(run({ error: { code: 100 } }, 'x', 400), /Meta respondió 400 \(100\)/);
+});
+
+test('una nota de voz queda igual que el mismo mensaje escrito y dice lo que entendió (B07-1)', async () => {
+  for (const [said, options] of [
+    ['Almuerzo quince mil.', {}],
+    ['Me pagaron 1,2 millones ayer.', { plan: GOAL_PLAN }],
+    ['¿Cómo voy?', { plan: GOAL_PLAN }],
+    ['¿Cuánto he gastado?', { expense: 5000, byCategory: [{ category: 'alimentacion', total: 5000 }] }],
+    ['Taxi 12 mil y pan 3 mil.', {}],
+    ['Corregir almuerzo 18 mil.', { last: MOVEMENT }],
+    ['Corregir, 18 mil.', { last: MOVEMENT }],
+    ['Borrar.', {}],
+    ['Carro 50 millones.', {}],
+    ['Sí, carro 50 millones.', {}],
+  ]) {
+    const spoken = setup({ ...options, said });
+    const typed = setup(options);
+    const sentAt = new Date('2026-11-02T14:00:00Z');
+    await spoken.service.handleMessage({ ...voice(), sentAt });
+    await typed.service.handleMessage({ ...message(said), sentAt });
+    assert.deepEqual(spoken.saved, typed.saved, said);
+    assert.deepEqual(spoken.changes, typed.changes, said);
+    assert.deepEqual(spoken.asked, /corregir|borrar/i.test(said) ? [sentAt] : [], said);
+    assert.deepEqual(spoken.sent, [`Entendí: "${said}"\n${typed.sent[0]}`]);
+    assert.deepEqual(spoken.statuses, [['voz', 'atendido']]);
+    assert.deepEqual(spoken.heard, [['bajar', 'media-1', MAX_AUDIO_BYTES], ['oír', 'audio', 'audio/ogg']]);
+  }
+});
+
+test('si Meta reenvía la nota de voz, no se baja ni se transcribe otra vez', async () => {
+  const bot = setup({ said: 'almuerzo 15 mil' });
+  await bot.service.handleMessage(voice());
+  await bot.service.handleMessage(voice());
+  assert.deepEqual([bot.saved.length, bot.heard.length, bot.sent.length], [1, 2, 1]);
+});
+
+test('una nota de voz que no se entiende o que falla responde claro y no guarda nada', async () => {
+  for (const [options, note, reply, status, steps] of [
+    [{ said: '' }, voice(), REPLIES.voiceUnclear, 'atendido', 2],
+    [{ said: 'x' }, voice('m', 'audio/amr'), REPLIES.voiceUnclear, 'atendido', 0],
+    [{ said: 'x' }, voice('m', 'toString'), REPLIES.voiceUnclear, 'atendido', 0],
+    [{ said: 'x', media: null }, voice(), REPLIES.voiceTooLong, 'atendido', 1],
+    [{ said: 'x', media: new Error('Meta respondió 404') }, voice(), REPLIES.voiceFailed, 'falla', 1],
+    [{ said: new Error('sin Groq') }, voice(), REPLIES.voiceFailed, 'falla', 2],
+  ]) {
+    const bot = setup(options);
+    await logged('error', () => bot.service.handleMessage(note));
+    assert.deepEqual(bot.sent, [reply]);
+    assert.deepEqual(bot.statuses, [['voz', status]]);
+    assert.deepEqual([bot.saved.length, bot.heard.length], [0, steps]);
+  }
+});
+
+test('si no se pudo guardar lo dicho, el log no lleva lo que dijo la persona', async () => {
+  const save = async () => {
+    throw new Error('sin base');
+  };
+  const bot = setup({ said: 'regalo secreto 15 mil', save });
+  const lines = await logged('error', () => bot.service.handleMessage(voice()));
+  assert.deepEqual(bot.sent, [REPLIES.failed]);
+  assert.deepEqual(bot.statuses, [['voz', 'falla']]);
+  assert.doesNotMatch(lines.join(), /secreto/);
+});
+
+test('la voz no se escucha si está apagada, sin cupo, sin conectar o sin acceso', async () => {
+  const off = setup();
+  await off.service.handleMessage(voice());
+  assert.deepEqual([off.sent, off.statuses, off.heard], [[REPLIES.textOnly], [['otro', 'atendido']], []]);
+
+  const said = 'almuerzo 15 mil';
+  for (const [options, sent] of [
+    [{ recent: 3 }, [REPLIES.dailyLimit]],
+    [{ recent: 4 }, []],
+    [{ linked: false }, [REPLIES.unlinked]],
+    [{ access: 'rechazado' }, []],
+    [{ monthlyMax: 5, monthSends: 5 }, []],
+  ]) {
+    const bot = setup({ said, ...options });
+    await logged('warn', () => bot.service.handleMessage(voice()));
+    assert.deepEqual([bot.sent, bot.heard, bot.saved], [sent, [], []]);
+  }
+
+  const photo = setup({ said });
+  await photo.service.handleMessage(message(null));
+  assert.deepEqual([photo.sent, photo.statuses], [[REPLIES.textAndVoice], [['otro', 'atendido']]]);
+});
+
+test('una nota de voz muy hablada repite solo el comienzo y la respuesta cabe en WhatsApp', async () => {
+  const bot = setup({ said: `carro 50 millones ${'bla '.repeat(2000)}` });
+  await bot.service.handleMessage(voice());
+  assert.match(bot.sent[0], /^Entendí: "carro 50 millones [bla ]+…"\n¿Seguro que son/);
+  assert.ok(bot.sent[0].length < 4096, String(bot.sent[0].length));
 });

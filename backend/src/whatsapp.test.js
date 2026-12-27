@@ -12,6 +12,8 @@ Object.assign(process.env, {
   WHATSAPP_APP_SECRET: SECRET,
   WHATSAPP_VERIFY_TOKEN: VERIFY,
   WHATSAPP_BOT_NUMBER: '15551234567',
+  WHATSAPP_VOICE_ENABLED: 'true',
+  GROQ_API_KEY: 'clave-de-prueba',
   AI_API_KEY: '',
 });
 const { createApp } = await import('./app.js');
@@ -31,7 +33,18 @@ const TEST_DOMAIN = '@whatsapp-test.fintrack.test';
 const realFetch = globalThis.fetch;
 /** Mensajes que el bot le habría enviado a Meta. */
 const outbox = [];
+/** Lo que se oye en cada nota de voz, por el id de su audio, y los audios que llegaron a Groq. */
+const spoken = new Map();
+const transcribed = [];
 globalThis.fetch = async (url, init) => {
+  const media = /^https:\/\/graph\.facebook\.com\/v25\.0\/(media-[^?]+)\?phone_number_id=123456$/.exec(url);
+  if (media) return Response.json({ url: `https://lookaside.fbsbx.com/${media[1]}`, file_size: 9 });
+  if (String(url).startsWith('https://lookaside.fbsbx.com/')) return new Response(String(url).split('/').pop());
+  if (String(url).startsWith('https://api.groq.com/')) {
+    const file = init.body.get('file');
+    transcribed.push([file.name, await file.text()]);
+    return Response.json({ text: spoken.get(await file.text()) });
+  }
   if (!String(url).startsWith('https://graph.facebook.com/')) return realFetch(url, init);
   outbox.push(JSON.parse(init.body));
   return new Response('{}', { status: 200 });
@@ -508,4 +521,39 @@ test('una reacción no recibe respuesta ni cuenta como mensaje', options, async 
   assert.equal(outbox.filter((m) => m.to === phone).length, 1);
   const { rows: found } = await pool.query('SELECT count(*)::int AS n FROM whatsapp_mensajes WHERE usuario_id = $1', [user.id]);
   assert.equal(found[0].n, 1);
+});
+
+test('una nota de voz por el webhook queda igual que el texto, una sola vez y sin guardar lo dicho (B07-1)', options, async () => {
+  const user = await createUser();
+  const phone = randomPhone();
+  await pool.query('INSERT INTO whatsapp_vinculos (usuario_id, telefono) VALUES ($1, $2)', [user.id, phone]);
+  const mediaId = `media-${randomUUID()}`;
+  spoken.set(mediaId, ' Almuerzo 15 mil ayer. ');
+  const note = incoming(phone, '');
+  const [message] = note.entry[0].changes[0].value.messages;
+  Object.assign(message, { type: 'audio', audio: { id: mediaId, mime_type: 'audio/ogg; codecs=opus', voice: true } });
+
+  await withServer(async (base) => {
+    await postWebhook(base, note);
+    await postWebhook(base, note); // Meta lo reenvía
+    const heard = await waitReply(phone);
+    await postWebhook(base, incoming(phone, 'Almuerzo 15 mil ayer.'));
+    assert.equal(heard, `Entendí: "Almuerzo 15 mil ayer."\n${await waitReply(phone, 2)}`);
+  });
+
+  assert.deepEqual(transcribed.filter(([, audio]) => audio === mediaId), [['voz.ogg', mediaId]]);
+  const { rows: saved } = await pool.query(
+    `SELECT descripcion, monto::float8 AS monto, tipo, fecha::text, categoria_id, origen
+     FROM transacciones WHERE usuario_id = $1`,
+    [user.id],
+  );
+  assert.equal(saved.length, 2);
+  assert.equal(saved[0].monto, 15000);
+  assert.deepEqual(saved[0], saved[1]);
+  const { rows: claimed } = await pool.query(
+    'SELECT * FROM whatsapp_mensajes WHERE usuario_id = $1 ORDER BY created_at',
+    [user.id],
+  );
+  assert.deepEqual(claimed.map((m) => [m.tipo, m.estado]), [['voz', 'atendido'], ['texto', 'atendido']]);
+  assert.doesNotMatch(JSON.stringify(claimed), /almuerzo/i);
 });

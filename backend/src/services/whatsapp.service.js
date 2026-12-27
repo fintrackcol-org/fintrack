@@ -12,13 +12,14 @@ import { liquidityLine } from './liquidity.logic.js';
 import { sendEmail } from './mail.service.js';
 import { getLiquidity } from './liquidity.service.js';
 import { getPlan } from './money-plan.service.js';
+import { AUDIO_TYPES, MAX_AUDIO_BYTES, transcribeAudio } from './transcription.service.js';
 import {
   create as createTransaction,
   remove as removeTransaction,
   summary as summarizePeriod,
   update as updateTransaction,
 } from './transactions.service.js';
-import { sendText } from './whatsapp-client.service.js';
+import { downloadMedia, sendText } from './whatsapp-client.service.js';
 import { categoryText, currentRegion, dateLocale, formatMoney, t, withRegion } from '../i18n/index.js';
 
 /** Minutos que dura el código para vincular; la pantalla de Cuenta dice lo mismo. */
@@ -39,6 +40,9 @@ const LOG_EVERY = 50;
 const MESSAGE_ID_MAX = 128;
 /** Un mensaje más viejo es un reenvío tardío de Meta y se descarta; los ids se guardan 62 días. */
 const MESSAGE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** De lo dicho en una nota de voz: cuánto se lee (la respuesta no puede pasar de 4096) y cuánto se repite. */
+const SPOKEN_MAX = 3000;
+const QUOTE_MAX = 200;
 
 const ACCESS = { aprobado: 'approved', pendiente: 'pending', rechazado: 'rejected' };
 const ACCESS_TO_DB = { approved: 'aprobado', rejected: 'rechazado' };
@@ -66,6 +70,10 @@ export const REPLIES = {
   get invalidCode() { return t('Ese código no es válido o ya venció. Genera uno nuevo en Rinde, en Cuenta.'); },
   get taken() { return t('Este número ya está conectado a otra cuenta de Rinde.'); },
   get textOnly() { return t('Por ahora solo leo mensajes de texto. Prueba con "almuerzo 15 mil".'); },
+  get textAndVoice() { return t('Por ahora leo texto y notas de voz. Prueba con "almuerzo 15 mil".'); },
+  get voiceUnclear() { return t('No entendí esa nota de voz. Grábala de nuevo o escríbelo, como "almuerzo 15 mil".'); },
+  get voiceTooLong() { return t('Esa nota de voz es muy larga. Graba una corta con un solo gasto o ingreso, como "almuerzo 15 mil".'); },
+  get voiceFailed() { return t('No pude escuchar tu nota de voz en este momento. Escríbelo o envíala de nuevo más tarde.'); },
   get noAmount() { return t('No encontré el monto. Prueba con algo como "almuerzo 15 mil".'); },
   get severalAmounts() { return t('Vi varios números. Escríbelo con un solo monto, como "almuerzos 24 mil".'); },
   get noDescription() { return t('¿En qué fue? Agrega una palabra, como "almuerzo 15 mil".'); },
@@ -165,14 +173,23 @@ export function maskPhone(phone) {
 }
 
 /**
+ * @typedef {object} IncomingMessage
+ * @property {string} id Id de Meta.
+ * @property {string|null} from Número, si Meta lo mandó.
+ * @property {string|null} [bsuid] Su identificador si usa nombre de usuario en WhatsApp.
+ * @property {string|null} text `null` si no es texto.
+ * @property {{ id: string, mimeType: string }} [audio] Solo en las notas de voz y los audios.
+ * @property {Date|null} [sentAt] `null` si Meta no mandó la hora.
+ */
+
+/**
  * Mensajes entrantes de un aviso de Meta. Los avisos de estado (entregado, leído) no traen ninguno, y
  * una reacción (un emoji sobre un mensaje) no es un mensaje que haya que atender.
  * @param {object} payload
  * @param {string|undefined} [phoneNumberId] Solo se aceptan los dirigidos a este número.
  * Desde 2026 Meta omite el número (`from`) de quien usa nombre de usuario en WhatsApp y solo manda su
  * identificador por negocio (BSUID, `from_user_id`): se acepta cualquiera de los dos.
- * @returns {Array<{ id: string, from: string|null, bsuid: string|null, text: string|null, sentAt: Date|null }>} `text` es
- *   `null` si no es texto; `sentAt`, si Meta no mandó la hora.
+ * @returns {Array<IncomingMessage>}
  */
 export function extractMessages(payload, phoneNumberId = env.whatsappPhoneNumberId) {
   const messages = [];
@@ -190,11 +207,16 @@ export function extractMessages(payload, phoneNumberId = env.whatsappPhoneNumber
           continue;
         }
         const seconds = Number(message.timestamp);
+        const audio = message.type === 'audio' ? message.audio : null;
         messages.push({
           id: message.id,
           from: phone || null,
           bsuid: typeof bsuid === 'string' ? bsuid : null,
           text: message.type === 'text' ? String(message.text?.body ?? '').trim() : null,
+          // `audio/ogg; codecs=opus` → `audio/ogg`.
+          ...(typeof audio?.id === 'string' && {
+            audio: { id: audio.id, mimeType: String(audio.mime_type).split(';')[0].trim() },
+          }),
           sentAt: seconds > 0 ? new Date(seconds * 1000) : null,
         });
       }
@@ -287,12 +309,15 @@ export function planProgress(plan) {
  * @param {typeof summarizePeriod} [deps.summarize]
  * @param {typeof getPlan} [deps.getPlan]
  * @param {typeof sendText} [deps.sendText]
+ * @param {typeof downloadMedia} [deps.downloadMedia]
+ * @param {typeof transcribeAudio} [deps.transcribe]
+ * @param {boolean} [deps.voiceEnabled] Si lee notas de voz.
  * @param {typeof findUserById} [deps.findUser]
  * @param {() => Date} [deps.now]
  * @param {number} [deps.dailyMax]
  * @param {number} [deps.monthlyMax]
  * @param {typeof sendEmail} [deps.sendEmail]
- * @returns {{ status: (userId: string) => Promise<object>, createLinkCode: (userId: string) => Promise<object>, unlink: (userId: string) => Promise<void>, handleMessage: (message: { id: string, from: string|null, bsuid?: string|null, text: string|null, sentAt?: Date|null }) => Promise<void>, handleWebhook: (payload: object) => Promise<void> }}
+ * @returns {{ status: (userId: string) => Promise<object>, createLinkCode: (userId: string) => Promise<object>, unlink: (userId: string) => Promise<void>, handleMessage: (message: IncomingMessage) => Promise<void>, handleWebhook: (payload: object) => Promise<void> }}
  */
 export function createWhatsappService(deps = {}) {
   const store = deps.repository ?? repo;
@@ -306,6 +331,9 @@ export function createWhatsappService(deps = {}) {
   const planOf = deps.getPlan ?? getPlan;
   const liquidityOf = deps.getLiquidity ?? getLiquidity;
   const send = deps.sendText ?? sendText;
+  const download = deps.downloadMedia ?? downloadMedia;
+  const transcribe = deps.transcribe ?? transcribeAudio;
+  const voiceEnabled = deps.voiceEnabled ?? env.whatsappVoiceEnabled;
   const findUser = deps.findUser ?? findUserById;
   const now = deps.now ?? (() => new Date());
   const dailyMax = deps.dailyMax ?? env.whatsappDailyMax;
@@ -751,8 +779,32 @@ export function createWhatsappService(deps = {}) {
   }
 
   /**
+   * Nota de voz: la pasa a texto y sigue el mismo camino que un mensaje escrito. La respuesta empieza con
+   * lo que entendió, para que se note un monto mal oído. Ni el audio ni lo dicho se guardan (B07-3 §6.6).
+   * @param {string} userId
+   * @param {IncomingMessage} message
+   * @param {boolean} isLast
+   * @returns {Promise<string>} Respuesta para el usuario.
+   * @throws {Error} Con `reply`, lo que se le responde, si Meta no entrega el audio o Groq falla.
+   */
+  async function registerVoice(userId, message, isLast) {
+    const { id: mediaId, mimeType } = message.audio;
+    if (!Object.hasOwn(AUDIO_TYPES, mimeType)) return REPLIES.voiceUnclear;
+    const text = await download(mediaId, MAX_AUDIO_BYTES)
+      .then((audio) => audio && transcribe(audio, mimeType))
+      .catch((err) => {
+        throw Object.assign(err, { reply: REPLIES.voiceFailed });
+      });
+    if (text === null) return REPLIES.voiceTooLong;
+    if (!text) return REPLIES.voiceUnclear;
+    const reply = await register(userId, { ...message, text: text.slice(0, SPOKEN_MAX) }, isLast);
+    const quote = text.length > QUOTE_MAX ? `${text.slice(0, QUOTE_MAX)}…` : text;
+    return `${t('Entendí: "{quote}"', { quote })}\n${reply}`;
+  }
+
+  /**
    * Procesa un mensaje y responde. Quien no está vinculado solo puede enviar su código.
-   * @param {{ id: string, from: string|null, bsuid?: string|null, text: string|null, sentAt?: Date|null }} message
+   * @param {IncomingMessage} message
    * @returns {Promise<void>}
    */
   async function handleMessage(message) {
@@ -786,20 +838,22 @@ export function createWhatsappService(deps = {}) {
 
   /**
    * Sigue con el mensaje de un número conectado, ya en la región de la persona.
-   * @param {{ id: string, text: string|null, sentAt?: Date|null }} message
+   * @param {IncomingMessage} message
    * @param {string} userId
    * @param {string} address A dónde se responde.
    * @returns {Promise<void>}
    */
   async function handleLinked(message, userId, address) {
     const { id: messageId, text } = message;
+    const isVoice = voiceEnabled && Boolean(message.audio);
+    const type = isVoice ? 'voz' : text === null ? 'otro' : 'texto';
     // A quien se le quitó el acceso no se le responde: cada respuesta se cobra.
     if ((await accessOf(userId)).access !== 'approved') return;
     const used = await store.countRecentMessages(userId);
     // Cada respuesta se cobra: el aviso va solo al primer mensaje de más (que queda contado) y los
     // siguientes se ignoran hasta que la ventana de 24 h libere cupo.
     if (used > dailyMax) return;
-    if (!(await store.claimMessage({ messageId, userId, type: text === null ? 'otro' : 'texto' }))) return;
+    if (!(await store.claimMessage({ messageId, userId, type }))) return;
     // La respuesta se aparta antes de procesar: nadie queda con un movimiento sin confirmar.
     const sending = await reserve(address, userId);
     if (!sending) {
@@ -812,10 +866,11 @@ export function createWhatsappService(deps = {}) {
     if (used === dailyMax) {
       status = 'aviso_tope';
       reply = REPLIES.dailyLimit;
-    } else if (text === null) {
-      reply = REPLIES.textOnly;
+    } else if (type === 'otro') {
+      reply = voiceEnabled ? REPLIES.textAndVoice : REPLIES.textOnly;
     } else {
-      reply = await register(userId, message, used + 1 >= dailyMax).catch((err) => {
+      const attend = isVoice ? registerVoice : register;
+      reply = await attend(userId, message, used + 1 >= dailyMax).catch((err) => {
         console.error(`No se pudo atender un mensaje de WhatsApp (${err.message})`);
         status = 'falla';
         return err.reply ?? REPLIES.failed;
