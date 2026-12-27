@@ -1,4 +1,5 @@
 import * as vacas from '../services/vacas.service.js';
+import { parseIdempotencyKey } from '../validators/money-profile.validator.js';
 import {
   parseCode,
   parseContribution,
@@ -22,13 +23,17 @@ export async function getVacas(req, res) {
 }
 
 /**
- * `POST /api/v1/vacas`: crea una vaca y responde 201 con su detalle.
+ * `POST /api/v1/vacas`: crea una vaca y responde 201 con su detalle. Con `Idempotency-Key`,
+ * repetirla no crea otra y responde la misma con `Idempotent-Replayed: true`.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @returns {Promise<void>}
  */
 export async function postVaca(req, res) {
-  res.status(201).json(await vacas.create(req.userId, parseNewVaca(req.body)));
+  const key = parseIdempotencyKey(req.get('Idempotency-Key'));
+  const { replayed, ...vaca } = await vacas.create(req.userId, parseNewVaca(req.body), key);
+  if (replayed) res.set('Idempotent-Replayed', 'true');
+  res.status(201).json(vaca);
 }
 
 /**

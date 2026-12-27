@@ -29,7 +29,7 @@ after(async () => {
 
 /**
  * Cliente de prueba: hace una petición a la API y devuelve el código y el cuerpo.
- * @typedef {(path: string, init?: { method?: string, body?: unknown, token?: string }) => Promise<{ status: number, body: object }>} Api
+ * @typedef {(path: string, init?: { method?: string, body?: unknown, token?: string, key?: string }) => Promise<{ status: number, body: object, replayed: string|null }>} Api
  */
 
 /**
@@ -40,17 +40,18 @@ after(async () => {
 async function withApi(fn) {
   const server = createApp().listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api/v1`;
-  const api = async (path, { method = 'GET', body, token } = {}) => {
+  const api = async (path, { method = 'GET', body, token, key } = {}) => {
     const res = await fetch(base + path, {
       method,
       headers: {
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: `Bearer ${token}` }),
+        ...(key && { 'Idempotency-Key': key }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null };
+    return { status: res.status, body: text ? JSON.parse(text) : null, replayed: res.headers.get('idempotent-replayed') };
   };
   try {
     await fn(api);
@@ -961,5 +962,93 @@ test('partes iguales no divisibles con ex miembros: la suma de pendientes es exa
     assert.deepEqual(s.quotas, [30001, 30000, 30000]);
     assert.equal(sumOf(s.pending), 100001 - 10000);
     assert.ok(s.pending.every(Number.isInteger));
+  });
+});
+
+test('crear con Idempotency-Key: repetirla no crea otra meta; sin llave, como siempre (B04-9)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const other = await newUser();
+    const create = (body, key, token = me.token) => api('/vacas', { method: 'POST', token, key, body });
+    const names = async (token = me.token) => (await api('/vacas', { token })).body.map((v) => v.name).sort();
+    const key = `meta-${randomUUID()}`;
+    const moto = { name: 'Moto', goal: 5000000, personal: true };
+
+    const first = await create(moto, key);
+    assert.equal(first.status, 201);
+    assert.equal(first.replayed, null);
+    assert.ok(!('replayed' in first.body), 'la marca va en la cabecera, no en el cuerpo');
+    const again = await create(moto, key);
+    assert.equal(again.status, 201);
+    assert.equal(again.replayed, 'true');
+    assert.deepEqual(again.body, first.body);
+
+    for (const change of [{ name: 'Carro' }, { goal: 1 }, { personal: false }]) {
+      const reused = await create({ ...moto, ...change }, key);
+      assert.equal(reused.status, 409);
+      assert.equal(reused.body.error.code, 'IDEMPOTENCY_KEY_REUSED');
+    }
+    assert.equal((await create(moto, 'corta')).status, 400);
+    assert.deepEqual(await names(), ['Moto']);
+
+    // Varias a la vez con la misma llave: una sola vaca (también en grupo).
+    const twin = `vaca-${randomUUID()}`;
+    const many = await Promise.all([1, 2, 3, 4, 5].map(() => create({ name: 'Paseo', goal: 900000 }, twin)));
+    assert.deepEqual(many.map((r) => r.status), [201, 201, 201, 201, 201]);
+    assert.equal(new Set(many.map((r) => r.body.id)).size, 1);
+    assert.equal(many.filter((r) => r.replayed === 'true').length, 4);
+
+    // La llave es de cada persona.
+    const theirs = await create(moto, key, other.token);
+    assert.equal(theirs.status, 201);
+    assert.equal(theirs.replayed, null);
+    assert.notEqual(theirs.body.id, first.body.id);
+
+    for (let i = 0; i < 2; i += 1) assert.equal((await create({ name: 'Viaje', goal: 100 })).status, 201);
+    assert.deepEqual(await names(), ['Moto', 'Paseo', 'Viaje', 'Viaje']);
+    assert.deepEqual(await names(other.token), ['Moto']);
+  });
+});
+
+test('crear con Idempotency-Key: el reintento no falla porque la fecha ya pasó, y un 422 deja la llave libre (B04-9)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const create = (body, key) => api('/vacas', { method: 'POST', token: me.token, key, body });
+    // Entre estas dos zonas hay 25 horas: el «hoy» de la primera siempre es un día pasado en la segunda.
+    const zone = (tz) => pool.query('UPDATE usuarios SET timezone = $2 WHERE id = $1', [me.id, tz]);
+    const dayIn = (tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    const meta = { name: 'Regalo', goal: 80000, deadline: dayIn('Pacific/Pago_Pago'), personal: true };
+    const key = `meta-${randomUUID()}`;
+
+    await zone('Pacific/Pago_Pago');
+    const first = await create(meta, key);
+    assert.equal(first.status, 201);
+    await zone('Pacific/Kiritimati');
+    const again = await create(meta, key);
+    assert.equal(again.status, 201);
+    assert.equal(again.replayed, 'true');
+    assert.equal(again.body.id, first.body.id);
+
+    const fresh = `meta-${randomUUID()}`;
+    const late = await create(meta, fresh);
+    assert.equal(late.status, 422);
+    assert.equal(late.body.error.details[0].field, 'deadline');
+    const fixed = await create({ ...meta, deadline: dayIn('Pacific/Kiritimati') }, fresh);
+    assert.equal(fixed.status, 201);
+    assert.equal(fixed.replayed, null);
+    assert.equal((await api('/vacas', { token: me.token })).body.length, 2);
+  });
+});
+
+test('crear con Idempotency-Key: una meta ya borrada no revive (B04-9)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const send = { method: 'POST', token: me.token, key: `meta-${randomUUID()}`, body: { name: 'Fondo', goal: 1000, personal: true } };
+    const first = await api('/vacas', send);
+    assert.equal((await api(`/vacas/${first.body.id}`, { method: 'DELETE', token: me.token })).status, 204);
+    const again = await api('/vacas', send);
+    assert.equal(again.status, 404);
+    assert.equal(again.body.error.code, 'NOT_FOUND');
+    assert.deepEqual((await api('/vacas', { token: me.token })).body, []);
   });
 });
