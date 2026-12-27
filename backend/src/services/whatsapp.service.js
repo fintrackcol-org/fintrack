@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { env, isAdminEmail } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { listCategories } from '../repositories/categories.repository.js';
+import { findLastFromBot } from '../repositories/transactions.repository.js';
 import { getTransactionAlert } from './budgets.service.js';
 import { findUserById } from '../repositories/users.repository.js';
 import * as repo from '../repositories/whatsapp.repository.js';
@@ -11,7 +12,12 @@ import { liquidityLine } from './liquidity.logic.js';
 import { sendEmail } from './mail.service.js';
 import { getLiquidity } from './liquidity.service.js';
 import { getPlan } from './money-plan.service.js';
-import { create as createTransaction, summary as summarizePeriod } from './transactions.service.js';
+import {
+  create as createTransaction,
+  remove as removeTransaction,
+  summary as summarizePeriod,
+  update as updateTransaction,
+} from './transactions.service.js';
 import { sendText } from './whatsapp-client.service.js';
 import { categoryText, currentRegion, dateLocale, formatMoney, t, withRegion } from '../i18n/index.js';
 
@@ -29,6 +35,10 @@ export const STRANGER_DAILY_MAX = 3;
 const WARN_RATIO = 0.8;
 /** Cada cuántas respuestas se deja el conteo del mes en los logs. */
 const LOG_EVERY = 50;
+/** Lo que cabe en `whatsapp_mensajes.mensaje_id`. */
+const MESSAGE_ID_MAX = 128;
+/** Un mensaje más viejo es un reenvío tardío de Meta y se descarta; los ids se guardan 62 días. */
+const MESSAGE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const ACCESS = { aprobado: 'approved', pendiente: 'pending', rechazado: 'rejected' };
 const ACCESS_TO_DB = { approved: 'aprobado', rejected: 'rechazado' };
@@ -46,10 +56,13 @@ const ANY_QUESTION = /\?|^¿?\s*(cuanto|cuanta|que|como|cual|how|what|which|quan
 export const BIG_AMOUNT = 5_000_000;
 /** "sí" (o "yes", "sim") al inicio del mensaje confirma un monto muy alto: "sí carro 50 millones". */
 const CONFIRM_PREFIX = /^\s*(s[ií]|yes|sim)(?![\p{L}\d])[\s,.:;!]*/iu;
+/** Órdenes sobre el último movimiento del bot: al inicio y como palabra completa («borrador 5 mil» es un gasto). */
+const CORRECT_ORDER = /^\s*(corregir|correct|corrigir)(?!\p{L})[\s,.:;!]*/iu;
+const DELETE_ORDER = /^\s*(borrar|delete|apagar)(?!\p{L})[\s,.:;!]*/iu;
 
 export const REPLIES = {
   get unlinked() { return t('Hola. Para usar este chat, conecta tu número en Rinde, en Cuenta → WhatsApp.'); },
-  get linked() { return t('Listo, tu número quedó conectado. Escríbeme algo como "almuerzo 15 mil".'); },
+  get linked() { return t('Listo, tu número quedó conectado. Escríbeme algo como "almuerzo 15 mil". Si te equivocas, escribe "corregir almuerzo 18 mil" o "borrar".'); },
   get invalidCode() { return t('Ese código no es válido o ya venció. Genera uno nuevo en Rinde, en Cuenta.'); },
   get taken() { return t('Este número ya está conectado a otra cuenta de Rinde.'); },
   get textOnly() { return t('Por ahora solo leo mensajes de texto. Prueba con "almuerzo 15 mil".'); },
@@ -58,13 +71,20 @@ export const REPLIES = {
   get noDescription() { return t('¿En qué fue? Agrega una palabra, como "almuerzo 15 mil".'); },
   get dailyLimit() { return t('Llegaste al límite de mensajes de hoy. Mañana sigo registrando.'); },
   get failed() { return t('No pude guardar ese movimiento. Inténtalo de nuevo en un momento.'); },
-  get help() { return t('Puedo decirte cómo vas hoy, tu saldo y tus gastos del mes. Prueba con "cómo voy", "cuánto tengo" o "cuánto he gastado".'); },
+  get help() { return t('Puedo decirte cómo vas hoy, tu saldo y tus gastos del mes. Prueba con "cómo voy", "cuánto tengo" o "cuánto he gastado". Para arreglar lo último que anotaste aquí, escribe "corregir almuerzo 18 mil" o "borrar".'); },
+  get nothingToCorrect() { return t('No encontré un movimiento reciente para corregir. Cámbialo en la app.'); },
+  get howToCorrect() { return t('Para corregir lo último que anotaste aquí, escríbelo completo y con un solo monto, como "corregir almuerzo 18 mil".'); },
+  get howToDelete() { return t('Para borrar lo último que anotaste aquí, escribe solo "borrar". No cambié nada.'); },
+  get bigCorrection() { return t('Para un monto tan alto, cámbialo en la app.'); },
+  get deleteFailed() { return t('No pude borrar ese movimiento. Inténtalo de nuevo en un momento.'); },
   get noPlan() { return t('Para decirte cómo vas hoy, primero cuéntame cómo te entra la plata en Rinde: {url}', { url: `${env.appUrl}/app/mi-plata` }); },
   get queryFailed() { return t('No pude consultar tus movimientos. Inténtalo de nuevo en un momento.'); },
   noMovements: (month) => t('En {month} aún no tienes movimientos.', { month }),
   noExpenses: (month) => t('En {month} aún no tienes gastos.', { month }),
   bigAmount: (amount, text) =>
     t('¿Seguro que son {amount}? Es un monto muy alto, revisa que no sobre un cero. Si está bien, envíalo de nuevo empezando con "sí", así: "sí {trim}".', { amount: money(amount), trim: text.trim() }),
+  bigAmountLast: (amount) =>
+    t('¿Seguro que son {amount}? Es un monto muy alto, revisa que no sobre un cero. Ya no te quedan registros por hoy: si está bien, anótalo en la app.', { amount: money(amount) }),
 };
 
 /**
@@ -145,12 +165,14 @@ export function maskPhone(phone) {
 }
 
 /**
- * Mensajes entrantes de un aviso de Meta. Los avisos de estado (entregado, leído) no traen ninguno.
+ * Mensajes entrantes de un aviso de Meta. Los avisos de estado (entregado, leído) no traen ninguno, y
+ * una reacción (un emoji sobre un mensaje) no es un mensaje que haya que atender.
  * @param {object} payload
  * @param {string|undefined} [phoneNumberId] Solo se aceptan los dirigidos a este número.
  * Desde 2026 Meta omite el número (`from`) de quien usa nombre de usuario en WhatsApp y solo manda su
  * identificador por negocio (BSUID, `from_user_id`): se acepta cualquiera de los dos.
- * @returns {Array<{ id: string, from: string|null, bsuid: string|null, text: string|null }>} `text` es `null` si no es texto.
+ * @returns {Array<{ id: string, from: string|null, bsuid: string|null, text: string|null, sentAt: Date|null }>} `text` es
+ *   `null` si no es texto; `sentAt`, si Meta no mandó la hora.
  */
 export function extractMessages(payload, phoneNumberId = env.whatsappPhoneNumberId) {
   const messages = [];
@@ -159,14 +181,21 @@ export function extractMessages(payload, phoneNumberId = env.whatsappPhoneNumber
       if (value?.metadata?.phone_number_id !== phoneNumberId) continue;
       const onlyContact = value?.contacts?.length === 1 ? value.contacts[0]?.user_id : undefined;
       for (const message of value?.messages ?? []) {
+        if (message?.type === 'reaction') continue;
         const phone = typeof message?.from === 'string' ? message.from.replace(/\D/g, '') : '';
         const bsuid = message?.from_user_id ?? onlyContact;
-        if (typeof message?.id !== 'string' || (!phone && typeof bsuid !== 'string')) continue;
+        if (!phone && typeof bsuid !== 'string') continue;
+        if (typeof message?.id !== 'string' || message.id.length > MESSAGE_ID_MAX) {
+          console.warn('WhatsApp: se descartó un mensaje con un id inválido');
+          continue;
+        }
+        const seconds = Number(message.timestamp);
         messages.push({
           id: message.id,
           from: phone || null,
           bsuid: typeof bsuid === 'string' ? bsuid : null,
           text: message.type === 'text' ? String(message.text?.body ?? '').trim() : null,
+          sentAt: seconds > 0 ? new Date(seconds * 1000) : null,
         });
       }
     }
@@ -250,6 +279,9 @@ export function planProgress(plan) {
  * @param {object} [deps]
  * @param {typeof repo} [deps.repository]
  * @param {typeof createTransaction} [deps.createTransaction]
+ * @param {typeof updateTransaction} [deps.updateTransaction]
+ * @param {typeof removeTransaction} [deps.removeTransaction]
+ * @param {typeof findLastFromBot} [deps.findLastFromBot] El movimiento que cambian «corregir» y «borrar».
  * @param {typeof getTransactionAlert} [deps.getTransactionAlert] Aviso del presupuesto (80 % / 100 %).
  * @param {typeof listCategories} [deps.listCategories]
  * @param {typeof summarizePeriod} [deps.summarize]
@@ -260,11 +292,14 @@ export function planProgress(plan) {
  * @param {number} [deps.dailyMax]
  * @param {number} [deps.monthlyMax]
  * @param {typeof sendEmail} [deps.sendEmail]
- * @returns {{ status: (userId: string) => Promise<object>, createLinkCode: (userId: string) => Promise<object>, unlink: (userId: string) => Promise<void>, handleMessage: (message: { id: string, from: string|null, bsuid?: string|null, text: string|null }) => Promise<void>, handleWebhook: (payload: object) => Promise<void> }}
+ * @returns {{ status: (userId: string) => Promise<object>, createLinkCode: (userId: string) => Promise<object>, unlink: (userId: string) => Promise<void>, handleMessage: (message: { id: string, from: string|null, bsuid?: string|null, text: string|null, sentAt?: Date|null }) => Promise<void>, handleWebhook: (payload: object) => Promise<void> }}
  */
 export function createWhatsappService(deps = {}) {
   const store = deps.repository ?? repo;
   const save = deps.createTransaction ?? createTransaction;
+  const edit = deps.updateTransaction ?? updateTransaction;
+  const erase = deps.removeTransaction ?? removeTransaction;
+  const lastFromBot = deps.findLastFromBot ?? findLastFromBot;
   const budgetAlert = deps.getTransactionAlert ?? getTransactionAlert;
   const categoriesOf = deps.listCategories ?? listCategories;
   const summarize = deps.summarize ?? summarizePeriod;
@@ -296,19 +331,31 @@ export function createWhatsappService(deps = {}) {
   }
 
   /**
-   * Envía una respuesta y la cuenta. Meta cobra cada una: al llegar al tope del mes no envía nada.
+   * Aparta una respuesta del tope del mes. Meta cobra cada una: al llegar al tope no se envía nada.
+   * @param {string} to
+   * @param {string|null} userId `null` si el número no está conectado.
+   * @returns {Promise<{ id: string, total: number }|null>} `null` si el tope del mes ya se alcanzó.
+   */
+  async function reserve(to, userId) {
+    const sending = await store.reserveSend({ userId, phoneHash: hashCode(to), max: monthlyMax });
+    if (!sending) console.warn(`WhatsApp: tope del mes alcanzado (${monthlyMax}); no se respondió`);
+    return sending;
+  }
+
+  /**
+   * Envía una respuesta ya apartada. Si Meta no la recibe, la devuelve al tope.
+   * @param {{ id: string, total: number }} sending
    * @param {string} to
    * @param {string} text
-   * @param {string|null} [userId] `null` si el número no está conectado.
-   * @returns {Promise<boolean>} `false` si el tope del mes ya se alcanzó.
+   * @returns {Promise<void>}
    */
-  async function deliver(to, text, userId = null) {
-    if ((await store.countMonthSends()) >= monthlyMax) {
-      console.warn(`WhatsApp: tope del mes alcanzado (${monthlyMax}); no se respondió`);
-      return false;
+  async function dispatch({ id, total }, to, text) {
+    try {
+      await send(to, text);
+    } catch (err) {
+      await store.releaseSend(id);
+      throw err;
     }
-    await send(to, text);
-    const total = await store.recordSend({ userId, phoneHash: hashCode(to) });
     const warnAt = Math.floor(monthlyMax * WARN_RATIO);
     if (total % LOG_EVERY === 0 || total === warnAt || total === monthlyMax) {
       console.info(`WhatsApp: ${total} de ${monthlyMax} respuestas este mes`);
@@ -324,6 +371,19 @@ export function createWhatsappService(deps = {}) {
         `El bot lleva ${total} de ${monthlyMax} respuestas este mes. Al llegar a ${monthlyMax} deja de responder.`,
       );
     }
+  }
+
+  /**
+   * Aparta y envía una respuesta.
+   * @param {string} to
+   * @param {string} text
+   * @param {string|null} [userId] `null` si el número no está conectado.
+   * @returns {Promise<boolean>} `false` si el tope del mes ya se alcanzó.
+   */
+  async function deliver(to, text, userId = null) {
+    const sending = await reserve(to, userId);
+    if (!sending) return false;
+    await dispatch(sending, to, text);
     return true;
   }
 
@@ -535,6 +595,7 @@ export function createWhatsappService(deps = {}) {
    * @param {string} text
    * @param {string} today AAAA-MM-DD.
    * @returns {Promise<string>} Respuesta para el usuario.
+   * @throws {Error} Con `reply`, lo que se le responde, si la consulta falla.
    */
   async function answer(userId, text, today) {
     const asked = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
@@ -544,32 +605,126 @@ export function createWhatsappService(deps = {}) {
     else if (EXPENSE_QUESTION.test(asked)) query = expensesReply;
     if (!query) return ANY_QUESTION.test(asked) ? REPLIES.help : REPLIES.noAmount;
     return query(userId, today).catch((err) => {
-      console.error(`No se pudo consultar el mes por WhatsApp (${err.message})`);
-      return REPLIES.queryFailed;
+      throw Object.assign(err, { reply: REPLIES.queryFailed });
     });
   }
 
   /**
-   * Registra un movimiento a partir del texto, o devuelve qué hace falta aclarar. El analizador
-   * trabaja con la fecha local del servidor: se le pasa el mediodía de hoy en Bogotá.
+   * Lee el texto con el analizador, que trabaja con la fecha local del servidor: se le pasa el
+   * mediodía de hoy en Bogotá.
+   * @param {string} text
+   * @param {string} today AAAA-MM-DD.
+   * @returns {ReturnType<typeof parseSpokenTransaction>}
+   */
+  function parse(text, today) {
+    return parseSpokenTransaction(text, new Date(`${today}T12:00:00`), {
+      // «almuerzo 15» son 15 mil solo en pesos; en dólares son 15.
+      smallMeansThousands: currentRegion().currency === 'COP',
+      receivedLabel: t('Pago recibido'),
+    });
+  }
+
+  /**
+   * Igual que al anotar en la app: avisa si el presupuesto llegó al 80 % o se pasó.
    * @param {string} userId
-   * @param {{ id: string, text: string }} message
+   * @param {object} transaction
+   * @returns {Promise<void>}
+   */
+  async function checkBudget(userId, transaction) {
+    await budgetAlert(userId, transaction).catch((err) => {
+      console.error(`No se pudo revisar el presupuesto por WhatsApp (${err.message})`);
+    });
+  }
+
+  /**
+   * @param {string} date AAAA-MM-DD.
+   * @param {string} today AAAA-MM-DD.
+   * @returns {string} « del {fecha}», o vacío si es de hoy.
+   */
+  const whenText = (date, today) => (date === today ? '' : t(' del {date}', { date }));
+
+  /**
+   * @param {{ type: string, amount: number, description: string, date: string }} movement
+   * @param {string} today AAAA-MM-DD.
+   * @returns {string} Por ejemplo: un gasto de $15.000 ("Almuerzo").
+   */
+  function describe({ type, amount, description, date }, today) {
+    return t('{what} de {amount} ("{description}"){when}', {
+      what: type === 'ingreso' ? t('un ingreso') : t('un gasto'),
+      amount: money(amount),
+      description,
+      when: whenText(date, today),
+    });
+  }
+
+  /**
+   * «corregir almuerzo 18 mil»: cambia el último movimiento del bot por lo que se escribió. Solo con
+   * el monto («corregir 18 mil»), lo demás queda igual (B07-3 §6.5).
+   * @param {string} userId
+   * @param {{ text: string, sentAt?: Date|null }} message
    * @returns {Promise<string>} Respuesta para el usuario.
    */
-  async function register(userId, { id, text }) {
+  async function correct(userId, { text, sentAt }) {
+    const today = todayIso(now());
+    const { amount, description, type, date, ambiguous } = parse(text.replace(CORRECT_ORDER, ''), today);
+    if (amount === null || ambiguous) return REPLIES.howToCorrect;
+    // Sin el «sí»: si entre la pregunta y la respuesta anota otra cosa, se corregiría la que no es.
+    if (amount >= BIG_AMOUNT) return REPLIES.bigCorrection;
+    const before = await lastFromBot(userId, sentAt ?? now());
+    if (!before) return REPLIES.nothingToCorrect;
+
+    const changes = description ? { amount, description, type, date } : { amount };
+    if (!description && date !== today) changes.date = date;
+    // Con la misma descripción se respeta la categoría: pudo elegirla la persona en la app.
+    if (description && description !== before.description) changes.category = null;
+    const after = await edit(userId, before.id, changes);
+    await checkBudget(userId, after);
+    return t('Corregí: era {before}; ahora es {after} en {name}.', {
+      before: describe(before, today),
+      after: describe(after, today),
+      name: await categoryName(userId, after.category),
+    });
+  }
+
+  /**
+   * «borrar»: borra el último movimiento del bot, igual que en la app. Con más palabras no borra ni
+   * anota nada: «borrar almuerzo 15 mil» no puede terminar en un gasto nuevo.
+   * @param {string} userId
+   * @param {{ text: string, sentAt?: Date|null }} message
+   * @returns {Promise<string>} Respuesta para el usuario.
+   * @throws {Error} Con `reply`, lo que se le responde, si no se pudo borrar.
+   */
+  async function removeLast(userId, { text, sentAt }) {
+    if (text.replace(DELETE_ORDER, '')) return REPLIES.howToDelete;
+    const last = await lastFromBot(userId, sentAt ?? now());
+    if (!last) return REPLIES.nothingToCorrect;
+    await erase(userId, last.id).catch((err) => {
+      throw Object.assign(err, { reply: REPLIES.deleteFailed });
+    });
+    return t('Borré {what}. Si no era ese, escríbelo de nuevo.', { what: describe(last, todayIso(now())) });
+  }
+
+  /**
+   * Registra, corrige o borra un movimiento a partir del texto, o devuelve qué hace falta aclarar.
+   * @param {string} userId
+   * @param {{ id: string, text: string, sentAt?: Date|null }} message
+   * @param {boolean} isLast Ya no le quedan mensajes para confirmar con «sí» (B07-3 R18b).
+   * @returns {Promise<string>} Respuesta para el usuario.
+   */
+  async function register(userId, message, isLast) {
+    const { id, text } = message;
+    if (CORRECT_ORDER.test(text)) return correct(userId, message);
+    if (DELETE_ORDER.test(text)) return removeLast(userId, message);
     const today = todayIso(now());
     // Sin estado: el "sí" viene en el mismo mensaje que el monto, no en uno aparte.
     const confirmed = CONFIRM_PREFIX.test(text);
-    const parsed = parseSpokenTransaction(
-      confirmed ? text.replace(CONFIRM_PREFIX, '') : text,
-      new Date(`${today}T12:00:00`),
-      // «almuerzo 15» son 15 mil solo en pesos; en dólares son 15.
-      { smallMeansThousands: currentRegion().currency === 'COP', receivedLabel: t('Pago recibido') },
-    );
+    const parsed = parse(confirmed ? text.replace(CONFIRM_PREFIX, '') : text, today);
     if (parsed.amount === null) return answer(userId, text, today);
     if (parsed.ambiguous) return REPLIES.severalAmounts;
     if (!parsed.description) return REPLIES.noDescription;
-    if (parsed.amount >= BIG_AMOUNT && !confirmed) return REPLIES.bigAmount(parsed.amount, text);
+    if (parsed.amount >= BIG_AMOUNT && !confirmed) {
+      return isLast ? REPLIES.bigAmountLast(parsed.amount) : REPLIES.bigAmount(parsed.amount, text);
+    }
 
     const saved = await save(userId, {
       amount: parsed.amount,
@@ -580,12 +735,9 @@ export function createWhatsappService(deps = {}) {
       // Como máximo 64 caracteres, igual que `transacciones.local_id`.
       localId: `wa-${hashCode(id).slice(0, 61)}`,
     });
-    // Igual que al anotar en la app: avisa si el presupuesto llegó al 80 % o se pasó.
-    await budgetAlert(userId, saved).catch((err) => {
-      console.error(`No se pudo revisar el presupuesto por WhatsApp (${err.message})`);
-    });
+    await checkBudget(userId, saved);
     const name = await categoryName(userId, saved.category);
-    const when = saved.date === today ? '' : t(' del {date}', { date: saved.date });
+    const when = whenText(saved.date, today);
     const what = saved.type === 'ingreso' ? t('un ingreso') : t('un gasto');
     const done = t('Guardé {what} de {amount}{when} en {name}.', { what, amount: money(saved.amount), when, name });
     // Lo guardado ya quedó: si el avance falla, se responde sin él.
@@ -600,11 +752,12 @@ export function createWhatsappService(deps = {}) {
 
   /**
    * Procesa un mensaje y responde. Quien no está vinculado solo puede enviar su código.
-   * @param {{ id: string, from: string|null, bsuid?: string|null, text: string|null }} message
+   * @param {{ id: string, from: string|null, bsuid?: string|null, text: string|null, sentAt?: Date|null }} message
    * @returns {Promise<void>}
    */
   async function handleMessage(message) {
-    const { from, bsuid = null, text } = message;
+    const { from, bsuid = null, text, sentAt } = message;
+    if (sentAt && now() - sentAt > MESSAGE_MAX_AGE_MS) return;
     // Se responde al número si Meta lo mandó; si no, al BSUID.
     const address = from ?? bsuid;
     const candidate = text?.toUpperCase() ?? '';
@@ -633,34 +786,46 @@ export function createWhatsappService(deps = {}) {
 
   /**
    * Sigue con el mensaje de un número conectado, ya en la región de la persona.
-   * @param {{ id: string, text: string|null }} message
+   * @param {{ id: string, text: string|null, sentAt?: Date|null }} message
    * @param {string} userId
    * @param {string} address A dónde se responde.
    * @returns {Promise<void>}
    */
   async function handleLinked(message, userId, address) {
-    const { text } = message;
+    const { id: messageId, text } = message;
     // A quien se le quitó el acceso no se le responde: cada respuesta se cobra.
     if ((await accessOf(userId)).access !== 'approved') return;
     const used = await store.countRecentMessages(userId);
-    if (used >= dailyMax) {
-      // Cada respuesta se cobra: el aviso va solo al primer mensaje de más (que queda contado) y
-      // los siguientes se ignoran hasta que la ventana de 24 h libere cupo.
-      if (used === dailyMax && (await store.claimMessage({ messageId: message.id, userId }))) {
-        await deliver(address, REPLIES.dailyLimit, userId);
-      }
+    // Cada respuesta se cobra: el aviso va solo al primer mensaje de más (que queda contado) y los
+    // siguientes se ignoran hasta que la ventana de 24 h libere cupo.
+    if (used > dailyMax) return;
+    if (!(await store.claimMessage({ messageId, userId, type: text === null ? 'otro' : 'texto' }))) return;
+    // La respuesta se aparta antes de procesar: nadie queda con un movimiento sin confirmar.
+    const sending = await reserve(address, userId);
+    if (!sending) {
+      await store.setMessageStatus(messageId, 'ignorado');
       return;
     }
-    if (!(await store.claimMessage({ messageId: message.id, userId }))) return;
-    if (text === null) {
-      await deliver(address, REPLIES.textOnly, userId);
-      return;
+
+    let status = 'atendido';
+    let reply;
+    if (used === dailyMax) {
+      status = 'aviso_tope';
+      reply = REPLIES.dailyLimit;
+    } else if (text === null) {
+      reply = REPLIES.textOnly;
+    } else {
+      reply = await register(userId, message, used + 1 >= dailyMax).catch((err) => {
+        console.error(`No se pudo atender un mensaje de WhatsApp (${err.message})`);
+        status = 'falla';
+        return err.reply ?? REPLIES.failed;
+      });
     }
-    const reply = await register(userId, { id: message.id, text }).catch((err) => {
-      console.error(`No se pudo registrar un mensaje de WhatsApp (${err.message})`);
-      return REPLIES.failed;
+    // Lo hecho ya quedó: si no se puede anotar el estado, igual se responde.
+    await store.setMessageStatus(messageId, status).catch((err) => {
+      console.error(`No se pudo anotar el estado de un mensaje de WhatsApp (${err.message})`);
     });
-    await deliver(address, reply, userId);
+    await dispatch(sending, address, reply);
   }
 
   /**

@@ -293,10 +293,14 @@ CREATE TABLE whatsapp_vinculos (
 );
 
 -- Meta puede reenviar un mensaje: la llave primaria impide procesarlo dos veces. No guarda el texto.
+-- `tipo` y `estado` son NULL en las filas de antes del parche 048.
 CREATE TABLE whatsapp_mensajes (
   mensaje_id VARCHAR(128) PRIMARY KEY,
   usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  tipo VARCHAR(5) NULL CHECK (tipo IN ('texto', 'voz', 'otro')),
+  estado VARCHAR(10) NULL
+    CHECK (estado IN ('pendiente', 'atendido', 'falla', 'aviso_tope', 'ignorado'))
 );
 CREATE INDEX idx_whatsapp_mensajes_usuario ON whatsapp_mensajes(usuario_id, created_at DESC);
 

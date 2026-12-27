@@ -121,7 +121,7 @@
   "Le pagué a {person}": "I paid {person}",
   "Le toca": "Their share",
   "Le toca {due} · ya retiró {withdrawn}": "Their share {due} · already withdrew {withdrawn}",
-  "Listo, tu número quedó conectado. Escríbeme algo como \"almuerzo 15 mil\".": "Done, your number is connected. Send me something like \"lunch 15\".",
+  "Listo, tu número quedó conectado. Escríbeme algo como \"almuerzo 15 mil\". Si te equivocas, escribe \"corregir almuerzo 18 mil\" o \"borrar\".": "Done, your number is connected. Send me something like \"lunch 15\". If you make a mistake, write \"correct lunch 18\" or \"delete\".",
   "Llegaste al límite de mensajes de hoy. Mañana sigo registrando.": "You reached today's message limit. I'll keep recording tomorrow.",
   "Llegaste al límite de {limit} preguntas por hoy. Vuelve mañana.": "You reached the limit of {limit} questions for today. Come back tomorrow.",
   "Lo que te entra sin fecha fija (proyectos, ventas sueltas) no lo contamos.": "Money that comes in without a fixed date (projects, one-off sales) isn't counted.",
