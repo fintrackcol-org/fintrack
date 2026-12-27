@@ -118,7 +118,8 @@ function horizonOf(incomeType, payDays, today) {
 }
 
 /**
- * R9, lo pagado de cada pago fijo: la suma de los gastos que lo pagan en un mes. Paga un gasto ya ocurrido
+ * R9, lo pagado de cada pago fijo: la suma de los gastos que lo pagan en un mes (el de una sola vez, desde ese
+ * mes en adelante). Paga un gasto ya ocurrido
  * (fecha ≤ hoy), sin enlace a deuda ni vaca, con el mismo nombre normalizado; si dos pagos fijos comparten
  * nombre, ningún gasto los paga (no se adivina cuál era). Es la única definición: la usan este número y el
  * plan de Mi plata.
@@ -144,14 +145,18 @@ export function paymentPools(commitments, expenses, today) {
     const name = normalizeDescription(c.name);
     let pool = 0n;
     if (names.get(name) === 1)
-      for (const e of paid) if (e.month === month && e.name === name) pool += e.amount;
+      for (const e of paid) {
+        // El de una sola vez también se paga después: no hay otro cobro con el que confundirlo (B04-8).
+        const covers = e.month === month || (c.frequency === 'once' && e.month > month);
+        if (covers && e.name === name) pool += e.amount;
+      }
     return pool;
   };
 }
 
 /**
- * R8 y R9, pagos fijos: cada cobro desde el día 1 del mes anterior (o desde su creación) hasta el corte,
- * menos lo pagado ese mes (`paymentPools`).
+ * R8 y R9, pagos fijos: cada cobro desde el día 1 del mes anterior (o desde su creación, salvo los de una
+ * sola vez) hasta el corte, menos lo pagado ese mes (`paymentPools`).
  * @param {object[]} commitments
  * @param {object[]} expenses
  * @param {string} today
@@ -169,7 +174,8 @@ function commitmentObligations(commitments, expenses, today, end, warnings) {
     if (amount <= 0n || !FREQUENCIES.has(c.frequency ?? 'monthly')) throw invalid();
     validDate(c.createdOn);
     if (c.startDate) validDate(c.startDate);
-    const from = c.createdOn > windowStart ? c.createdOn : windowStart;
+    // Un pago único anotado cuando ya había vencido se debe igual: cuenta desde su fecha, no desde su alta (B04-8).
+    const from = c.frequency !== 'once' && c.createdOn > windowStart ? c.createdOn : windowStart;
     const byMonth = new Map();
     for (const d of commitmentOccurrences(c, from, end)) {
       const m = d.slice(0, 7);

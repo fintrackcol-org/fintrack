@@ -8,12 +8,14 @@ import {
   getPlan,
   getProfile,
   postCommitment,
+  postFirstStep,
   postTutorial,
   postWelcome,
   putCommitment,
   putProfile,
   putSources,
 } from '../controllers/money-profile.controller.js';
+import { noStore } from '../controllers/liquidity.controller.js';
 import { requireAuth } from '../middlewares/auth.middleware.js';
 
 /**
@@ -28,6 +30,8 @@ import { requireAuth } from '../middlewares/auth.middleware.js';
  * - `GET /income/split?amount=` → cómo repartir un ingreso.
  * - `PUT /sources` → fuentes de ingreso (reemplaza todas).
  * - `POST /welcome` → guarda la bienvenida o la marca como omitida.
+ * - `POST /first-step` → el primer paso al cerrar la bienvenida (B02-7). `no-store` va antes de
+ *   `requireAuth` para que también salga en el 401.
  * - `POST /tutorial` → marca el tutorial de primera vez como visto (FT-0071).
  * - `POST /commitments` → crear un compromiso.
  * - `PUT /commitments/:id` → cambiarlo.
@@ -35,6 +39,7 @@ import { requireAuth } from '../middlewares/auth.middleware.js';
  */
 const router = Router();
 
+router.use('/first-step', noStore);
 router.use(requireAuth);
 router.get('/', getProfile);
 router.get('/plan', getPlan);
@@ -45,6 +50,7 @@ router.get('/income', getIncome);
 router.get('/income/split', getSplit);
 router.put('/sources', putSources);
 router.post('/welcome', postWelcome);
+router.post('/first-step', postFirstStep);
 router.post('/tutorial', postTutorial);
 router.post('/commitments', postCommitment);
 router.put('/commitments/:id', putCommitment);

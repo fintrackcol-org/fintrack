@@ -210,7 +210,7 @@ test('entrada: topes y campos; lo que sobra se ignora', () => {
   assert.deepEqual(invalid({ expenses: [null] }).length, 4);
   assert.deepEqual(invalid({ commitments: [null] }).includes('commitments[0].name'), true);
 
-  // «hoy», datos de cuenta, tarjeta y respuestas del primer paso no cambian nada ni dan error.
+  // «hoy», datos de cuenta y tarjeta no cambian nada ni dan error; las respuestas no cambian la cifra.
   const extra = {
     today: '2020-01-01',
     userId: 'x',
@@ -334,4 +334,42 @@ test('registros: ningún dato del invitado sale por el proceso, ni con un error 
     'el fallo queda registrado',
   );
   assert.doesNotMatch(out.join('\n'), /ZZ-PRUEBA|1234567/);
+});
+
+test('B04-8: un pago único del mes pasado que se paga este mes no se resta dos veces', () => {
+  const paid = (amount, date = '2026-12-16') => ({
+    commitments: [quota({ startDate: '2026-11-30', createdOn: '2026-12-01' })],
+    expenses: [spent({ description: 'Cuota del celular', amount, date, pendingMs: MIN })],
+  });
+  assert.equal(free(paid(180000)).free, 120000);
+  assert.equal(free(paid(80000)).free, 120000); // abono parcial: 220.000 menos los 100.000 que faltan
+  assert.equal(free(paid(180000, '2026-12-20')).free, 120000); // con fecha futura aún no paga
+  // Uno que se repite sigue exigiendo el mismo mes: el pago de diciembre no cubre el de noviembre.
+  const monthly = { ...paid(180000), commitments: [quota({ frequency: 'monthly', startDate: null, dayOfMonth: 30, createdOn: '2026-11-20' })] };
+  assert.equal(free(monthly).free, -60000);
+});
+
+test('B04-8: un pago único ya vencido al anotarlo se resta; los que se repiten cuentan desde su alta', () => {
+  assert.equal(free({ commitments: [quota({ startDate: '2026-12-10' })] }).free, 120000);
+  assert.equal(free({ commitments: [quota({ startDate: '2026-11-18', createdOn: '2026-11-23' })] }).free, 120000); // alta recortada a 31 días
+  assert.equal(free({ commitments: [quota({ startDate: '2026-10-31' })] }).free, 300000); // antes de la ventana de R8
+  assert.equal(free({ commitments: [quota({ frequency: 'monthly', startDate: null, dayOfMonth: 10 })] }).free, 300000);
+});
+
+test('B02-7: el primer paso del invitado sale de sus respuestas, sus pagos y la cifra', () => {
+  const step = (extra) => free(extra).firstStep;
+  const calm = { usuallyEnough: 'si', improveFirst: 'llegar' };
+  assert.equal(step(calm), 'repartir');
+  assert.equal(step({ ...calm, commitments: [] }), 'anotar');
+  assert.equal(step({ ...calm, balance: 120000 }), 'pagos'); // le faltan 60.000
+  assert.equal(step({ debts: ['prestamo_informal'] }), 'pagos');
+  assert.equal(step(), 'anotar'); // sin respuestas: la regla de respaldo
+  assert.equal(step({ usuallyEnough: null, debts: null, improveFirst: null }), 'anotar');
+  // Sin saldo: dice qué falta y el paso sale de las demás reglas, sin un cuarto perfil.
+  const noBalance = free({ ...calm, balance: null });
+  assert.deepEqual([noBalance.status, noBalance.missing, noBalance.firstStep], ['missing_data', ['balance'], 'repartir']);
+  // El perfil y su versión no salen.
+  assert.doesNotMatch(JSON.stringify(free({ ...calm, balance: 120000 })), /prioritario|perfil/i);
+  for (const [field, value] of [['improveFirst', 'todo'], ['usuallyEnough', 'no'], ['debts', []]])
+    assert.throws(() => free({ [field]: value }), (err) => err.statusCode === 422 && err.details[0].field === field, field);
 });

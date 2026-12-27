@@ -805,6 +805,15 @@ export const MIGRATIONS = [
       'ALTER TABLE perfiles_financieros ADD COLUMN IF NOT EXISTS perfil_reglas_version VARCHAR(20) NULL',
     ],
   },
+  {
+    id: '045_objetivo_llegar',
+    statements: [
+      `ALTER TABLE perfiles_financieros
+         DROP CONSTRAINT IF EXISTS perfiles_financieros_que_mejorar_check,
+         ADD CONSTRAINT perfiles_financieros_que_mejorar_check
+           CHECK (que_mejorar IN ('gastos', 'ahorro', 'deudas', 'aprender', 'llegar'))`,
+    ],
+  },
 ];
 
 /**

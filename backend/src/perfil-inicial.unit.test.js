@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { evaluarPerfil, primerPasoDe, VERSION_REGLAS } from './services/perfil-inicial.service.js';
 
-// Reglas del perfil interno inicial (B02-6, perfil-2 en B02-6b). El servidor las programa en B02-7: esta prueba trae
-// un evaluador de referencia, escrito tal cual dice perfil_inicial.json, y comprueba los casos.
+// Reglas del perfil interno inicial (B02-6, perfil-2 en B02-6b), con la misma función que usa el servidor (B02-7).
 
 const leer = (nombre) =>
   JSON.parse(readFileSync(new URL(`./reglas/${nombre}`, import.meta.url), 'utf8'));
@@ -16,53 +16,19 @@ const PERFILES = ['estable', 'por_organizar', 'prioritario'];
 const ORDEN_INGRESO = ['diario', 'proyectos', 'comisiones', 'mesada', 'sueldo'];
 const OPERADORES = ['es', 'incluye', 'minimo'];
 
-/**
- * La fuente de ingreso que cuenta: la más variable de las que tiene, o null sin fuentes.
- * @param {string[]} fuentes Tipo de cada fuente de ingreso.
- * @returns {string|null}
- */
-function ingresoQueCuenta(fuentes) {
-  return reglas.entradas.ingreso.ordenDeVariabilidad.find((tipo) => fuentes.includes(tipo)) ?? null;
-}
-
-/**
- * ¿Se cumple una condición? Solo los tres operadores de `comoSeLeeUnaCondicion`.
- * @param {{ campo: string, es?: unknown[], incluye?: string, minimo?: number }} condicion
- * @param {Record<string, unknown>} entradas
- * @returns {boolean}
- */
-function cumple(condicion, entradas) {
-  const valor = entradas[condicion.campo];
-  if ('es' in condicion) return condicion.es.includes(valor);
-  if ('incluye' in condicion) return Array.isArray(valor) && valor.includes(condicion.incluye);
-  if ('minimo' in condicion) return typeof valor === 'number' && valor >= condicion.minimo;
-  throw new Error(`Operador desconocido en ${JSON.stringify(condicion)}`);
-}
-
-/**
- * Evalúa las reglas en orden: gana la primera que se cumple.
- * @param {{ usuallyEnough: string|null, debts: string[]|null, improveFirst: string|null, pagosAnotados: number, fuentes: string[], faltante: number|null }} respuestas
- * @returns {{ ingreso: string|null, perfil: string, primerPaso: string, regla: string }}
- */
-function evaluar(respuestas) {
-  const entradas = { ...respuestas, ingreso: ingresoQueCuenta(respuestas.fuentes) };
-  const regla = reglas.reglas.find((r) => r.condiciones.every((c) => cumple(c, entradas)));
-  return {
-    ingreso: entradas.ingreso,
-    perfil: regla.perfil,
-    primerPaso: regla.primerPaso,
-    regla: regla.id,
-  };
-}
-
 test('cada caso da el perfil, el primer paso, la regla y el ingreso esperados', () => {
   for (const caso of casos) {
-    assert.deepEqual(evaluar(caso.entradas), caso.esperado, `${caso.id}: ${caso.descripcion}`);
+    assert.deepEqual(evaluarPerfil(caso.entradas), caso.esperado, `${caso.id}: ${caso.descripcion}`);
   }
 });
 
 test('las reglas están bien armadas: perfiles, primeros pasos, campos y operadores conocidos', () => {
   assert.equal(reglas.version, leer('perfil_inicial_casos.json').version);
+  assert.equal(VERSION_REGLAS, reglas.version);
+  assert.ok(reglas.version.length <= 20, 'cabe en perfil_reglas_version');
+  // Y cada perfil tiene un solo primer paso: el cierre guarda el perfil y de ahí saca el paso.
+  assert.equal(Object.keys(reglas.primerosPasos).length, PERFILES.length);
+  assert.deepEqual(PERFILES.map(primerPasoDe), ['repartir', 'anotar', 'pagos']);
   const ids = reglas.reglas.map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length, 'ids repetidos');
   for (const regla of reglas.reglas) {
@@ -111,15 +77,15 @@ test('cualquier combinación de respuestas da un perfil, sin errores, incluido o
           for (const f of fuentes)
             for (const faltante of faltantes) {
               const entradas = { usuallyEnough, debts, improveFirst, pagosAnotados, fuentes: f };
-              const r = evaluar({ ...entradas, faltante });
+              const r = evaluarPerfil({ ...entradas, faltante });
               assert.ok(PERFILES.includes(r.perfil));
               // «Qué quieres mejorar» y la forma de ingreso no cambian el perfil en esta versión.
-              const base = evaluar({ ...entradas, improveFirst: null, fuentes: [], faltante });
+              const base = evaluarPerfil({ ...entradas, improveFirst: null, fuentes: [], faltante });
               assert.equal(r.perfil, base.perfil);
               // Le falta plata para los pagos: siempre prioritario, diga lo que diga (B02-6b).
               if (faltante >= 0.01) assert.equal(r.perfil, 'prioritario');
               // Sin faltante, o sin cifra, decide lo mismo que perfil-1: el faltante solo suma.
-              else assert.equal(r.regla, evaluar({ ...entradas, faltante: 0 }).regla);
+              else assert.equal(r.regla, evaluarPerfil({ ...entradas, faltante: 0 }).regla);
               // Casi nunca le alcanza: siempre prioritario.
               if (usuallyEnough === 'casi_nunca') assert.equal(r.perfil, 'prioritario');
               // Préstamo informal: siempre prioritario (aprobado por David, 15-dic-2026).
@@ -136,7 +102,7 @@ test('cualquier combinación de respuestas da un perfil, sin errores, incluido o
     fuentes: [],
     faltante: null,
   };
-  assert.deepEqual(evaluar(nada), {
+  assert.deepEqual(evaluarPerfil(nada), {
     ingreso: null,
     perfil: 'por_organizar',
     primerPaso: 'anotar',
@@ -225,7 +191,7 @@ test('con solo las opciones del diseño se llega a los tres perfiles (B02-6b)', 
       for (const improveFirst of mejorar)
         for (const pagosAnotados of [0, 1])
           for (const faltante of [null, 0, 60000]) {
-            const r = evaluar({
+            const r = evaluarPerfil({
               usuallyEnough,
               debts,
               improveFirst,

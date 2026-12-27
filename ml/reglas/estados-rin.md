@@ -2,7 +2,7 @@
 
 Tarjeta **B10-2** · Sprint S1 · Dueño: Julián
 
-**Versión:** 0.6, para aprobar · **Fecha:** 14-dic-2026 · **Aprueba: Felipe**
+**Versión:** 0.7, para aprobar · **Fecha:** 25-dic-2026 · **Aprueba: Felipe**
 
 Esta es la única regla de cuándo cambia Rin en el Inicio y qué dice. La programan B10-3
 (`rinStateFor`) y B10-4c (la tarjeta), y la dibuja B10-6 (manual visual). César programa
@@ -39,9 +39,9 @@ Gana la primera fila que se cumple.
 
 | Id | Respuesta | Condición en `HomeView` |
 |---|---|---|
-| R1 | Sí | `HeroPlan` con `negative` o `short`, o `HeroMoney` con `money` menor que cero. Vale aunque los datos sean viejos |
-| R2 | No | `HeroPlan` con `free`, o `HeroMoney` con `money` de cero en adelante; en los dos casos sin `offline`, `stale` ni `loadError` |
-| R3 | No se sabe | Todo lo demás: cargando, sin conexión, datos viejos, error de carga o `HeroUnknown` |
+| R1 | Sí | `HeroPlan` con `negative` o `short`, `HeroFree` con `negative`, o `HeroMoney` con `money` menor que cero. Vale aunque los datos sean viejos |
+| R2 | No | `HeroPlan` con `free`, `HeroFree` sin `negative`, o `HeroMoney` con `money` de cero en adelante; en los tres casos sin `offline`, `stale` ni `loadError` |
+| R3 | No se sabe | Todo lo demás: cargando, sin conexión, datos viejos, error de carga, `HeroUnknown` o `HeroMissing` |
 
 **No decir el saldo (`noBalance`) es R3, no R2:** que falte el dato no quiere decir que no haya riesgo.
 
@@ -82,13 +82,13 @@ lección cuando cambie el plan.
 | E6 | Cuenta sin movimientos y datos al día: Rin recibe | `empty`, sin `stale` ni `loadError` | `feliz` | `saludar` | Calla; quedan los textos que ya tiene `HomeEmpty` |
 | E6b | Cuenta sin movimientos, con datos viejos o error de carga | `empty` con `stale` o `loadError` | `tranquilo` | sin gesto | Calla; quedan los textos que ya tiene `HomeEmpty` |
 | E7 | Plan en negativo y hay lección | `HeroPlan` con `negative` y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
-| E8 | No alcanza para los pagos y hay lección | `HeroPlan` con `short` y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
+| E8 | No alcanza para los pagos y hay lección | `HeroPlan` con `short` o `HeroFree` con `negative`, y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
 | E9 | Saldo bajo cero, sin plan, y hay lección | `HeroMoney` con `money` menor que cero y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
 | E10 | Pago en riesgo, sin lección que se pueda ofrecer | Pago en riesgo y no `hasOffer` | `empatico` | sin gesto | Calla |
-| E11 | No se sabe cuánta plata hay | `hero` es `HeroUnknown` | `tranquilo` | sin gesto | Calla |
-| E12 | Le alcanza y hay lección: Rin descubre un dato | `HeroPlan` con `free` y `hasOffer` | `curioso` | `asentir` | Encontré algo que te puede servir. ¿Te cuento en un minuto? |
+| E11 | No se sabe cuánta plata hay | `hero` es `HeroUnknown` o `HeroMissing` | `tranquilo` | sin gesto | Calla |
+| E12 | Le alcanza y hay lección: Rin descubre un dato | `HeroPlan` con `free` o `HeroFree` sin `negative`, y `hasOffer` | `curioso` | `asentir` | Encontré algo que te puede servir. ¿Te cuento en un minuto? |
 | E13 | Hay saldo, sin plan, y hay lección | `HeroMoney` y `hasOffer` | `curioso` | `asentir` | Encontré algo que te puede servir. ¿Te cuento en un minuto? |
-| E14 | Todo va según el plan: Rin reposa | `HeroPlan` con `free` y no `hasOffer` | `tranquilo` | sin gesto | Calla |
+| E14 | Todo va según el plan: Rin reposa | `HeroPlan` con `free` o `HeroFree` sin `negative`, y no `hasOffer` | `tranquilo` | sin gesto | Calla |
 | E15 | Hay saldo, sin plan ni lección | `HeroMoney` y no `hasOffer` | `tranquilo` | sin gesto | Calla |
 
 Los botones de la tarjeta no cambian: «Ver ahora», «Después» y «No me interesa».

@@ -42,6 +42,16 @@ python ml/run.py              # corre ml/sql
 python ml/run.py otra/carpeta # o la carpeta que le digas
 ```
 
+Las tablas del resultado van en el esquema `ml`. Mientras B15-2a no lo cree, créalo una vez en tu base local:
+
+```bash
+docker compose exec db psql -U fintrack -d fintrack -c "CREATE SCHEMA IF NOT EXISTS ml"
+```
+
+| Archivo | Qué deja |
+|---|---|
+| `11_comportamiento.sql` (B15-4) | `ml.comportamiento`: una fila por persona con `dias_sin_anotar`, `dias_hasta_ingreso` y `pago_parcial_tarjeta`. `NULL` es «no hay datos», nunca cero |
+
 Usa `127.0.0.1` y no `localhost`: en Windows, `localhost` tarda unos 20 segundos en cada conexión.
 
 Corre solo los `.sql` del primer nivel (no entra a subcarpetas), en orden de nombre y cada uno en su propia transacción. Si uno falla, se deshace ese archivo completo, dice cuál falló y se detiene. Imprime el archivo, las filas afectadas y los segundos; nunca muestra filas. En los errores solo sale el tipo y el código de Postgres (por ejemplo `InvalidTextRepresentation (SQLSTATE 22P02)`), porque el mensaje completo puede traer valores; para ver el detalle, corre ese archivo a mano en `psql` contra la base local.

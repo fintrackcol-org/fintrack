@@ -83,9 +83,27 @@ export async function getAdjustments(req, res) {
 export async function postWelcome(req, res) {
   const key = parseIdempotencyKey(req.get('Idempotency-Key'));
   const data = parseWelcome(req.body);
-  const { profile, replayed } = await moneyProfile.finishWelcome(req.userId, data, key, parseExpectedVersion(req.body));
+  // Aparte de `data`: la app la recalcula en cada intento y no puede entrar en la huella de la llave (B04-1 §2.5).
+  const balancePendingMs = req.body?.balancePendingMs ?? null;
+  const { profile, replayed } = await moneyProfile.finishWelcome(
+    req.userId,
+    data,
+    key,
+    parseExpectedVersion(req.body),
+    balancePendingMs,
+  );
   if (replayed) res.set('Idempotent-Replayed', 'true');
   res.json(profile);
+}
+
+/**
+ * `POST /api/v1/money-profile/first-step`: el primer paso al cerrar la bienvenida (B02-7).
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {Promise<void>}
+ */
+export async function postFirstStep(req, res) {
+  res.json(await moneyProfile.firstStep(req.userId));
 }
 
 /**

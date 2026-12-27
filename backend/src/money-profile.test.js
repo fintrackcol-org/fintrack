@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { createVerifiedSession } from './verified-session.helper.js';
 import { pool } from './config/db.js';
+import { guestFree } from './services/guest-free.service.js';
+import { addDays, todayIso } from './services/insights.service.js';
 
 // Estas pruebas usan la base de datos real: necesitan el esquema de `db/init/`.
 const { rows } = await pool.query("SELECT to_regclass('public.compromisos') AS tabla");
@@ -38,7 +40,7 @@ async function withApi(fn) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null };
+    return { status: res.status, headers: res.headers, body: text ? JSON.parse(text) : null };
   };
   try {
     await fn(api);
@@ -564,5 +566,192 @@ test('Mi plata: solo el gasto con el nombre exacto paga el pago fijo; aportes y 
     assert.deepEqual(after.pending, []);
     assert.equal(after.free, before.free, 'pagarlo no cambia lo libre: ya estaba apartado');
     assert.equal(await status(), 'pagado');
+  });
+});
+
+// B04-8: lo dicho como invitado conserva su hora y su día al guardarse en la cuenta (contrato B04-1 §2.5).
+const FREE_WELCOME = { incomeType: 'fecha_fija', payDays: [15, 30], balance: 300000 };
+const cuota = (startDate, createdOn) => ({
+  name: 'Cuota del celular',
+  amount: 180000,
+  frequency: 'once',
+  startDate,
+  ...(createdOn && { createdOn }),
+});
+
+test('B04-8: un gasto anterior al saldo no se resta y uno posterior sí, y la cuota vencida sigue contando', options, async () => {
+  await withApi(async (api) => {
+    const today = todayIso();
+    // [edad del gasto en ms, libre]; el saldo se dijo hace 30 s.
+    for (const [pendingMs, free] of [[50_000, 120000], [10_000, 112000]]) {
+      const token = await newUserToken();
+      const saved = await api('/money-profile/welcome', {
+        method: 'POST',
+        token,
+        body: { ...FREE_WELCOME, balancePendingMs: 30_000, commitments: [cuota(addDays(today, -2), addDays(today, -5))] },
+      });
+      assert.equal(saved.status, 200);
+      const expense = { type: 'gasto', amount: 8000, date: today, description: 'Almuerzo', category: 'alimentacion', pendingMs };
+      assert.equal((await api('/transactions', { method: 'POST', token, body: expense })).status, 201);
+      const { body } = await api('/liquidity/free', { token });
+      assert.equal(body.free, free, `gasto de hace ${pendingMs} ms`);
+      assert.ok(body.warnings.includes('overdue'), 'la cuota sale como atrasada');
+    }
+  });
+});
+
+test('B04-8: un pago único anotado cuando ya había vencido se resta, también sin fecha de alta', options, async () => {
+  await withApi(async (api) => {
+    const today = todayIso();
+    const yesterday = addDays(today, -1);
+    const viaWelcome = await newUserToken();
+    await api('/money-profile/welcome', { method: 'POST', token: viaWelcome, body: { ...FREE_WELCOME, commitments: [cuota(yesterday, today)] } });
+    const viaApp = await newUserToken();
+    await api('/money-profile/welcome', { method: 'POST', token: viaApp, body: FREE_WELCOME });
+    assert.equal((await api('/money-profile/commitments', { method: 'POST', token: viaApp, body: cuota(yesterday) })).status, 201);
+    for (const token of [viaWelcome, viaApp]) assert.equal((await api('/liquidity/free', { token })).body.free, 120000);
+  });
+});
+
+test('B04-8: el pago queda creado al empezar su día en la zona de la persona; sin fecha, ahora', options, async () => {
+  await withApi(async (api) => {
+    const { accessToken: token, user } = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+    await pool.query("UPDATE usuarios SET timezone = 'Asia/Tokyo' WHERE id = $1", [user.id]);
+    const createdOn = todayIso(new Date(), 'Asia/Tokyo'); // de noche en Colombia ya es mañana allá: igual se acepta
+    const res = await api('/money-profile/welcome', {
+      method: 'POST',
+      token,
+      body: { ...FREE_WELCOME, commitments: [{ ...ARRIENDO, createdOn }, { name: 'Celular', amount: 50000, dayOfMonth: 22 }] },
+    });
+    assert.equal(res.status, 200);
+    const { rows: found } = await pool.query(
+      `SELECT nombre, created_at, now() AS ahora FROM compromisos WHERE usuario_id = $1 ORDER BY nombre`,
+      [user.id],
+    );
+    assert.equal(found[0].created_at.toISOString(), new Date(`${createdOn}T00:00:00+09:00`).toISOString());
+    assert.ok(found[1].ahora - found[1].created_at < 60_000);
+  });
+});
+
+test('B04-8: sin `balancePendingMs`, repetir el mismo saldo no cambia su hora; `PUT /money-profile` lo ignora', options, async () => {
+  await withApi(async (api) => {
+    const token = await newUserToken();
+    const send = (body) => api('/money-profile/welcome', { method: 'POST', token, body });
+    const first = await send(FREE_WELCOME);
+    assert.equal((await send(FREE_WELCOME)).body.balanceAt, first.body.balanceAt);
+    const put = await api('/money-profile', { method: 'PUT', token, body: { ...FREE_WELCOME, balancePendingMs: 86_400_000 } });
+    assert.equal(put.body.balanceAt, first.body.balanceAt);
+    const older = await send({ ...FREE_WELCOME, balancePendingMs: 86_400_000 });
+    assert.ok(Math.abs(Date.now() - 86_400_000 - Date.parse(older.body.balanceAt)) < 60_000);
+    // Sin saldo no hay hora que guardar.
+    assert.equal((await send({ balancePendingMs: 1000, incomeType: 'sin_fecha' })).body.balanceAt, null);
+  });
+});
+
+test('primer paso: igual con y sin cuenta en los tres casos de Q04, y nunca sale el perfil (B02-7)', options, async () => {
+  const today = todayIso(new Date(), 'America/Bogota');
+  // Un día de pago lejos de hoy: la cuota de mañana cae siempre antes del próximo ingreso.
+  const sources = [{ kind: 'sueldo', name: 'Sueldo', payDays: [Number(addDays(today, 10).slice(8))] }];
+  const quota = { name: 'Cuota del celular', amount: 180000, frequency: 'once', startDate: addDays(today, 1), createdOn: today };
+  await withApi(async (api) => {
+    for (const [balance, usuallyEnough, debts, expected, profile] of [
+      [440000, 'si', null, 'repartir', 'estable'],
+      [300000, 'a_veces', ['cuotas'], 'anotar', 'por_organizar'],
+      [120000, 'a_veces', ['cuotas'], 'pagos', 'prioritario'],
+    ]) {
+      const session = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+      const token = session.accessToken;
+      const answers = { balance, usuallyEnough, debts, improveFirst: 'llegar', commitments: [quota] };
+      const welcome = await api('/money-profile/welcome', { method: 'POST', token, body: answers });
+      assert.equal(welcome.status, 200);
+      assert.equal(welcome.body.improveFirst, 'llegar');
+      assert.ok(!('firstStep' in welcome.body), 'la bienvenida no trae el primer paso');
+      assert.equal((await api('/money-profile/sources', { method: 'PUT', token, body: { sources } })).status, 200);
+
+      const closing = await api('/money-profile/first-step', { method: 'POST', token });
+      assert.equal(closing.status, 200);
+      assert.deepEqual(closing.body, { firstStep: expected });
+      const guest = guestFree({ ...answers, sources });
+      assert.equal(guest.firstStep, expected);
+      assert.equal(guest.free, (await api('/liquidity/free', { token })).body.free);
+
+      const { rows: saved } = await pool.query(
+        'SELECT perfil_inicial, perfil_reglas_version, version FROM perfiles_financieros WHERE usuario_id = $1',
+        [session.user.id],
+      );
+      assert.equal(saved[0].perfil_inicial, profile);
+      assert.equal(saved[0].perfil_reglas_version, 'perfil-2');
+      const read = await api('/money-profile', { token });
+      assert.equal(read.body.version, saved[0].version);
+      assert.doesNotMatch(JSON.stringify([read.body, welcome.body, closing.body, guest]), /"(estable|por_organizar|prioritario)"|perfil/);
+    }
+  });
+});
+
+test('primer paso: 401 sin sesión, 409 antes de la bienvenida, y repetir no recalcula ni sube la versión (B02-7)', options, async () => {
+  await withApi(async (api) => {
+    const close = (token) => api('/money-profile/first-step', { method: 'POST', token });
+    const closed = [await close()];
+    assert.equal(closed[0].status, 401);
+    const session = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+    const token = session.accessToken;
+    const stored = async () =>
+      (await pool.query('SELECT perfil_inicial, version FROM perfiles_financieros WHERE usuario_id = $1', [session.user.id])).rows[0];
+
+    // Sin fila, y con fila pero sin la bienvenida.
+    for (const prepare of [() => {}, () => api('/money-profile/tutorial', { method: 'POST', token })]) {
+      await prepare();
+      const early = await close(token);
+      assert.equal(early.status, 409);
+      assert.equal(early.body.error.code, 'WELCOME_PENDING');
+      closed.push(early);
+    }
+    assert.equal((await stored()).perfil_inicial, null);
+
+    // Omitió todo: la regla de respaldo. Varios cierres a la vez responden lo mismo.
+    await api('/money-profile/welcome', { method: 'POST', token, body: {} });
+    const { version } = await stored();
+    const together = await Promise.all([1, 2, 3, 4].map(() => close(token)));
+    for (const res of together) assert.deepEqual([res.status, res.body], [200, { firstStep: 'anotar' }]);
+    for (const res of [...closed, ...together]) assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(await stored(), { perfil_inicial: 'por_organizar', version });
+
+    // Aunque después cambien las respuestas, sigue el guardado.
+    await api('/money-profile/welcome', { method: 'POST', token, body: { debts: ['prestamo_informal'], usuallyEnough: 'casi_nunca' } });
+    assert.deepEqual((await close(token)).body, { firstStep: 'anotar' });
+  });
+});
+
+test('primer paso: si otro cierre guardó antes, responde el guardado; si falla la cifra, no guarda nada (B02-7)', options, async (t) => {
+  await withApi(async (api) => {
+    const session = await createVerifiedSession({ email: `u-${randomUUID()}${TEST_DOMAIN}`, password: 'clave-segura-1' });
+    const token = session.accessToken;
+    const id = session.user.id;
+    await api('/money-profile/welcome', { method: 'POST', token, body: {} });
+    const close = () => api('/money-profile/first-step', { method: 'POST', token });
+    const stored = async () => (await pool.query('SELECT perfil_inicial FROM perfiles_financieros WHERE usuario_id = $1', [id])).rows[0].perfil_inicial;
+
+    // Una zona horaria que no se reconoce hace fallar el número libre.
+    const log = t.mock.method(console, 'error', () => {});
+    await pool.query("UPDATE usuarios SET timezone = 'No/Existe' WHERE id = $1", [id]);
+    const failed = await close();
+    assert.equal(failed.status, 500);
+    assert.equal(failed.body.error.code, 'INTERNAL_ERROR');
+    assert.equal(await stored(), null);
+    assert.doesNotMatch(log.mock.calls.map((c) => c.arguments.map((a) => String(a?.stack ?? a)).join(' ')).join(' '), /por_organizar|anotar/);
+    log.mock.restore();
+    await pool.query("UPDATE usuarios SET timezone = 'America/Bogota' WHERE id = $1", [id]);
+
+    // El otro cierre guarda justo entre la lectura y el guardado de este.
+    const query = pool.query;
+    const race = t.mock.method(pool, 'query', async function (sql, params) {
+      if (String(sql).includes('SET perfil_inicial')) {
+        await query.call(pool, "UPDATE perfiles_financieros SET perfil_inicial = 'prioritario', perfil_reglas_version = 'perfil-2' WHERE usuario_id = $1", [id]);
+      }
+      return query.call(pool, sql, params);
+    });
+    assert.deepEqual((await close()).body, { firstStep: 'pagos' });
+    race.mock.restore();
+    assert.equal(await stored(), 'prioritario');
   });
 });
