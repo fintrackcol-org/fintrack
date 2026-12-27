@@ -1729,6 +1729,60 @@ paths:
         "409": { $ref: "#/components/responses/ProfileChanged" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
+  /money-profile/save-first:
+    put:
+      tags: [MoneyProfile]
+      summary: Activa, cambia o apaga «apartar primero» (contrato B17-1; se programa en B17-2)
+      description: |
+        **Todavía no está en el servidor: se programa en B17-2 y hasta entonces responde 404 (con sesión).** Sirve para
+        construir la pantalla (B17-3) con datos de prueba.
+
+        Guarda cuánto apartar de cada ingreso (porcentaje o valor fijo) y a qué meta personal va.
+        El cuerpo tiene una de tres formas: apagado (`active: false`; `mode`, `value` y `metaId` se
+        ignoran y quedan guardados los anteriores), porcentaje (entero de 1 a 100) o valor fijo (mayor
+        que 0 después de redondear al centavo). Con `active: true` siempre van `mode`, `value` y `metaId`.
+        Activar o cambiar de meta pone `since` en hoy (zona de la persona); se compara por fecha, con
+        ese día incluido. Si lo pedido es igual a lo guardado, o se apaga algo que nunca se configuró,
+        responde 200 sin cambios, sin crear perfil y sin revisar `expectedVersion`. Si cambia algo,
+        revisa `expectedVersion` y sube `version`.
+
+        El apartado no se guarda: con B17-2 lo calculará `GET /liquidity/free` en `deducted.setAside`
+        (reglas libre-1.3; hoy siempre 0). Resta solo lo que falta por apartar, o sea, lo que toca menos lo
+        aportado a la meta en la ventana: un aporte ya registrado no se resta dos veces. Nunca vuelve
+        negativo el libre: si no alcanza, baja hasta lo que quede (0 si las obligaciones ya superan la
+        plata) y sale el aviso `save_first_reduced`.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveFirstInput" }
+            examples:
+              porcentaje:
+                summary: Apartar el 10 % de cada ingreso
+                value: { active: true, mode: percent, value: 10, metaId: 7d3f0c2a-1b4e-4c8a-9f6d-2e5b8a1c0d93, expectedVersion: 4 }
+              fijo:
+                summary: Apartar 50.000 de cada ingreso
+                value: { active: true, mode: fixed, value: 50000, metaId: 7d3f0c2a-1b4e-4c8a-9f6d-2e5b8a1c0d93, expectedVersion: 4 }
+              apagar:
+                summary: Apagarlo (lo demás queda guardado)
+                value: { active: false, expectedVersion: 5 }
+      responses:
+        "200":
+          description: Perfil actualizado (igual que GET /money-profile, con saveFirst.progress)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoneyProfile" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "PROFILE_CHANGED — `expectedVersion` ya no es la guardada; CURRENCY_MISMATCH — la meta tiene otra moneda o no tiene. En los dos no se guardó nada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /money-profile/first-step:
     post:
       tags: [MoneyProfile]
@@ -4269,10 +4323,12 @@ components:
         name: { type: string, example: Alimentación }
         icon:
           description: Ícono elegido; `null` en las 15 de todos (el frontend tiene el suyo)
-          oneOf: [{ $ref: "#/components/schemas/CategoryIcon" }, { type: "null" }]
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/CategoryIcon" }]
         color:
           description: Color elegido; `null` en las 15 de todos
-          oneOf: [{ $ref: "#/components/schemas/CategoryColor" }, { type: "null" }]
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/CategoryColor" }]
         custom: { type: boolean, description: "`true` si la creó el usuario" }
     CategoryIcon:
       type: string
@@ -4541,7 +4597,7 @@ components:
       properties:
         currency: { type: string, pattern: "^[A-Z]{3}$", example: MXN }
         amount: { type: number, minimum: 0.01, example: 200 }
-        rate: { type: number, exclusiveMinimum: 0, description: Cuánto vale 1 `currency` en la moneda principal, example: 179.15 }
+        rate: { type: number, minimum: 0, exclusiveMinimum: true, description: Cuánto vale 1 `currency` en la moneda principal, example: 179.15 }
     ExchangeRate:
       type: object
       required: [from, to, date, rate, stale]
@@ -4761,9 +4817,68 @@ components:
           items: { type: string, enum: [ninguna, tarjeta, cuotas, prestamo_banco, prestamo_informal] }
         improveFirst: { type: string, nullable: true, enum: [gastos, ahorro, deudas, aprender, llegar] }
         usuallyEnough: { type: string, nullable: true, enum: [si, a_veces, casi_nunca] }
+        saveFirst: { $ref: "#/components/schemas/SaveFirst" }
         commitments:
           type: array
           items: { $ref: "#/components/schemas/Commitment" }
+    SaveFirst:
+      type: object
+      nullable: true
+      description: "«Apartar primero» guardado (contrato B17-1). No viene hasta B17-2. null si nunca se configuró. Dice lo guardado, no si la meta sigue disponible (eso lo dice el aviso save_first_paused de GET /liquidity/free)."
+      required: [active, mode, value, metaId, since, progress]
+      example: { active: true, mode: percent, value: 10, metaId: 7d3f0c2a-1b4e-4c8a-9f6d-2e5b8a1c0d93, since: "2026-12-01", progress: { windowFrom: "2026-12-01", windowTo: "2026-12-14", due: 100000, contributed: 0, pending: 100000 } }
+      properties:
+        active: { type: boolean }
+        mode: { type: string, enum: [percent, fixed] }
+        value: { type: number, format: double, description: "percent: entero de 1 a 100. fixed: monto por cada ingreso, hasta 2 decimales" }
+        metaId: { type: string, format: uuid, nullable: true, description: "Meta personal. null si la meta se borró" }
+        since: { type: string, format: date, description: "Desde qué día cuentan los ingresos y aportes (incluido)" }
+        progress: { $ref: "#/components/schemas/SaveFirstProgress" }
+    SaveFirstProgress:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: "Progreso de la ventana de 31 días (R17 de B17-1). No se guarda. null si está apagado o la meta no está disponible. Lo que se puede apartar ahora es deducted.setAside de GET /liquidity/free, que puede ser menor que pending."
+      required: [windowFrom, windowTo, due, contributed, pending]
+      properties:
+        windowFrom: { type: string, format: date }
+        windowTo: { type: string, format: date, description: "Hoy, en la zona de la persona" }
+        due: { type: number, format: double, minimum: 0, description: "Lo que toca apartar en la ventana, limitado por lo que le faltaba a la meta al empezar la ventana: min(toca, max(0, meta − (total − contributed)))" }
+        contributed: { type: number, format: double, minimum: 0, description: "Aportes a esa meta dentro de la ventana" }
+        pending: { type: number, format: double, minimum: 0, description: "max(0, due − contributed)" }
+    SaveFirstInput:
+      description: "Una de tres formas: apagado, porcentaje o valor fijo"
+      oneOf:
+        - $ref: "#/components/schemas/SaveFirstOff"
+        - $ref: "#/components/schemas/SaveFirstPercent"
+        - $ref: "#/components/schemas/SaveFirstFixed"
+    SaveFirstOff:
+      type: object
+      required: [active]
+      description: "Apagar. mode, value y metaId, si llegan, se ignoran"
+      properties:
+        active: { type: boolean, enum: [false] }
+        expectedVersion: { $ref: "#/components/schemas/ExpectedVersion" }
+    SaveFirstPercent:
+      type: object
+      additionalProperties: false
+      required: [active, mode, value, metaId]
+      properties:
+        active: { type: boolean, enum: [true] }
+        mode: { type: string, enum: [percent] }
+        value: { type: integer, minimum: 1, maximum: 100 }
+        metaId: { type: string, format: uuid, description: "Meta personal de la persona" }
+        expectedVersion: { $ref: "#/components/schemas/ExpectedVersion" }
+    SaveFirstFixed:
+      type: object
+      additionalProperties: false
+      required: [active, mode, value, metaId]
+      properties:
+        active: { type: boolean, enum: [true] }
+        mode: { type: string, enum: [fixed] }
+        value: { type: number, format: double, minimum: 0, exclusiveMinimum: true, maximum: 9999999999.99, description: "Monto por cada ingreso. El servidor lo redondea al centavo y responde 422 si así da 0 (por ejemplo 0.004)" }
+        metaId: { type: string, format: uuid, description: "Meta personal de la persona" }
+        expectedVersion: { $ref: "#/components/schemas/ExpectedVersion" }
     FirstStep:
       type: string
       enum: [repartir, anotar, pagos]
