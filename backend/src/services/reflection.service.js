@@ -25,7 +25,7 @@ function totals(rows) {
 
 /**
  * Arma la reflexión a partir de los totales de la semana. Cálculo puro, sin base de datos.
- * @param {{ from: string, to: string, groups: Array<{ emotion: string|null, kakeibo: string|null, count: number, total: number }>, regrets: object[] }} data
+ * @param {{ from: string, to: string, groups: Array<{ emotion: string|null, kakeibo: string|null, system?: boolean, count: number, total: number }>, regrets: object[], pendingKakeibo: object[] }} data
  * @returns {{
  *   from: string, to: string,
  *   expenses: { count: number, total: number },
@@ -33,18 +33,20 @@ function totals(rows) {
  *   emotions: Array<{ key: string, count: number, total: number }>,
  *   kakeibo: Array<{ key: string, count: number, total: number }>,
  *   withoutKakeibo: { count: number, total: number },
+ *   pendingKakeibo: object[],
  *   regrets: object[],
  *   questions: string[]
  * }}
  *   `withEmotion`: cuántos gastos tienen emoción (la métrica de la propuesta). `emotions` y
- *   `kakeibo` traen siempre los cuatro grupos, en orden, aunque estén en cero.
+ *   `kakeibo` traen siempre los cuatro grupos, en orden, aunque estén en cero. `withoutKakeibo` no
+ *   cuenta los gastos que creó Rinde (`system`): esos nadie los clasifica, pero sí están en `expenses`.
  */
-export function buildReflection({ from, to, groups, regrets }) {
+export function buildReflection({ from, to, groups, regrets, pendingKakeibo }) {
   const expenses = totals(groups);
   const emotions = EMOTIONS.map((key) => ({ key, ...totals(groups.filter((g) => g.emotion === key)) }));
   const kakeibo = KAKEIBO_GROUPS.map((key) => ({ key, ...totals(groups.filter((g) => g.kakeibo === key)) }));
   const withEmotion = emotions.reduce((acc, e) => acc + e.count, 0);
-  const withoutKakeibo = totals(groups.filter((g) => g.kakeibo === null));
+  const withoutKakeibo = totals(groups.filter((g) => g.kakeibo === null && !g.system));
 
   const byKey = (list, key) => list.find((x) => x.key === key);
   const doubtful = totals(emotions.filter((e) => DOUBTFUL.includes(e.key)));
@@ -74,6 +76,7 @@ export function buildReflection({ from, to, groups, regrets }) {
     emotions,
     kakeibo,
     withoutKakeibo,
+    pendingKakeibo,
     regrets,
     questions: questions.slice(0, 3),
   };
