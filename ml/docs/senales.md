@@ -1,14 +1,14 @@
 # Contrato de señales de Rinde 1.0 (beta)
 
-Tarjeta **B18-2** · Sprint S3 · Dueño: Felipe (Aprendizaje e inteligencia) · Aprueban: David, Julián y César
-Versión V1.0 · Estado: propuesta, hasta que la aprueben en la PR
+Tarjeta **B18-2** · Sprint S3 · Dueño: Felipe (Aprendizaje e inteligencia) · Aprueba: David
+Versión V1.0 · Estado: vigente desde que David aprueba y se fusiona su PR
 
 Una **señal** es un dato que el trabajo nocturno calcula sobre cómo maneja una persona su plata, por
 ejemplo «tiene 2 deudas activas» o «su ingreso cambia mucho». Con las señales se decide qué lección
 de Rin puede salirle. Este documento fija, **antes de escribir el SQL**, qué significa cada señal,
 con cuántos datos vale y qué lección dispara, para que todos programen lo mismo.
 
-Lo usan: B15-2a (esquema `ml`), B15-6 (lecciones como reglas y perfil), B15-7 y B15-8 (detectores),
+Lo usan: B15-2a (esquema `ml`), B15-4 (tabla de comportamiento), B15-6 (lecciones como reglas y perfil), B15-7 y B15-8 (detectores),
 B15-11 (selección nocturna), B11-1 (contrato de lecciones) y B15-14a (trabajo nocturno).
 
 > **Fuentes.** «Contratos y catálogos Rinde 1.0 v3.3» (documento interno, en el Drive del equipo), §2 (señales), §5.1 (lecciones), §6 (Kakeibo) y
@@ -118,8 +118,9 @@ FROM base;
 
 ## 4. Señales de la beta
 
-Tablas destino (las crea B15-2a): `ml.comportamiento` (una fila por persona con datos de uso) y
-`ml.senales` (una fila por persona con las señales que disparan lecciones). Archivos de `ml/sql/` en el
+Tablas destino: `ml.comportamiento` (una fila por persona con datos de uso; la crea B15-4 y B15-2a le
+agrega sus columnas) y `ml.senales` (una fila por persona con las señales que disparan lecciones; la
+crea B15-2a). Archivos de `ml/sql/` en el
 orden de la sección 8.
 
 | Señal | Columna | Tabla | Archivo | Ventana | Mínimo para no ser `NULL` | `NULL` significa | Lección |
@@ -127,6 +128,9 @@ orden de la sección 8.
 | Historial | `dias_historial`, `n_gastos`, `etapa` | `ml.comportamiento` | `11_comportamiento.sql` | toda | — (nunca `NULL`) | — | Etapas |
 | Kakeibo marcado | `n_kakeibo_30d`, `dias_kakeibo_30d`, `cobertura_kakeibo_30d` | `ml.comportamiento` | `11_comportamiento.sql` | 30 días por `fecha` | 8 gastos propios en la ventana | Pocos gastos para medir | Ninguna en la beta (reflexión, L20 después) |
 | Emoción marcada | `n_emocion_30d`, `dias_emocion_30d`, `cobertura_emocion_30d` | `ml.comportamiento` | `11_comportamiento.sql` | 30 días por `fecha` | 8 gastos propios **y** permiso de emociones | Pocos gastos o sin permiso | Ninguna en la beta |
+| Días sin anotar | `dias_sin_anotar` | `ml.comportamiento` | `11_comportamiento.sql` (B15-4) | toda | 1 gasto propio | No tiene gastos propios | Ninguna: hábito de registro y momento de la lección |
+| Días hasta el ingreso | `dias_hasta_ingreso` | `ml.comportamiento` | `11_comportamiento.sql` (B15-4) | hasta el próximo día de pago | ingreso con fecha fija | No tiene fecha fija | Ninguna: momento de la lección |
+| Pago parcial de tarjeta | `pago_parcial_tarjeta` | `ml.comportamiento` | `11_comportamiento.sql` (B15-4) | ciclo del extracto vigente | 1 extracto vigente | Ninguna tarjeta tiene un extracto vigente | L01, por S10 (ver abajo) |
 | S01 gasto hormiga | `hormiga_n_30d`, `hormiga_acumulado_30d` | `ml.senales` | `12_detectores.sql` (B15-7) | 30 días | 10 gastos propios | Pocos gastos | L11 |
 | S02 cobro recurrente | `recurrentes_n` | `ml.senales` | `12_detectores.sql` (B15-8) | 2 meses | 2 ciclos del mismo cobro | Sin historia suficiente | L22 |
 | S10 pago parcial | `pago_parcial` | `ml.senales` | `13_senales.sql` | último ciclo vencido | — (nunca `NULL`) | Sin cuotas vencidas da `false`, no `NULL` | L01 |
@@ -144,6 +148,17 @@ Notas:
   cobertura y al menos 5 días distintos, porque la adherencia se mide mejor por días que por total.
 - **Emoción:** solo se calcula con el permiso propio de emociones (nivel 3, después de la beta). Sin
   permiso las tres columnas quedan en `NULL`, aunque haya datos.
+- **Días sin anotar (B15-4):** desde el último gasto propio **anotado** (`registrado_at` de `ml.v_gastos`,
+  no la `fecha` del gasto) hasta hoy, en el día local. 0 es «anotó hoy».
+- **Días hasta el ingreso (B15-4):** hasta el próximo día de `perfiles_financieros.dias_pago`, con la regla
+  de `nextPayDate` (`money-plan.service.js`): siempre después de hoy (si hoy es día de pago, cuenta el
+  siguiente) y el 31 cae el último día del mes. Se usa el perfil y no `fuentes_ingreso`, porque de ahí lee
+  el servidor el número libre.
+- **Pago parcial de tarjeta (B15-4):** `true` si alguna tarjeta viva tiene un extracto vigente con abonos
+  que no lo cubren, lo mismo que `cycleStatus = 'partial'` en `cards.logic.js` (contrato B12-1). Vigente es
+  el extracto sin cubrir hasta un mes después de su fecha límite, o el ya cubierto hasta el día de esa fecha. Con extracto vigente y sin abonos da `false`.
+- **Columnas nuevas:** B15-4 ya creó `ml.comportamiento`, así que un `CREATE TABLE IF NOT EXISTS` no le
+  agrega nada: B15-2a suma las suyas con `ALTER TABLE … ADD COLUMN IF NOT EXISTS`.
 - **S14 déficit:** el dinero libre lo calcula el servidor en JavaScript (B03-2, `GET
   /api/v1/liquidity/free`), no el SQL. Para no tener dos fórmulas, el trabajo nocturno de Node lo
   escribe en `ml.senales.deficit` (`true` si `free < 0`). `13_senales.sql` **nunca reescribe esa
@@ -156,8 +171,8 @@ Notas:
   antes del freno de B20-2b) no da error: se ignora. Límite conocido: si todas vencieron y lo abonado
   es justo un múltiplo de la cuota normal, la última a medias no se marca. «Parcial» es abonar una parte de la
   cuota que toca; **no abonar nada no es parcial** (eso es atraso, otra señal). En la beta S10 mira
-  solo cuentas a cuotas. La parte de tarjeta (`total_extracto` frente a `pagos_tarjeta` del ciclo) la
-  suma B15-2a con la regla de ciclo del servidor (`cards.logic.js`).
+  solo cuentas a cuotas. La parte de tarjeta ya la calcula B15-4 en `pago_parcial_tarjeta`; la
+  suma B15-2a leyendo esa columna, sin repetir la regla.
 - **S18 meta sin aportes:** una meta es una vaca de una sola persona (`vacas.personal`, parche 021).
   `true` si tiene una meta y ningún aporte suyo en `vaca_aportes` en 30 días. Lo escribe B15-2a.
 - **S15 ingreso variable:** `true` si tiene una fuente activa de tipo `comisiones`, `proyectos` o
@@ -307,7 +322,7 @@ y las señales, porque los usa.
 | Orden | Archivo | Qué hace | Tarjeta |
 |---|---|---|---|
 | 1 | `10_vistas.sql` | `ml.v_gastos`, `ml.v_etapas`, `ml.v_reglas` | B15-2a |
-| 2 | `11_comportamiento.sql` | historial, etapas, Kakeibo y emoción | B15-2a |
+| 2 | `11_comportamiento.sql` | días sin anotar, días hasta el ingreso y pago parcial de tarjeta (B15-4); historial, etapas, Kakeibo y emoción (B15-2a) | B15-4, B15-2a |
 | 3 | `12_detectores.sql` | S01 hormiga y S02 recurrentes | B15-7, B15-8 |
 | 4 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
 | 5 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
@@ -368,5 +383,6 @@ ordenar sus gastos»). Esta entrega queda pendiente de confirmación legal.
 - Para L02 cuentan las deudas registradas, no las declaradas en la bienvenida.
 - L25 sale con la bienvenida respondida u omitida.
 - S14 no se recalcula en SQL: lo escribe el servidor.
+- `dias_hasta_ingreso` sale de los días de pago del perfil, no de `fuentes_ingreso`.
 - El perfil interno no se muestra en la app, pero se entrega explicado si la persona lo pide por la Ley 1581 (pendiente de confirmación legal).
 - S10 de la beta solo con cuentas a cuotas; S15 de la beta solo por lo declarado.

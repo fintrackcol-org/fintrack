@@ -309,6 +309,19 @@ def test_atajo_y_cuentas_en_la_vista_de_gastos(base):
 
 
 @con_base
+def test_dias_sin_anotar_sale_igual_con_la_vista_de_gastos(base):
+    # 11_comportamiento.sql repite la regla de ml.v_gastos hasta que B15-4b lea la vista: tienen que dar lo mismo.
+    conn, esperado = base
+    conn.execute((RAIZ / "sql" / "11_comportamiento.sql").read_text(encoding="utf-8"))
+    filas = conn.execute(
+        "SELECT c.dias_sin_anotar, (now() AT TIME ZONE u.timezone)::date - max((g.registrado_at AT TIME ZONE u.timezone)::date)"
+        " FROM ml.comportamiento c JOIN usuarios u ON u.id = c.usuario_id"
+        " LEFT JOIN ml.v_gastos g ON g.usuario_id = u.id AND NOT g.gasto_del_sistema"
+        " WHERE u.id::text = ANY(%s) GROUP BY c.usuario_id, c.dias_sin_anotar, u.timezone", [list(esperado)]).fetchall()
+    assert len(filas) == len(esperado) and all(tabla == vista for tabla, vista in filas)
+
+
+@con_base
 def test_fuente_diaria_es_ingreso_variable(base):
     conn, _ = base
     uid = persona(conn)
