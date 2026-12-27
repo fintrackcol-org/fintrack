@@ -2948,7 +2948,8 @@ paths:
         La llama la automatización de Atajos al pagar con Wallet. Usa el token personal del
         Atajo, no la sesión de la app. El pago queda en "Por confirmar" y llega un aviso. Si el
         mismo pago llega otra vez (mismo `id`, o mismo comercio, monto y minuto) responde 200 con
-        el que ya estaba. Máximo 200 pagos sin revisar.
+        el que ya estaba. Máximo 200 pagos sin revisar. Si `amount` nombra otra moneda ("US$5.99")
+        no se guarda: responde 422 `CURRENCY_MISMATCH` y le avisa a la persona para que lo anote a mano.
       security:
         - shortcutToken: []
       requestBody:
@@ -2980,7 +2981,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { description: "UNAUTHORIZED: token del Atajo inválido o revocado" }
         "403": { description: "FEATURE_DISABLED: la función no está activa para este usuario" }
-        "422": { $ref: "#/components/responses/ValidationError" }
+        "422": { description: "VALIDATION_ERROR (`details` dice qué campo) o CURRENCY_MISMATCH: el pago es en otra moneda y no se guardó" }
         "429": { description: "RATE_LIMITED o TOO_MANY_PENDING" }
 
   # ---------------------------------------------------------------- Vacas
