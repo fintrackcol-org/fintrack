@@ -2366,7 +2366,11 @@ paths:
     post:
       tags: [WhatsApp]
       summary: Avisos de Meta
-      description: Lo protege la firma `X-Hub-Signature-256`. Responde antes de procesar.
+      description: |
+        Lo protege la firma `X-Hub-Signature-256`. Responde antes de procesar. Un mensaje con un id ya
+        atendido no se procesa otra vez. Además de anotar y consultar, el bot entiende dos órdenes sobre
+        el último movimiento que él anotó hace menos de 24 horas: «corregir almuerzo 18 mil» (o solo
+        «corregir 18 mil») y «borrar». Nunca toca uno anotado en la app (B07-8).
       security: []
       responses:
         '200':

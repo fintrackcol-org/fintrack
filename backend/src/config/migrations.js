@@ -878,6 +878,15 @@ export const MIGRATIONS = [
            (saldo_capital IS NULL) = (saldo_capital_actualizado IS NULL) AND saldo_capital > 0)`,
     ],
   },
+  {
+    id: '048_whatsapp_tipo_estado',
+    statements: [
+      `ALTER TABLE whatsapp_mensajes
+         ADD COLUMN IF NOT EXISTS tipo VARCHAR(5) NULL CHECK (tipo IN ('texto', 'voz', 'otro')),
+         ADD COLUMN IF NOT EXISTS estado VARCHAR(10) NULL
+           CHECK (estado IN ('pendiente', 'atendido', 'falla', 'aviso_tope', 'ignorado'))`,
+    ],
+  },
 ];
 
 /**

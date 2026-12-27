@@ -121,7 +121,7 @@
   "Le pagué a {person}": "Paguei {person}",
   "Le toca": "Cabe a ele",
   "Le toca {due} · ya retiró {withdrawn}": "Cabe a ele {due} · já retirou {withdrawn}",
-  "Listo, tu número quedó conectado. Escríbeme algo como \"almuerzo 15 mil\".": "Pronto, seu número está conectado. Me mande algo como \"almoço 35\".",
+  "Listo, tu número quedó conectado. Escríbeme algo como \"almuerzo 15 mil\". Si te equivocas, escribe \"corregir almuerzo 18 mil\" o \"borrar\".": "Pronto, seu número está conectado. Me mande algo como \"almoço 35\". Se errar, escreva \"corrigir almoço 38\" ou \"apagar\".",
   "Llegaste al límite de mensajes de hoy. Mañana sigo registrando.": "Você chegou ao limite de mensagens de hoje. Amanhã sigo registrando.",
   "Llegaste al límite de {limit} preguntas por hoy. Vuelve mañana.": "Você chegou ao limite de {limit} perguntas por hoje. Volte amanhã.",
   "Lo que te entra sin fecha fija (proyectos, ventas sueltas) no lo contamos.": "O que entra sem data fixa (projetos, vendas avulsas) não é contado.",

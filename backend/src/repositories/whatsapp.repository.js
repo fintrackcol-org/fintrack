@@ -1,4 +1,4 @@
-import { pool } from '../config/db.js';
+import { pool, withTransaction } from '../config/db.js';
 
 /** Código de error de PostgreSQL por violar un índice único. */
 const UNIQUE_VIOLATION = '23505';
@@ -88,21 +88,32 @@ export async function removeLink(userId) {
 }
 
 /**
- * Reserva un mensaje para procesarlo y borra los de más de 30 días.
- * @param {{ messageId: string, userId: string }} data
+ * Reserva un mensaje para procesarlo, como `pendiente`, y borra los de más de 62 días. El bot
+ * descarta los que llegan con más de 30: todo reenvío que acepta encuentra aquí su id (B07-3 R10b).
+ * @param {{ messageId: string, userId: string, type: 'texto'|'voz'|'otro' }} data
  * @returns {Promise<boolean>} `false` si ya se había procesado.
  */
-export async function claimMessage({ messageId, userId }) {
+export async function claimMessage({ messageId, userId, type }) {
   const { rowCount } = await pool.query(
     `WITH viejos AS (
-       DELETE FROM whatsapp_mensajes WHERE created_at < now() - interval '30 days'
+       DELETE FROM whatsapp_mensajes WHERE created_at < now() - interval '62 days'
      )
-     INSERT INTO whatsapp_mensajes (mensaje_id, usuario_id)
-     VALUES ($1, $2)
+     INSERT INTO whatsapp_mensajes (mensaje_id, usuario_id, tipo, estado)
+     VALUES ($1, $2, $3, 'pendiente')
      ON CONFLICT (mensaje_id) DO NOTHING`,
-    [messageId, userId],
+    [messageId, userId, type],
   );
   return rowCount > 0;
+}
+
+/**
+ * Anota qué pasó con un mensaje reservado.
+ * @param {string} messageId
+ * @param {'atendido'|'falla'|'aviso_tope'|'ignorado'} status
+ * @returns {Promise<void>}
+ */
+export async function setMessageStatus(messageId, status) {
+  await pool.query('UPDATE whatsapp_mensajes SET estado = $2 WHERE mensaje_id = $1', [messageId, status]);
 }
 
 /**
@@ -125,29 +136,45 @@ const MONTH_START =
 
 /**
  * Respuestas enviadas en el mes en curso (las que Meta cobra).
+ * @param {import('pg').Pool|import('pg').PoolClient} [client]
  * @returns {Promise<number>}
  */
-export async function countMonthSends() {
-  const { rows } = await pool.query(
+export async function countMonthSends(client = pool) {
+  const { rows } = await client.query(
     `SELECT COUNT(*)::int AS n FROM whatsapp_envios WHERE created_at >= ${MONTH_START}`,
   );
   return rows[0].n;
 }
 
 /**
- * Anota una respuesta enviada y borra las de más de 62 días.
- * @param {{ userId: string|null, phoneHash: string }} data `userId` es `null` si el número no está conectado.
- * @returns {Promise<number>} Respuestas del mes, contando esta.
+ * Aparta una respuesta del tope del mes antes de enviarla y borra las de más de 62 días. El candado
+ * hace que, si queda una sola y llegan dos mensajes a la vez, solo uno la consiga (B07-3 R4b).
+ * @param {{ userId: string|null, phoneHash: string, max: number }} data `userId` es `null` si el número no está conectado.
+ * @returns {Promise<{ id: string, total: number }|null>} `total`: respuestas del mes, contando esta. `null` si ya no quedan.
  */
-export async function recordSend({ userId, phoneHash }) {
-  await pool.query(
-    `WITH viejos AS (
-       DELETE FROM whatsapp_envios WHERE created_at < now() - interval '62 days'
-     )
-     INSERT INTO whatsapp_envios (usuario_id, telefono_hash) VALUES ($1, $2)`,
-    [userId, phoneHash],
-  );
-  return countMonthSends();
+export async function reserveSend({ userId, phoneHash, max }) {
+  return withTransaction(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('whatsapp_envios'))");
+    const total = (await countMonthSends(client)) + 1;
+    if (total > max) return null;
+    const { rows } = await client.query(
+      `WITH viejos AS (
+         DELETE FROM whatsapp_envios WHERE created_at < now() - interval '62 days'
+       )
+       INSERT INTO whatsapp_envios (usuario_id, telefono_hash) VALUES ($1, $2) RETURNING id`,
+      [userId, phoneHash],
+    );
+    return { id: rows[0].id, total };
+  });
+}
+
+/**
+ * Devuelve al tope una respuesta apartada que no se envió: Meta no la cobró.
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function releaseSend(id) {
+  await pool.query('DELETE FROM whatsapp_envios WHERE id = $1', [id]);
 }
 
 /**

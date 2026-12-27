@@ -18,6 +18,8 @@ const { createApp } = await import('./app.js');
 const { pool } = await import('./config/db.js');
 const { env } = await import('./config/env.js');
 const { signAccessToken } = await import('./services/token.service.js');
+const { create: createMovement } = await import('./services/transactions.service.js');
+const { createWhatsappService, REPLIES } = await import('./services/whatsapp.service.js');
 
 // Usa la base real: necesita el esquema de `db/init/` (o los parches 010 y 032).
 const { rows } = await pool.query("SELECT to_regclass('public.whatsapp_envios') AS tabla");
@@ -137,6 +139,41 @@ async function waitReply(to, count = 1) {
     });
   }
   throw new Error('El bot no respondió');
+}
+
+/**
+ * Un chat con el bot de alguien ya conectado, con la base real. `say` espera a que termine.
+ * @param {object} [deps] Dependencias del servicio.
+ * @returns {Promise<{ userId: string, sent: string[], say: (text: string|null, message?: object) => Promise<void>, movements: () => Promise<Array<[string, number, string, string]>>, age: (description: string, interval: string) => Promise<void> }>}
+ *   `movements`: los que no se han borrado, como [descripción, monto, tipo, categoría]. `age`: hace cuánto se guardó uno.
+ */
+async function chat(deps = {}) {
+  const { id: userId } = await createUser();
+  const phone = randomPhone();
+  await pool.query('INSERT INTO whatsapp_vinculos (usuario_id, telefono) VALUES ($1, $2)', [userId, phone]);
+  const sent = [];
+  const service = createWhatsappService({ sendText: async (_to, body) => sent.push(body), ...deps });
+  return {
+    userId,
+    sent,
+    say: (text, message = {}) =>
+      service.handleMessage({ id: `wamid.${randomUUID()}`, from: phone, text, ...message }),
+    movements: async () =>
+      (
+        await pool.query(
+          `SELECT t.descripcion, t.monto::float8 AS monto, t.tipo, c.key FROM transacciones t
+           LEFT JOIN categorias c ON c.id = t.categoria_id
+           WHERE t.usuario_id = $1 AND t.deleted_at IS NULL ORDER BY t.created_at`,
+          [userId],
+        )
+      ).rows.map((row) => Object.values(row)),
+    age: async (description, interval) => {
+      await pool.query(
+        'UPDATE transacciones SET created_at = now() - $3::interval WHERE usuario_id = $1 AND descripcion = $2',
+        [userId, description, interval],
+      );
+    },
+  };
 }
 
 const json = (token, method = 'GET') => ({ method, headers: { Authorization: `Bearer ${token}` } });
@@ -319,4 +356,156 @@ test('un código vencido, usado o de un número ajeno no vincula', options, asyn
     const status = await (await fetch(`${base}/link`, json(second.token))).json();
     assert.equal(status.linked, false);
   });
+});
+
+test('«corregir» cambia el último movimiento del bot, nunca uno anotado en la app (B07-8)', options, async () => {
+  const { userId, sent, say, movements, age } = await chat();
+  await say('almuerzo 15 mil');
+  await age('Almuerzo', '2 hours');
+  await createMovement(userId, { amount: 9000, description: 'Café', type: 'gasto', date: '2026-01-10', category: 'alimentacion' });
+
+  await say('corregir almuerzo 18 mil');
+  assert.match(sent[1], /^Corregí: era un gasto de \$\s15\.000 .*ahora es un gasto de \$\s18\.000/);
+  assert.deepEqual(await movements(), [
+    ['Almuerzo', 18000, 'gasto', 'alimentacion'],
+    ['Café', 9000, 'gasto', 'alimentacion'],
+  ]);
+
+  // Con la misma descripción se respeta la categoría que eligió la persona; con otra se vuelve a decidir.
+  await pool.query(
+    "UPDATE transacciones SET categoria_id = (SELECT id FROM categorias WHERE key = 'salud'), origen = 'manual' WHERE usuario_id = $1 AND descripcion = 'Almuerzo'",
+    [userId],
+  );
+  await say('corregir almuerzo 19 mil');
+  assert.deepEqual((await movements())[0], ['Almuerzo', 19000, 'gasto', 'salud']);
+  await say('corregir taxi 12 mil');
+  assert.deepEqual((await movements())[0], ['Taxi', 12000, 'gasto', 'transporte']);
+  await say('corregir me pagaron 40 mil');
+  assert.deepEqual((await movements())[0].slice(0, 3), ['Pago recibido', 40000, 'ingreso']);
+});
+
+test('«corregir» solo con el monto deja la descripción, el tipo y la fecha', options, async () => {
+  const { userId, say, movements } = await chat();
+  const date = async () =>
+    (await pool.query("SELECT ((now() AT TIME ZONE 'America/Bogota')::date - fecha) AS dias FROM transacciones WHERE usuario_id = $1", [userId])).rows[0].dias;
+  await say('me pagaron 30 mil ayer');
+  await say('corregir 35 mil');
+  assert.deepEqual((await movements())[0].slice(0, 3), ['Pago recibido', 35000, 'ingreso']);
+  assert.equal(await date(), 1);
+  await say('corregir 35 mil antier');
+  assert.equal(await date(), 2);
+  // Con el movimiento completo manda lo que se escribió: sin fecha es hoy, como al anotar.
+  await say('corregir almuerzo 20 mil');
+  assert.equal(await date(), 0);
+});
+
+test('se corrige y se borra solo lo guardado hace menos de 24 horas, aunque se haya editado después', options, async () => {
+  const { userId, sent, say, movements, age } = await chat();
+  await say('almuerzo 15 mil');
+  await age('Almuerzo', '24 hours 1 minute');
+  await pool.query('UPDATE transacciones SET updated_at = now() WHERE usuario_id = $1', [userId]);
+  await say('corregir almuerzo 18 mil');
+  await say('borrar');
+  assert.deepEqual(sent.slice(1), [REPLIES.nothingToCorrect, REPLIES.nothingToCorrect]);
+  assert.equal((await movements())[0][1], 15000);
+
+  // La ventana mira cuándo se guardó, no la fecha del gasto.
+  await age('Almuerzo', '2 hours');
+  await pool.query('UPDATE transacciones SET fecha = fecha - 7 WHERE usuario_id = $1', [userId]);
+  await say('corregir 18 mil');
+  assert.equal((await movements())[0][1], 18000);
+});
+
+test('cada «borrar» quita el último del bot y dice cuál; «borrador 5 mil» es un gasto', options, async () => {
+  const { sent, say, movements } = await chat();
+  await say('almuerzo 15 mil');
+  await say('taxi 12 mil');
+  await say('Borrar');
+  assert.match(sent[2], /^Borré un gasto de \$\s12\.000 \("Taxi"\)/);
+  await say('borrar.');
+  assert.match(sent[3], /^Borré un gasto de \$\s15\.000 \("Almuerzo"\)/);
+  assert.deepEqual(await movements(), []);
+  await say('borrar');
+  assert.equal(sent[4], REPLIES.nothingToCorrect);
+  await say('borrador 5 mil');
+  assert.deepEqual((await movements())[0].slice(0, 2), ['Borrador', 5000]);
+});
+
+test('una orden que llega tarde no toca lo que se anotó después de ella', options, async () => {
+  const { say, movements, age } = await chat();
+  const minutesAgo = (n) => new Date(Date.now() - n * 60 * 1000);
+  await say('almuerzo 15 mil');
+  await age('Almuerzo', '10 minutes');
+  await say('taxi 12 mil');
+  await age('Taxi', '1 minute');
+  await say('borrar', { sentAt: minutesAgo(5) });
+  assert.deepEqual((await movements()).map(([name]) => name), ['Taxi']);
+  // Dos días después ya no encuentra nada que pudiera ser suyo.
+  await say('borrar', { sentAt: minutesAgo(2 * 24 * 60) });
+  assert.equal((await movements()).length, 1);
+});
+
+test('un mensaje reenviado por Meta no corrige, borra ni guarda dos veces', options, async () => {
+  const { userId, sent, say, movements } = await chat();
+  const lunch = { id: `wamid.${randomUUID()}` };
+  await say('almuerzo 15 mil', lunch);
+  await say('taxi 12 mil');
+  const order = { id: `wamid.${randomUUID()}` };
+  await say('borrar', order);
+  await say('borrar', order);
+  assert.equal(sent.length, 3);
+  assert.equal((await movements()).length, 1);
+
+  // Aunque su id ya no esté guardado: el gasto no se repite y la orden vieja se descarta.
+  await pool.query('DELETE FROM whatsapp_mensajes WHERE usuario_id = $1', [userId]);
+  await say('almuerzo 15 mil', lunch);
+  await say('borrar', { ...order, sentAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) });
+  assert.equal((await movements()).length, 1);
+});
+
+test('el conteo por tipo suma solo lo atendido; las filas de antes del parche no entran', options, async () => {
+  const { userId, say } = await chat();
+  await pool.query('INSERT INTO whatsapp_mensajes (mensaje_id, usuario_id) VALUES ($1, $2)', [randomUUID(), userId]);
+  await say('almuerzo 15 mil');
+  await say('borrar');
+  await say(null);
+  const { rows: found } = await pool.query(
+    `SELECT tipo, estado, count(*)::int AS n FROM whatsapp_mensajes WHERE usuario_id = $1 GROUP BY 1, 2 ORDER BY 1, 2`,
+    [userId],
+  );
+  assert.deepEqual(found, [
+    { tipo: 'otro', estado: 'atendido', n: 1 },
+    { tipo: 'texto', estado: 'atendido', n: 2 },
+    { tipo: null, estado: null, n: 1 },
+  ]);
+});
+
+test('si queda una respuesta del mes y escriben dos a la vez, solo uno guarda y recibe respuesta', options, async () => {
+  const count = async () =>
+    (await pool.query("SELECT count(*)::int AS n FROM whatsapp_envios WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'America/Bogota') AT TIME ZONE 'America/Bogota'")).rows[0].n;
+  const monthlyMax = (await count()) + 1;
+  const chats = await Promise.all([chat({ monthlyMax }), chat({ monthlyMax })]);
+  await Promise.all(chats.map(({ say }) => say('almuerzo 15 mil')));
+  assert.equal(await count(), monthlyMax);
+  const results = await Promise.all(chats.map(async ({ sent, movements }) => [sent.length, (await movements()).length]));
+  assert.deepEqual(results.sort(), [[0, 0], [1, 1]]);
+});
+
+test('una reacción no recibe respuesta ni cuenta como mensaje', options, async () => {
+  const user = await createUser();
+  const phone = randomPhone();
+  await pool.query('INSERT INTO whatsapp_vinculos (usuario_id, telefono) VALUES ($1, $2)', [user.id, phone]);
+  await withServer(async (base) => {
+    const reaction = incoming(phone, '');
+    const [message] = reaction.entry[0].changes[0].value.messages;
+    Object.assign(message, { type: 'reaction', reaction: { message_id: 'wamid.x', emoji: '👍' } });
+    await postWebhook(base, reaction);
+    const text = incoming(phone, 'almuerzo 15 mil');
+    text.entry[0].changes[0].value.messages[0].timestamp = String(Math.floor(Date.now() / 1000));
+    await postWebhook(base, text);
+    assert.match(await waitReply(phone), /Guardé un gasto/);
+  });
+  assert.equal(outbox.filter((m) => m.to === phone).length, 1);
+  const { rows: found } = await pool.query('SELECT count(*)::int AS n FROM whatsapp_mensajes WHERE usuario_id = $1', [user.id]);
+  assert.equal(found[0].n, 1);
 });

@@ -21,8 +21,8 @@ const message = (text, id = 'wamid.1') => ({ id, from: PHONE, text });
 /**
  * Servicio con repositorio en memoria.
  * @param {{ linked?: boolean, recent?: number, save?: (userId: string, input: object) => Promise<object>, income?: number, expense?: number, savings?: number, byCategory?: object[], summary?: (userId: string, query: object) => Promise<object>, plan?: object|(() => Promise<object>) }} [options]
- *   `plan`: lo que devuelve Mi plata; por defecto, sin configurar.
- * @returns {{ service: ReturnType<typeof createWhatsappService>, sent: string[], saved: object[], queries: object[] }}
+ *   `plan`: lo que devuelve Mi plata; por defecto, sin configurar. `last`: el último movimiento del bot.
+ * @returns {{ service: ReturnType<typeof createWhatsappService>, sent: string[], saved: object[], queries: object[], statuses: Array<[string, string]>, changes: object[] }}
  */
 function setup(options = {}) {
   const {
@@ -44,6 +44,10 @@ function setup(options = {}) {
   const links = [];
   const recipients = [];
   const alerts = [];
+  // Qué pasó con cada mensaje: [tipo, estado].
+  const statuses = [];
+  const changes = [];
+  let sends = options.monthSends ?? 0;
   const service = createWhatsappService({
     repository: {
       findUserIdBySender: async () => (linked ? 'usuario-1' : null),
@@ -55,13 +59,27 @@ function setup(options = {}) {
       findContact: async () => ({ phone: PHONE }),
       findAccess: async () => options.access ?? 'aprobado',
       countStrangerSends: async () => options.strangerSends ?? 0,
-      countMonthSends: async () => (options.monthSends ?? 0) + sent.length,
-      recordSend: async () => (options.monthSends ?? 0) + sent.length,
-      claimMessage: async ({ messageId }) => {
+      reserveSend: async ({ max }) => (sends < max ? { id: '1', total: (sends += 1) } : null),
+      releaseSend: async () => {
+        sends -= 1;
+      },
+      claimMessage: async ({ messageId, type }) => {
         if (claimed.has(messageId)) return false;
         claimed.add(messageId);
+        statuses.push([type, 'pendiente']);
         return true;
       },
+      setMessageStatus: async (_messageId, status) => {
+        statuses.at(-1)[1] = status;
+      },
+    },
+    findLastFromBot: async () => options.last ?? null,
+    updateTransaction: async (_userId, _id, patch) => {
+      changes.push(patch);
+      return { ...options.last, ...patch, category: 'alimentacion' };
+    },
+    removeTransaction: async () => {
+      throw new Error('sin base');
     },
     createTransaction:
       save ??
@@ -90,6 +108,7 @@ function setup(options = {}) {
     getPlan: typeof plan === 'function' ? plan : async () => plan,
     getLiquidity: async () => options.liquidity ?? { ready: false },
     sendText: async (to, body) => {
+      if (options.sendFails) throw new Error('Meta respondió 500');
       recipients.push(to);
       sent.push(body);
     },
@@ -99,7 +118,7 @@ function setup(options = {}) {
     now: () => new Date('2026-11-02T15:00:00Z'),
     dailyMax: 3,
   });
-  return { service, sent, saved, queries, mails, links, recipients, alerts };
+  return { service, sent, saved, queries, mails, links, recipients, alerts, statuses, changes, sends: () => sends };
 }
 
 test('la copia del analizador es igual a la del frontend', async () => {
@@ -153,8 +172,8 @@ test('extractMessages ignora avisos de estado y otros números', () => {
     ],
   };
   assert.deepEqual(extractMessages(payload, 'bot'), [
-    { id: 'm1', from: '57300', bsuid: null, text: 'hola' },
-    { id: 'm2', from: '57300', bsuid: null, text: null },
+    { id: 'm1', from: '57300', bsuid: null, text: 'hola', sentAt: null },
+    { id: 'm2', from: '57300', bsuid: null, text: null, sentAt: null },
   ]);
   assert.deepEqual(extractMessages({}, 'bot'), []);
 });
@@ -169,8 +188,8 @@ test('extractMessages acepta a quien llega sin número, solo con su BSUID', () =
     ],
   };
   assert.deepEqual(extractMessages({ entry: [{ changes: [{ value }] }] }, 'bot'), [
-    { id: 'm1', from: null, bsuid: 'CO.555', text: 'FT-AB23CD45' },
-    { id: 'm2', from: null, bsuid: 'CO.555', text: 'hola' },
+    { id: 'm1', from: null, bsuid: 'CO.555', text: 'FT-AB23CD45', sentAt: null },
+    { id: 'm2', from: null, bsuid: 'CO.555', text: 'hola', sentAt: null },
   ]);
   const nobody = {
     ...value,
@@ -178,6 +197,47 @@ test('extractMessages acepta a quien llega sin número, solo con su BSUID', () =
     messages: [{ id: 'm3', type: 'text', text: { body: 'x' } }],
   };
   assert.deepEqual(extractMessages({ entry: [{ changes: [{ value: nobody }] }] }, 'bot'), []);
+});
+
+/**
+ * Corre `fn` guardando lo que se escribiría en el log.
+ * @param {'error'|'warn'} level
+ * @param {() => Promise<void>|void} fn
+ * @returns {Promise<string[]>}
+ */
+async function logged(level, fn) {
+  const original = console[level];
+  const lines = [];
+  console[level] = (line) => lines.push(line);
+  try {
+    await fn();
+  } finally {
+    console[level] = original;
+  }
+  return lines;
+}
+
+test('extractMessages trae la hora de Meta, salta las reacciones y descarta un id que no cabe', async () => {
+  const from = '573001112233';
+  const messages = [
+    { id: 'm1', from, type: 'text', text: { body: 'hola' }, timestamp: '1793631600' },
+    { id: 'm2', from, type: 'reaction', reaction: { message_id: 'm1', emoji: '👍' }, timestamp: '1793631600' },
+    { id: 'x'.repeat(129), from, type: 'text', text: { body: 'taxi 12 mil' } },
+    { id: 'x'.repeat(128), from, type: 'text', text: { body: 'taxi 12 mil' }, timestamp: 'mal' },
+  ];
+  const payload = { entry: [{ changes: [{ value: { metadata: { phone_number_id: 'bot' }, messages } }] }] };
+  let found;
+  const warnings = await logged('warn', () => {
+    found = extractMessages(payload, 'bot');
+  });
+  assert.deepEqual(
+    found.map((m) => [m.id.length, m.sentAt?.toISOString() ?? null]),
+    [
+      [2, '2026-11-02T15:00:00.000Z'],
+      [128, null],
+    ],
+  );
+  assert.equal(warnings.length, 1);
 });
 
 test('conecta y le responde por BSUID a quien no trae número', async () => {
@@ -222,6 +282,106 @@ test('registra el movimiento y confirma', async () => {
   assert.equal(saved[0].date, '2026-11-02');
   assert.ok(saved[0].localId.length <= 64);
   assert.match(sent[0], /^Guardé un gasto de \$\s15\.000 en Alimentación\.$/);
+});
+
+test('cada mensaje queda con su tipo y con lo que pasó (B07-8)', async () => {
+  const cases = [
+    [{}, 'almuerzo 15 mil', ['texto', 'atendido']],
+    [{}, 'hola', ['texto', 'atendido']],
+    [{}, null, ['otro', 'atendido']],
+    [{ recent: 3 }, 'almuerzo 15 mil', ['texto', 'aviso_tope']],
+    [{ monthlyMax: 5, monthSends: 5 }, 'almuerzo 15 mil', ['texto', 'ignorado']],
+  ];
+  for (const [options, text, expected] of cases) {
+    const bot = setup(options);
+    await logged('warn', () => bot.service.handleMessage(message(text)));
+    assert.deepEqual(bot.statuses, [expected]);
+  }
+  const fail = async () => {
+    throw new Error('sin base');
+  };
+  for (const [options, text, reply] of [
+    [{ save: fail }, 'almuerzo 15 mil', REPLIES.failed],
+    [{ summary: fail }, 'cuánto tengo', REPLIES.queryFailed],
+    [{ last: MOVEMENT }, 'borrar', REPLIES.deleteFailed],
+  ]) {
+    const bot = setup(options);
+    await logged('error', () => bot.service.handleMessage(message(text)));
+    assert.deepEqual(bot.statuses, [['texto', 'falla']], text);
+    assert.deepEqual(bot.sent, [reply]);
+  }
+});
+
+test('con el tope del mes lleno no guarda lo que no puede confirmar', async () => {
+  const { service, sent, saved } = setup({ monthlyMax: 5, monthSends: 5 });
+  await logged('warn', () => service.handleMessage(message('almuerzo 15 mil')));
+  assert.deepEqual([saved, sent], [[], []]);
+});
+
+test('un mensaje con más de 30 días es un reenvío tardío: no se atiende', async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const today = new Date('2026-11-02T15:00:00Z').getTime();
+  const { service, sent, saved, statuses } = setup();
+  await service.handleMessage({ ...message('almuerzo 15 mil', 'viejo'), sentAt: new Date(today - 30 * day - 1000) });
+  assert.deepEqual([sent, saved, statuses], [[], [], []]);
+  await service.handleMessage({ ...message('almuerzo 15 mil', 'justo'), sentAt: new Date(today - 30 * day) });
+  assert.equal(saved.length, 1);
+});
+
+/** Último movimiento del bot en las pruebas de «corregir» y «borrar». */
+const MOVEMENT = { id: 't1', type: 'gasto', amount: 15000, description: 'Almuerzo', date: '2026-11-02' };
+
+test('«corregir» dice el antes y el después, y sin un monto claro no cambia nada', async () => {
+  const bot = setup({ last: MOVEMENT });
+  await bot.service.handleMessage(message('Corregir: almuerzo 18 mil'));
+  assert.deepEqual(bot.changes, [{ amount: 18000, description: 'Almuerzo', type: 'gasto', date: '2026-11-02' }]);
+  assert.match(
+    bot.sent[0],
+    /^Corregí: era un gasto de \$\s15\.000 \("Almuerzo"\); ahora es un gasto de \$\s18\.000 \("Almuerzo"\) en Alimentación\.$/,
+  );
+  assert.equal(bot.alerts.length, 1, 'también revisa el presupuesto');
+  assert.equal(bot.saved.length, 0);
+
+  for (const [i, [text, reply]] of [
+    ['corregir', REPLIES.howToCorrect],
+    ['corregir almuerzo', REPLIES.howToCorrect],
+    ['corregir 2 almuerzos de 12 mil', REPLIES.howToCorrect],
+    ['corregir carro 50 millones', REPLIES.bigCorrection],
+    ['corregir sí carro 50 millones', REPLIES.bigCorrection],
+    ['borrar almuerzo 15 mil', REPLIES.howToDelete],
+  ].entries()) {
+    const other = setup({ last: MOVEMENT });
+    await other.service.handleMessage(message(text, `c${i}`));
+    assert.deepEqual(other.sent, [reply], text);
+    assert.deepEqual([other.changes, other.saved], [[], []], text);
+  }
+});
+
+test('«corregir» entiende las palabras en inglés y portugués', async () => {
+  for (const [language, text] of [
+    ['en', 'correct lunch 18'],
+    ['pt', 'corrigir almoço 18'],
+  ]) {
+    const bot = setup({ last: MOVEMENT, user: { language, currency: 'USD', country: 'US' } });
+    await bot.service.handleMessage(message(text));
+    assert.equal(bot.changes[0]?.amount, 18, text);
+  }
+});
+
+test('si la pregunta por un monto alto gasta el último mensaje del día, manda a la app', async () => {
+  const last = setup({ recent: 2 });
+  await last.service.handleMessage(message('carro 50 millones'));
+  assert.deepEqual(last.sent, [REPLIES.bigAmountLast(50_000_000)]);
+  assert.match(last.sent[0], /anótalo en la app/);
+  assert.equal(last.saved.length, 0);
+});
+
+test('si Meta no recibe la respuesta, lo guardado queda y el envío vuelve al tope', async () => {
+  const bot = setup({ sendFails: true });
+  await assert.rejects(bot.service.handleMessage(message('almuerzo 15 mil')), /Meta/);
+  assert.equal(bot.saved.length, 1);
+  assert.equal(bot.sends(), 0);
+  assert.deepEqual(bot.statuses, [['texto', 'atendido']]);
 });
 
 test('un gasto anotado por WhatsApp revisa el presupuesto, y si eso falla igual responde', async () => {

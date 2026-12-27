@@ -130,6 +130,25 @@ export async function findTransaction(id, userId, client = pool) {
 }
 
 /**
+ * Último movimiento que anotó el bot de WhatsApp y que todavía se puede corregir o borrar desde allá
+ * (B07-3 R24 y R25): guardado hace menos de 24 horas y antes de la orden. Mira cuándo se guardó, no
+ * la fecha del gasto ni la última edición, para que corregirlo no alargue el plazo.
+ * @param {string} userId
+ * @param {Date} before Hora de la orden.
+ * @returns {Promise<TransactionRecord|null>}
+ */
+export async function findLastFromBot(userId, before) {
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNS} FROM transacciones t ${JOIN}
+     WHERE t.usuario_id = $1 AND t.deleted_at IS NULL AND t.local_id LIKE 'wa-%'
+       AND t.created_at > now() - interval '24 hours' AND t.created_at < $2
+     ORDER BY t.created_at DESC LIMIT 1`,
+    [userId, before],
+  );
+  return rows[0] ?? null;
+}
+
+/**
  * Lista las transacciones de un usuario, de la más reciente a la más antigua.
  * @param {{ userId: string, type?: string, category?: string, q?: string, from?: string, to?: string, limit: number, offset: number }} filters
  * @returns {Promise<{ rows: TransactionRecord[], total: number }>}
