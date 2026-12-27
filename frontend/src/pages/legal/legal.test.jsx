@@ -37,13 +37,24 @@ describe('Términos y privacidad (FT-0017)', () => {
   it('la política nombra a los responsables, la ley y cada servicio que procesa datos', () => {
     const text = allText(PRIVACY);
     for (const name of RESPONSIBLES) expect(text).toContain(name);
-    for (const provider of ['Supabase', 'Render', 'Vercel', 'Gemini', 'Groq', 'WhatsApp', 'Brevo']) {
+    for (const provider of ['Supabase', 'Render', 'Vercel', 'Gemini', 'Groq', 'WhatsApp', 'Brevo', 'Firebase', 'RevenueCat']) {
       expect(text).toContain(provider);
     }
     expect(text).toContain('Ley 1581 de 2012');
     // El asistente y el bot también le mandan a la IA lo que escribe la persona.
     expect(text).toContain('asistente o al bot de WhatsApp');
     expect(allText(TERMS)).toContain('no son asesoría financiera');
+  });
+
+  it('no dice que Rinde sea solo web ni gratuito sin más, y explica el dato sensible (PUB-14a)', () => {
+    expect(allText(TERMS)).not.toMatch(/aplicación web|gratuito/i);
+    expect(allText(TERMS)).toContain('Premium');
+    expect(allText(PRIVACY)).toContain('dato sensible');
+  });
+
+  // Falla a propósito mientras falte un dato: ningún texto con marcas llega al sitio oficial.
+  it('no queda ninguna marca pendiente (PUB-14a)', () => {
+    expect(allText([...TERMS, ...PRIVACY]).match(/\[(PENDIENTE|Se activa)[^\]]*\]/g) ?? []).toEqual([]);
   });
 });
 
