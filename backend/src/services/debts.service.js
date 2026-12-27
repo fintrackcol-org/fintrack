@@ -9,6 +9,7 @@ import { findUserById } from '../repositories/users.repository.js';
 import { todayIso } from './insights.service.js';
 import { hasCentPerInstallment, progress } from './debt-schedule.js';
 import { t } from '../i18n/index.js';
+import { checkPrincipal } from '../validators/debts.validator.js';
 
 // Cuentas personales por cobrar y por pagar (FT-0046). Son una lista para recordar: no tocan
 // Mi plata. Solo al saldarlas, si el usuario quiere, se crea el ingreso o el gasto.
@@ -198,6 +199,10 @@ export async function update(userId, id, { reminder, ...changes }) {
         { field: 'amount', problem: t('Muy poco para tantas cuotas: cada cuota debe ser de al menos 0,01') },
       ]);
     }
+    // Igual con la tasa y el saldo de capital, que pueden llegar por separado (B20-17).
+    const details = [];
+    if (row) checkPrincipal(row, details);
+    if (details.length > 0) throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), details);
     return row && syncNextDueDate(userId, row, client);
   });
   if (updated) return withReminder(userId, updated, reminder);

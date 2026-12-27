@@ -85,6 +85,8 @@
   "Debe ser un entero entre 1 y {max}": "Deve ser um número inteiro entre 1 e {max}",
   "Debe ser un entero entre 2 y 360, o null para fecha fija": "Deve ser um número inteiro entre 2 e 360, ou null para data fixa",
   "Muy poco para tantas cuotas: cada cuota debe ser de al menos 0,01": "Pouco demais para tantas parcelas: cada parcela deve ser de pelo menos 0,01",
+  "Debe ser una fracción entre 0 y {max}, con 6 decimales como máximo": "Deve ser uma fração entre 0 e {max}, com até 6 casas decimais",
+  "Es obligatorio si te cobran intereses": "É obrigatório se cobram juros de você",
   "Debe ser un entero mayor que 0": "Deve ser um número inteiro maior que 0",
   "Debe ser un mes entre 1 y 12": "Deve ser um mês entre 1 e 12",
   "Debe ser un monto mayor que 0": "Deve ser um valor maior que 0",

@@ -8,6 +8,8 @@ const MAX_AMOUNT = 9_999_999_999.99;
 const KINDS = ['receivable', 'payable'];
 /** Cada cuánto es una cuota (FT-0064). */
 const FREQUENCIES = ['weekly', 'biweekly', 'monthly'];
+/** Tope de captura de cada tipo de tasa, como fracción (contrato motor-deuda §2): 1 = 100 %. */
+const MAX_RATE = { ea: 100, monthly: 1 };
 const cents = (n) => Math.round(n * 100) / 100;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,10 +44,53 @@ const isDate = (v) =>
   new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 /**
+ * Tasa, cuota y saldo de capital de una deuda (B20-17, contrato motor-deuda §12). `null` borra el dato:
+ * en la tasa es «No lo sé», que nunca se guarda como 0.
+ * @param {object} body
+ * @param {FieldProblem[]} details
+ * @param {object} out Se le agregan los que vengan.
+ */
+function readInterest(body, details, out) {
+  const money = (value, field) => {
+    if (typeof value === 'number' && cents(value) > 0 && value <= MAX_AMOUNT) return cents(value);
+    details.push({ field, problem: t('Debe ser un número mayor que 0') });
+    return null;
+  };
+  if (body.rate === null) out.rate = null;
+  else if (body.rate !== undefined) {
+    const { type, value } = Object(body.rate);
+    if (!Object.keys(MAX_RATE).includes(type)) {
+      details.push({ field: 'rate.type', problem: t('Debe ser: {join}', { join: Object.keys(MAX_RATE).join(', ') }) });
+    } else if (typeof value !== 'number' || !(value >= 0 && value <= MAX_RATE[type]) || Number(value.toFixed(6)) !== value) {
+      details.push({ field: 'rate.value', problem: t('Debe ser una fracción entre 0 y {max}, con 6 decimales como máximo', { max: MAX_RATE[type] }) });
+    } else out.rate = { type, value };
+  }
+  if (body.minimumPayment === null) out.minimumPayment = null;
+  else if (body.minimumPayment !== undefined) {
+    const { amount, frequency } = Object(body.minimumPayment);
+    out.minimumPayment = { amount: money(amount, 'minimumPayment.amount'), frequency };
+    if (!FREQUENCIES.includes(frequency)) {
+      details.push({ field: 'minimumPayment.frequency', problem: t('Debe ser: {join}', { join: FREQUENCIES.join(', ') }) });
+    }
+  }
+  if (body.principal !== undefined) out.principal = body.principal === null ? null : money(body.principal, 'principal');
+}
+
+/**
+ * Con intereses hace falta el saldo de capital: `amount` puede traerlos ya sumados y se cobrarían dos
+ * veces (contrato motor-deuda §2.1). Mira la cuenta completa: lo leído al crear, la fila al editar.
+ * @param {{ rate?: { value: number }|null, principal?: number|null }} debt
+ * @param {FieldProblem[]} details
+ */
+export function checkPrincipal({ rate, principal }, details) {
+  if (rate?.value > 0 && !principal) details.push({ field: 'principal', problem: t('Es obligatorio si te cobran intereses') });
+}
+
+/**
  * Lee los campos editables que vengan (los ausentes se omiten).
  * @param {object} body
  * @param {FieldProblem[]} details
- * @returns {{ person?: string, amount?: number, dueDate?: string|null, note?: string|null, reminder?: import('./reminders.validator.js').ReminderConfig }}
+ * @returns {{ person?: string, amount?: number, dueDate?: string|null, note?: string|null, reminder?: import('./reminders.validator.js').ReminderConfig, rate?: object|null, minimumPayment?: object|null, principal?: number|null }}
  */
 function readFields(body, details) {
   const out = {};
@@ -86,6 +131,7 @@ function readFields(body, details) {
     else if (FREQUENCIES.includes(body.frequency)) out.frequency = body.frequency;
     else details.push({ field: 'frequency', problem: t('Debe ser: {join}', { join: FREQUENCIES.join(', ') }) });
   }
+  readInterest(body, details, out);
   // Bloque "Avisarme" (FT-0063): cuándo, a qué hora y por dónde.
   if (body.reminder !== undefined) {
     const reminder = parseReminder(body.reminder, details);
@@ -130,6 +176,7 @@ export function parseNewDebt(body) {
     if (body[f] === undefined) details.push({ field: f, problem: t('Es obligatorio') });
   }
   checkInstallments(data, details);
+  if (!details.some((d) => d.field === 'principal')) checkPrincipal(data, details);
   // La cuota que el usuario tenía como pago fijo: se borra al crear la deuda (no se resta dos veces).
   let replacesCommitmentId = null;
   if (body.replacesCommitmentId !== undefined && body.replacesCommitmentId !== null) {

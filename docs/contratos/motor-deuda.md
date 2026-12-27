@@ -758,7 +758,7 @@ Entrada: el caso C16.
 
 ## 12. Pendiente que este contrato destapa
 
-**Hoy ninguna deuda guarda tasa, cuota ni saldo de capital.** Los agrega la ficha **B20-17** «Guardar tasa, cuota y saldo de capital» (S7, ClickUp `1dfvykj2whr`), que nació de esta sección y se renombró desde B20-16 el 11-dic-2026. `cuentas_personales` tiene monto, cuotas, frecuencia y fechas; el formulario de la app (`debt_sheet.dart`) tampoco los pide. Sin eso el motor solo puede simular deudas a cuotas y siempre con tasa `unknown`.
+**Al escribir este contrato ninguna deuda guardaba tasa, cuota ni saldo de capital.** Los agrega la ficha **B20-17** «Guardar tasa, cuota y saldo de capital» (S7, ClickUp `1dfvykj2whr`), que nació de esta sección y se renombró desde B20-16 el 11-dic-2026. `cuentas_personales` tiene monto, cuotas, frecuencia y fechas; el formulario de la app (`debt_sheet.dart`) tampoco los pide. Sin eso el motor solo puede simular deudas a cuotas y siempre con tasa `unknown`.
 
 ### Ficha B20-17 · «Guardar tasa, cuota y saldo de capital de una deuda»
 
@@ -777,6 +777,8 @@ Entrada: el caso C16.
 **Cuándo:** el servidor antes de B20-5 y la app antes de B20-6. No bloquea B20-3, B20-3b, B20-4 ni B20-4b, que trabajan con la función pura. Bloquea que B20-5, B20-6b y B20-13 muestren intereses reales.
 
 Referencia: el formulario de deuda de Kuma pide E.A. o M.V. y la cuota (KUMA-DEB-003).
+
+**Estado:** el servidor se hizo con el parche 047. Falta la parte de la app. Un detalle que esta ficha no decía: mandar `principal` con el mismo valor también actualiza `principalUpdatedAt`, porque es la forma de confirmar que se debe lo mismo (quien solo paga intereses no baja el capital). Por eso la app lo manda solo si la persona lo escribió, no en cada edición.
 
 ## 13. Decisiones
 

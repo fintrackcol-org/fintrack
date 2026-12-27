@@ -2652,6 +2652,9 @@ paths:
                 amount: { type: number, minimum: 0.01, maximum: 9999999999.99 }
                 dueDate: { type: string, format: date, nullable: true }
                 note: { type: string, maxLength: 200, nullable: true }
+                rate: { $ref: "#/components/schemas/DebtRate" }
+                minimumPayment: { $ref: "#/components/schemas/DebtMinimumPayment" }
+                principal: { $ref: "#/components/schemas/DebtPrincipal" }
                 replacesCommitmentId:
                   type: string
                   format: uuid
@@ -2693,6 +2696,7 @@ paths:
         Todos los campos son opcionales; `kind` no se cambia. Cambiar `dueDate` vuelve a activar el aviso.
         Si ya hay abonos, `amount` tiene que ser mayor que lo abonado: si no, 422 en `amount`
         («Tiene que ser mayor que lo que ya se abonó ({paid})»).
+        Si la cuenta queda con una tasa mayor que 0 y sin `principal`, 422 en `principal`.
       requestBody:
         required: true
         content:
@@ -2704,6 +2708,9 @@ paths:
                 amount: { type: number, minimum: 0.01, maximum: 9999999999.99 }
                 dueDate: { type: string, format: date, nullable: true }
                 note: { type: string, maxLength: 200, nullable: true }
+                rate: { $ref: "#/components/schemas/DebtRate" }
+                minimumPayment: { $ref: "#/components/schemas/DebtMinimumPayment" }
+                principal: { $ref: "#/components/schemas/DebtPrincipal" }
       responses:
         "200":
           description: Cuenta editada
@@ -4418,8 +4425,51 @@ components:
           description: Abonos, del más reciente al más viejo
           items: { $ref: "#/components/schemas/DebtPayment" }
         reminder: { $ref: "#/components/schemas/Reminder" }
+        rate: { $ref: "#/components/schemas/DebtRate" }
+        minimumPayment: { $ref: "#/components/schemas/DebtMinimumPayment" }
+        principal: { $ref: "#/components/schemas/DebtPrincipal" }
+        principalUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+          description: Cuándo dijo la persona su `principal`. Lo pone el servidor. Un abono no lo cambia.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    DebtRate:
+      type: object
+      nullable: true
+      description: >-
+        Los intereses que cobran (B20-17, contrato motor-deuda). `null` es «No lo sé»: nunca se manda 0 por
+        eso, porque 0 quiere decir que no cobran intereses. Con una tasa mayor que 0, `principal` es obligatorio.
+      required: [type, value]
+      properties:
+        type: { type: string, enum: [ea, monthly], description: "ea: efectiva anual; monthly: mensual" }
+        value:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: "Fracción con 6 decimales como máximo: 2 % es 0.02. Hasta 1 si es `monthly`; hasta 100 si es `ea`."
+      example: { type: ea, value: 0.2682 }
+    DebtMinimumPayment:
+      type: object
+      nullable: true
+      description: Cuánto paga la persona y cada cuánto, aparte del calendario de cuotas.
+      required: [amount, frequency]
+      properties:
+        amount: { type: number, minimum: 0.01, maximum: 9999999999.99 }
+        frequency: { type: string, enum: [weekly, biweekly, monthly] }
+      example: { amount: 100000, frequency: monthly }
+    DebtPrincipal:
+      type: number
+      nullable: true
+      minimum: 0.01
+      maximum: 9999999999.99
+      description: >-
+        Lo que se debe hoy sin contar los intereses que faltan. Puede ser mayor que `amount` y no cambia lo
+        pendiente, los abonos ni el calendario. Mandarlo, aunque sea el mismo valor, es confirmar que eso es lo
+        que se debe hoy y pone la hora de ahora en `principalUpdatedAt`: la app lo manda solo si la persona lo
+        escribió o lo confirmó, no en cada edición.
     DebtPayment:
       type: object
       properties:
