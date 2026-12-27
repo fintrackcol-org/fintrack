@@ -1,0 +1,1054 @@
+{
+ "base": {
+  "today": "2026-12-14",
+  "days": 16,
+  "others": "660000"
+ },
+ "casos": [
+  {
+   "id": "A01",
+   "titulo": "Apagado: igual que libre-1.2",
+   "money": "850000",
+   "saveFirst": {
+    "active": false,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 0,
+    "contributed": 0,
+    "pending": 0,
+    "setAside": 0,
+    "free": 19000000,
+    "shortfall": 0,
+    "perDay": 11875,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A02",
+   "titulo": "10 % de un sueldo, sin aportar",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 10000000,
+    "setAside": 10000000,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": [],
+    "due": 10000000
+   }
+  },
+  {
+   "id": "A03",
+   "titulo": "Ya aportó todo (100.000): no se resta dos veces",
+   "money": "750000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "100000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-12-02",
+     "amount": "100000"
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 10000000,
+    "pending": 0,
+    "setAside": 0,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A04",
+   "titulo": "Aportó una parte (40.000)",
+   "money": "810000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "40000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-12-03",
+     "amount": "40000"
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 4000000,
+    "pending": 6000000,
+    "setAside": 6000000,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": [],
+    "due": 10000000
+   }
+  },
+  {
+   "id": "A05",
+   "titulo": "Aportó de más (150.000)",
+   "money": "700000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "150000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-12-03",
+     "amount": "150000"
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 15000000,
+    "pending": 0,
+    "setAside": 0,
+    "free": 4000000,
+    "shortfall": 0,
+    "perDay": 2500,
+    "warnings": [],
+    "due": 10000000
+   }
+  },
+  {
+   "id": "A06",
+   "titulo": "No alcanza: el apartado baja hasta lo libre",
+   "money": "700000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 10000000,
+    "setAside": 4000000,
+    "free": 0,
+    "shortfall": 0,
+    "perDay": 0,
+    "warnings": [
+     "save_first_reduced"
+    ],
+    "due": 10000000
+   }
+  },
+  {
+   "id": "A07",
+   "titulo": "Las obligaciones ya superan la plata: no se aparta nada",
+   "money": "600000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "negative",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 10000000,
+    "setAside": 0,
+    "free": -6000000,
+    "shortfall": 6000000,
+    "perDay": 0,
+    "warnings": [
+     "save_first_reduced"
+    ]
+   }
+  },
+  {
+   "id": "A08",
+   "titulo": "Valor fijo 50.000 por ingreso; uno de 30.000",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "fixed",
+    "value": "50000",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    },
+    {
+     "date": "2026-12-10",
+     "amount": "30000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 8000000,
+    "contributed": 0,
+    "pending": 8000000,
+    "setAside": 8000000,
+    "free": 11000000,
+    "shortfall": 0,
+    "perDay": 6875,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A09",
+   "titulo": "15 % con centavos: se corta, no se redondea hacia arriba",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "15",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "333333.33"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 4999999,
+    "contributed": 0,
+    "pending": 4999999,
+    "setAside": 4999999,
+    "free": 14000001,
+    "shortfall": 0,
+    "perDay": 8750,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A10",
+   "titulo": "El ingreso es de antes de activarlo",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-05",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 0,
+    "contributed": 0,
+    "pending": 0,
+    "setAside": 0,
+    "free": 19000000,
+    "shortfall": 0,
+    "perDay": 11875,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A11",
+   "titulo": "Borde de la ventana de 31 días (13-nov fuera, 14-nov dentro)",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-11-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-11-13",
+     "amount": "400000"
+    },
+    {
+     "date": "2026-11-14",
+     "amount": "600000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 6000000,
+    "contributed": 0,
+    "pending": 6000000,
+    "setAside": 6000000,
+    "free": 13000000,
+    "shortfall": 0,
+    "perDay": 8125,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A12",
+   "titulo": "Le pagaron una deuda: ese ingreso no cuenta",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    },
+    {
+     "date": "2026-12-05",
+     "amount": "200000",
+     "debtLink": true
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 10000000,
+    "setAside": 10000000,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A13",
+   "titulo": "A la meta le faltan 30.000",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "500000",
+     "total": "470000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 3000000,
+    "setAside": 3000000,
+    "free": 16000000,
+    "shortfall": 0,
+    "perDay": 10000,
+    "warnings": [],
+    "due": 3000000
+   }
+  },
+  {
+   "id": "A14",
+   "titulo": "Meta completa",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "500000",
+     "total": "500000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 0,
+    "setAside": 0,
+    "free": 19000000,
+    "shortfall": 0,
+    "perDay": 11875,
+    "warnings": [],
+    "due": 0
+   }
+  },
+  {
+   "id": "A15",
+   "titulo": "La meta ya no sirve (borrada, compartida u otra moneda)",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": false,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 0,
+    "contributed": 0,
+    "pending": 0,
+    "setAside": 0,
+    "free": 19000000,
+    "shortfall": 0,
+    "perDay": 11875,
+    "warnings": [
+     "save_first_paused"
+    ]
+   }
+  },
+  {
+   "id": "A16",
+   "titulo": "Ingreso con fecha futura no cuenta",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    },
+    {
+     "date": "2026-12-20",
+     "amount": "500000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 10000000,
+    "setAside": 10000000,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A17",
+   "titulo": "Falta un dato (missing_data): no hay cifras",
+   "money": null,
+   "missingData": true,
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "missing_data",
+    "setAside": null,
+    "free": null,
+    "perDay": null,
+    "warnings": [],
+    "due": 10000000
+   }
+  },
+  {
+   "id": "A18",
+   "titulo": "Ingreso diario: 10 ingresos de 60.000, fijo 5.000",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "fixed",
+    "value": "5000",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-02",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-03",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-04",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-05",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-06",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-07",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-08",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-09",
+     "amount": "60000"
+    },
+    {
+     "date": "2026-12-10",
+     "amount": "60000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 5000000,
+    "contributed": 0,
+    "pending": 5000000,
+    "setAside": 5000000,
+    "free": 14000000,
+    "shortfall": 0,
+    "perDay": 8750,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A19",
+   "titulo": "Sueldo y después un ingreso pequeño (compara las ventanas)",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    },
+    {
+     "date": "2026-12-10",
+     "amount": "20000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10200000,
+    "contributed": 0,
+    "pending": 10200000,
+    "setAside": 10200000,
+    "free": 8800000,
+    "shortfall": 0,
+    "perDay": 5500,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A20",
+   "titulo": "Tres meses sin aportar (compara las ventanas)",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-10-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-10-01",
+     "amount": "1000000"
+    },
+    {
+     "date": "2026-11-01",
+     "amount": "1000000"
+    },
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 0,
+    "pending": 10000000,
+    "setAside": 10000000,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": []
+   }
+  },
+  {
+   "id": "A21",
+   "titulo": "Aportó antes del sueldo, dentro de la ventana",
+   "money": "800000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-11-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "50000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-11-20",
+     "amount": "50000"
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "target": 10000000,
+    "contributed": 5000000,
+    "pending": 5000000,
+    "setAside": 5000000,
+    "free": 9000000,
+    "shortfall": 0,
+    "perDay": 5625,
+    "warnings": [],
+    "due": 10000000,
+    "windowFrom": "2026-11-14"
+   }
+  },
+  {
+   "id": "A22",
+   "titulo": "A06 y aporta los 40.000 que se podían apartar",
+   "money": "660000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "40000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-12-14",
+     "amount": "40000"
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "warnings": [
+     "save_first_reduced"
+    ],
+    "target": 10000000,
+    "contributed": 4000000,
+    "pending": 6000000,
+    "setAside": 0,
+    "free": 0,
+    "shortfall": 0,
+    "perDay": 0
+   }
+  },
+  {
+   "id": "A23",
+   "titulo": "A02 de 10 % a 15 %, misma meta",
+   "money": "850000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "15",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "0"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [],
+   "expected": {
+    "status": "ok",
+    "warnings": [],
+    "target": 15000000,
+    "contributed": 0,
+    "pending": 15000000,
+    "setAside": 15000000,
+    "free": 4000000,
+    "shortfall": 0,
+    "perDay": 2500
+   }
+  },
+  {
+   "id": "A24",
+   "titulo": "A06 y aporta 60.000, más de lo que se podía apartar",
+   "money": "640000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "2000000",
+     "total": "60000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-12-14",
+     "amount": "60000"
+    }
+   ],
+   "expected": {
+    "status": "negative",
+    "warnings": [
+     "save_first_reduced"
+    ],
+    "target": 10000000,
+    "contributed": 6000000,
+    "pending": 4000000,
+    "setAside": 0,
+    "free": -2000000,
+    "shortfall": 2000000,
+    "perDay": 0
+   }
+  },
+  {
+   "id": "A27",
+   "titulo": "Meta ya pasada",
+   "money": "700000",
+   "saveFirst": {
+    "active": true,
+    "mode": "percent",
+    "value": "10",
+    "since": "2026-12-01",
+    "meta": {
+     "available": true,
+     "goal": "500000",
+     "total": "600000"
+    }
+   },
+   "incomes": [
+    {
+     "date": "2026-12-01",
+     "amount": "1000000"
+    }
+   ],
+   "aportes": [
+    {
+     "date": "2026-12-03",
+     "amount": "150000"
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "warnings": [],
+    "target": 10000000,
+    "contributed": 15000000,
+    "pending": 0,
+    "setAside": 0,
+    "free": 4000000,
+    "shortfall": 0,
+    "perDay": 2500,
+    "due": 5000000
+   }
+  }
+ ],
+ "ejemplos": {
+  "A02": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 850000,
+   "free": 90000,
+   "shortfall": 0,
+   "perDay": 5625,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 460000,
+    "cards": 120000,
+    "debts": 50000,
+    "vacas": 30000,
+    "setAside": 100000,
+    "total": 760000
+   },
+   "missing": [],
+   "warnings": [],
+   "rulesVersion": "libre-1.3"
+  },
+  "A06": {
+   "status": "ok",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 700000,
+   "free": 0,
+   "shortfall": 0,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 460000,
+    "cards": 120000,
+    "debts": 50000,
+    "vacas": 30000,
+    "setAside": 40000,
+    "total": 700000
+   },
+   "missing": [],
+   "warnings": [
+    "save_first_reduced"
+   ],
+   "rulesVersion": "libre-1.3"
+  },
+  "A07": {
+   "status": "negative",
+   "today": "2026-12-14",
+   "currency": "COP",
+   "money": 600000,
+   "free": -60000,
+   "shortfall": 60000,
+   "perDay": 0,
+   "days": 16,
+   "horizonKind": "next_income",
+   "horizonEnd": "2026-12-30",
+   "nextIncomeDate": "2026-12-30",
+   "deducted": {
+    "commitments": 460000,
+    "cards": 120000,
+    "debts": 50000,
+    "vacas": 30000,
+    "setAside": 0,
+    "total": 660000
+   },
+   "missing": [],
+   "warnings": [
+    "save_first_reduced"
+   ],
+   "rulesVersion": "libre-1.3"
+  }
+ }
+}

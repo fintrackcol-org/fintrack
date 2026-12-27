@@ -262,6 +262,39 @@ function readWelcomeAnswers(source, details) {
   return answers;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Valida el cuerpo de `PUT /money-profile/save-first` (contrato B17-1 §7). Para apagar basta `active: false`:
+ * lo demás se ignora.
+ * @param {unknown} body
+ * @returns {{ active: false }|{ active: true, mode: 'percent'|'fixed', value: number, metaId: string }}
+ * @throws {AppError} 400 si no es un objeto; 422 con el detalle por campo.
+ */
+export function parseSaveFirst(body) {
+  if (!isObject(body)) throw invalidBody();
+  const { active, mode, metaId } = body;
+  if (typeof active !== 'boolean') throwIfInvalid([{ field: 'active', problem: t('Debe ser true o false') }]);
+  if (!active) return { active };
+  const details = [];
+  let { value } = body;
+  if (mode === 'percent') {
+    if (!Number.isInteger(value) || value < 1 || value > 100) {
+      details.push({ field: 'value', problem: t('Debe ser un entero entre 1 y {max}', { max: 100 }) });
+    }
+  } else if (mode === 'fixed') {
+    // Primero al centavo y después se revisa: 0,004 no puede llegar como 0 a la base.
+    value = typeof value === 'number' ? Math.round(value * 100) / 100 : NaN;
+    if (!Number.isFinite(value) || value <= 0) details.push({ field: 'value', problem: t('Debe ser un número mayor que 0') });
+    else if (value > MAX_AMOUNT) details.push({ field: 'value', problem: t('Es demasiado grande') });
+  } else {
+    details.push({ field: 'mode', problem: t('Debe ser: {join}', { join: 'percent, fixed' }) });
+  }
+  if (typeof metaId !== 'string' || !UUID_RE.test(metaId)) details.push({ field: 'metaId', problem: t('Debe ser el id de una meta') });
+  throwIfInvalid(details);
+  return { active, mode, value, metaId: metaId.toLowerCase() };
+}
+
 /**
  * Lee `expectedVersion` (opcional) de un cuerpo de escritura del perfil: la `version` que el cliente
  * leyó en `GET /money-profile`. Sin el campo (o `null`), se guarda como siempre.

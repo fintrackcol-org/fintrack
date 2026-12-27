@@ -261,7 +261,7 @@ test(
       assert.equal(mine.body.status, 'missing_data');
       assert.deepEqual(mine.body.missing, ['income_type', 'balance']);
       assert.equal(mine.body.free, null);
-      assert.equal(mine.body.rulesVersion, 'libre-1.2');
+      assert.equal(mine.body.rulesVersion, 'libre-1.3');
       assert.equal((await api('/liquidity/free', other.token)).body.money, 700000);
 
       // Si la lectura falla: 500 sin cifra, con no-store y sin el monto en el registro (R19, R20).

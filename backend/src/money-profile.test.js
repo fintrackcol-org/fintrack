@@ -82,6 +82,7 @@ test('un usuario nuevo tiene un perfil vacío y la bienvenida pendiente', option
       debts: null,
       improveFirst: null,
       usuallyEnough: null,
+      saveFirst: null,
       commitments: [],
       subscriptions: { count: 0, monthly: 0 },
     });

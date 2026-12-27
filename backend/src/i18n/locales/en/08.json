@@ -6,5 +6,9 @@
   "Ingresos menos gastos y ahorro": "Income minus expenses and savings",
   "Gastos y ahorro menos ingresos": "Expenses and savings minus income",
   "Total (sin ahorro)": "Total (without savings)",
-  "Clave": "Key"
+  "Clave": "Key",
+  "Debe ser el id de una meta": "It must be the id of a goal",
+  "Meta no encontrada": "Goal not found",
+  "Debe ser una meta personal": "It must be a personal goal",
+  "Esa meta no está en tu moneda principal: elige otra": "That goal isn't in your main currency: choose another one"
 }

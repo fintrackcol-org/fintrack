@@ -13,6 +13,7 @@ import {
   postWelcome,
   putCommitment,
   putProfile,
+  putSaveFirst,
   putSources,
 } from '../controllers/money-profile.controller.js';
 import { noStore } from '../controllers/liquidity.controller.js';
@@ -25,6 +26,7 @@ import { requireAuth } from '../middlewares/auth.middleware.js';
  * - `GET /plan` → cuánto puede gastar o necesita ganar hoy.
  * - `GET /calendar?month=AAAA-MM` → pagos del mes y cuánto queda después de cada uno.
  * - `PUT /` → cómo le entra la plata y cuánta tiene.
+ * - `PUT /save-first` → activa, cambia o apaga «apartar primero» (B17-2).
  * - `GET /adjustments?from=&to=` → correcciones de saldo, para el historial (FT-0062).
  * - `GET /income` → mes normal y flaco, sueldo propio, colchón y seguridad social (FT-0060).
  * - `GET /income/split?amount=` → cómo repartir un ingreso.
@@ -45,6 +47,7 @@ router.get('/', getProfile);
 router.get('/plan', getPlan);
 router.get('/calendar', getCalendar);
 router.put('/', putProfile);
+router.put('/save-first', putSaveFirst);
 router.get('/adjustments', getAdjustments);
 router.get('/income', getIncome);
 router.get('/income/split', getSplit);

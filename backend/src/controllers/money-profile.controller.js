@@ -10,6 +10,7 @@ import {
   parseExpectedVersion,
   parseIdempotencyKey,
   parseProfile,
+  parseSaveFirst,
   parseSources,
   parseSplitQuery,
   parseWelcome,
@@ -55,6 +56,16 @@ export async function getCalendar(req, res) {
  */
 export async function putProfile(req, res) {
   res.json(await moneyProfile.update(req.userId, parseProfile(req.body), parseExpectedVersion(req.body)));
+}
+
+/**
+ * `PUT /api/v1/money-profile/save-first`: activa, cambia o apaga «apartar primero» (B17-2).
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {Promise<void>}
+ */
+export async function putSaveFirst(req, res) {
+  res.json(await moneyProfile.setSaveFirst(req.userId, parseSaveFirst(req.body), parseExpectedVersion(req.body)));
 }
 
 /**

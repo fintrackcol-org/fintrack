@@ -1404,7 +1404,7 @@ paths:
   /liquidity/free:
     get:
       tags: [Liquidity]
-      summary: Libre hasta tu próximo ingreso (B03-1, reglas libre-1.2)
+      summary: Libre hasta tu próximo ingreso (B03-1 y B17-1, reglas libre-1.3)
       description: |
         Un solo número: la plata de hoy menos todo lo que vence hasta el próximo ingreso, incluido
         ese día y lo atrasado (pagos fijos de cualquier frecuencia, lo que falta de cada extracto de
@@ -1415,6 +1415,12 @@ paths:
         derivadas. Ignora parámetros: solo usa la persona del token. Todas las respuestas llevan
         `Cache-Control: private, no-store`. Si la fecha de pago siguiente de una tarjeta también
         cae dentro del horizonte, aparta además lo usado de ese ciclo (D11, David, 15-dic).
+
+        Si la persona activó «apartar primero» (`PUT /money-profile/save-first`), `deducted.setAside` resta
+        lo que falta por apartar de los ingresos de hoy y los 30 días anteriores. Un aporte a la meta ya es un
+        gasto, así que baja lo que falta y no se resta dos veces. Nunca vuelve negativo el libre: si no alcanza,
+        se aparta menos y sale `save_first_reduced`; si la meta ya no está disponible, no se aparta nada y sale
+        `save_first_paused`.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
@@ -1428,22 +1434,28 @@ paths:
               examples:
                 normal:
                   summary: Normal (caso L01)
-                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 190000, "shortfall": 0, "perDay": 11875, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 460000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 0, "total": 660000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 190000, "shortfall": 0, "perDay": 11875, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 460000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 0, "total": 660000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.3"}
                 faltaUnDato:
                   summary: Falta un dato (caso T22b)
-                  value: {"status": "missing_data", "today": "2026-12-14", "currency": "COP", "money": 500000, "free": null, "shortfall": null, "perDay": null, "days": null, "horizonKind": null, "horizonEnd": null, "nextIncomeDate": null, "deducted": null, "missing": ["next_income_date"], "warnings": [], "rulesVersion": "libre-1.2"}
+                  value: {"status": "missing_data", "today": "2026-12-14", "currency": "COP", "money": 500000, "free": null, "shortfall": null, "perDay": null, "days": null, "horizonKind": null, "horizonEnd": null, "nextIncomeDate": null, "deducted": null, "missing": ["next_income_date"], "warnings": [], "rulesVersion": "libre-1.3"}
                 negativo:
                   summary: Negativo (caso L03)
-                  value: {"status": "negative", "today": "2026-12-14", "currency": "COP", "money": 300000, "free": -300000, "shortfall": 300000, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 400000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 0, "total": 600000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                  value: {"status": "negative", "today": "2026-12-14", "currency": "COP", "money": 300000, "free": -300000, "shortfall": 300000, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 400000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 0, "total": 600000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.3"}
                 finDeMes:
                   summary: Hasta fin de mes (caso L02M, D1)
-                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 450000, "shortfall": 0, "perDay": 25000, "days": 18, "horizonKind": "month_end", "horizonEnd": "2026-12-31", "nextIncomeDate": null, "deducted": {"commitments": 400000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 400000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 450000, "shortfall": 0, "perDay": 25000, "days": 18, "horizonKind": "month_end", "horizonEnd": "2026-12-31", "nextIncomeDate": null, "deducted": {"commitments": 400000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 400000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.3"}
                 decimales:
                   summary: Decimales (caso L10)
-                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 100000.5, "free": 0.34, "shortfall": 0, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 33333.33, "cards": 0, "debts": 33333.33, "vacas": 33333.5, "setAside": 0, "total": 100000.16}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2"}
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 100000.5, "free": 0.34, "shortfall": 0, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 33333.33, "cards": 0, "debts": 33333.33, "vacas": 33333.5, "setAside": 0, "total": 100000.16}, "missing": [], "warnings": [], "rulesVersion": "libre-1.3"}
                 conAdvertencia:
                   summary: Con advertencia (caso T16, D4)
-                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 1500000, "free": 500000, "shortfall": 0, "perDay": 31250, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 0, "cards": 1000000, "debts": 0, "vacas": 0, "setAside": 0, "total": 1000000}, "missing": [], "warnings": ["card_without_statement"], "rulesVersion": "libre-1.2"}
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 1500000, "free": 500000, "shortfall": 0, "perDay": 31250, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 0, "cards": 1000000, "debts": 0, "vacas": 0, "setAside": 0, "total": 1000000}, "missing": [], "warnings": ["card_without_statement"], "rulesVersion": "libre-1.3"}
+                apartarPrimero:
+                  summary: Aparta el 10 % de un sueldo de 1.000.000 (B17-1, caso A02)
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 850000, "free": 90000, "shortfall": 0, "perDay": 5625, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 460000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 100000, "total": 760000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.3"}
+                apartarNoAlcanza:
+                  summary: No alcanza para apartar todo (B17-1, caso A06)
+                  value: {"status": "ok", "today": "2026-12-14", "currency": "COP", "money": 700000, "free": 0, "shortfall": 0, "perDay": 0, "days": 16, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 460000, "cards": 120000, "debts": 50000, "vacas": 30000, "setAside": 40000, "total": 700000}, "missing": [], "warnings": ["save_first_reduced"], "rulesVersion": "libre-1.3"}
         "401":
           description: Falta el token o venció
           headers:
@@ -1501,7 +1513,7 @@ paths:
               examples:
                 normal:
                   summary: El ejemplo de la entrada, si hoy es 16-dic-2026 en Bogotá
-                  value: {"status": "ok", "today": "2026-12-16", "currency": "COP", "money": 292000, "free": 112000, "shortfall": 0, "perDay": 8000, "days": 14, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 180000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 180000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.2", "firstStep": "anotar"}
+                  value: {"status": "ok", "today": "2026-12-16", "currency": "COP", "money": 292000, "free": 112000, "shortfall": 0, "perDay": 8000, "days": 14, "horizonKind": "next_income", "horizonEnd": "2026-12-30", "nextIncomeDate": "2026-12-30", "deducted": {"commitments": 180000, "cards": 0, "debts": 0, "vacas": 0, "setAside": 0, "total": 180000}, "missing": [], "warnings": [], "rulesVersion": "libre-1.3", "firstStep": "anotar"}
         "400":
           description: "VALIDATION_ERROR — el cuerpo no es un objeto JSON"
           headers:
@@ -1741,11 +1753,8 @@ paths:
   /money-profile/save-first:
     put:
       tags: [MoneyProfile]
-      summary: Activa, cambia o apaga «apartar primero» (contrato B17-1; se programa en B17-2)
+      summary: Activa, cambia o apaga «apartar primero» (contrato B17-1)
       description: |
-        **Todavía no está en el servidor: se programa en B17-2 y hasta entonces responde 404 (con sesión).** Sirve para
-        construir la pantalla (B17-3) con datos de prueba.
-
         Guarda cuánto apartar de cada ingreso (porcentaje o valor fijo) y a qué meta personal va.
         El cuerpo tiene una de tres formas: apagado (`active: false`; `mode`, `value` y `metaId` se
         ignoran y quedan guardados los anteriores), porcentaje (entero de 1 a 100) o valor fijo (mayor
@@ -1755,8 +1764,7 @@ paths:
         responde 200 sin cambios, sin crear perfil y sin revisar `expectedVersion`. Si cambia algo,
         revisa `expectedVersion` y sube `version`.
 
-        El apartado no se guarda: con B17-2 lo calculará `GET /liquidity/free` en `deducted.setAside`
-        (reglas libre-1.3; hoy siempre 0). Resta solo lo que falta por apartar, o sea, lo que toca menos lo
+        El apartado no se guarda: lo calcula `GET /liquidity/free` en `deducted.setAside` (reglas libre-1.3). Resta solo lo que falta por apartar, o sea, lo que toca menos lo
         aportado a la meta en la ventana: un aporte ya registrado no se resta dos veces. Nunca vuelve
         negativo el libre: si no alcanza, baja hasta lo que quede (0 si las obligaciones ya superan la
         plata) y sale el aviso `save_first_reduced`.
@@ -4893,7 +4901,7 @@ components:
       description: "Opcional: la `version` leída en `GET /money-profile`. Si ya no es la guardada, 409 `PROFILE_CHANGED`."
     MoneyProfile:
       type: object
-      required: [incomeType, payDays, balance, balanceAt, money, totals, welcomeDone, tutorialDone, debts, improveFirst, usuallyEnough, commitments]
+      required: [incomeType, payDays, balance, balanceAt, money, totals, welcomeDone, tutorialDone, debts, improveFirst, usuallyEnough, saveFirst, commitments]
       properties:
         incomeType: { type: string, nullable: true, enum: [fecha_fija, sin_fecha] }
         payDays:
@@ -4911,7 +4919,7 @@ components:
         version:
           type: integer
           minimum: 0
-          description: "Sube en 1 con cada escritura del perfil (PUT, bienvenida y fuentes; el tutorial no). 0 si aún no hay perfil."
+          description: "Sube en 1 con cada escritura del perfil (PUT, bienvenida, fuentes y «apartar primero»; el tutorial no). 0 si aún no hay perfil."
         welcomeDone: { type: boolean }
         tutorialDone: { type: boolean, description: "Ya terminó u omitió el tutorial de primera vez (FT-0071)" }
         debts:
@@ -4928,7 +4936,7 @@ components:
     SaveFirst:
       type: object
       nullable: true
-      description: "«Apartar primero» guardado (contrato B17-1). No viene hasta B17-2. null si nunca se configuró. Dice lo guardado, no si la meta sigue disponible (eso lo dice el aviso save_first_paused de GET /liquidity/free)."
+      description: "«Apartar primero» guardado (contrato B17-1). null si nunca se configuró. Dice lo guardado, no si la meta sigue disponible (eso lo dice el aviso save_first_paused de GET /liquidity/free)."
       required: [active, mode, value, metaId, since, progress]
       example: { active: true, mode: percent, value: 10, metaId: 7d3f0c2a-1b4e-4c8a-9f6d-2e5b8a1c0d93, since: "2026-12-01", progress: { windowFrom: "2026-12-01", windowTo: "2026-12-14", due: 100000, contributed: 0, pending: 100000 } }
       properties:
@@ -5067,7 +5075,7 @@ components:
             cards: { type: number, format: double, minimum: 0 }
             debts: { type: number, format: double, minimum: 0 }
             vacas: { type: number, format: double, minimum: 0 }
-            setAside: { type: number, format: double, minimum: 0, description: "Siempre 0 en libre-1.2 (B17-2)" }
+            setAside: { type: number, format: double, minimum: 0, description: "Ahorro apartado (B17-1): lo que se puede apartar ahora. Lo que falta por apartar de los ingresos de los últimos 31 días menos lo aportado a la meta, recortado para que no vuelva negativo el libre. Con missing_data, todo deducted es null" }
             total: { type: number, format: double, minimum: 0 }
         missing:
           type: array
@@ -5076,8 +5084,8 @@ components:
         warnings:
           type: array
           uniqueItems: true
-          items: { type: string, enum: [card_without_statement, debt_without_due_date, overdue, commitments_history_incomplete] }
-        rulesVersion: { type: string, enum: [libre-1.2] }
+          items: { type: string, enum: [card_without_statement, debt_without_due_date, overdue, commitments_history_incomplete, save_first_reduced, save_first_paused] }
+        rulesVersion: { type: string, enum: [libre-1.3] }
     MoneyPlan:
       type: object
       required: [ready]
