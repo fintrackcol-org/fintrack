@@ -4323,10 +4323,12 @@ components:
         name: { type: string, example: Alimentación }
         icon:
           description: Ícono elegido; `null` en las 15 de todos (el frontend tiene el suyo)
-          oneOf: [{ $ref: "#/components/schemas/CategoryIcon" }, { type: "null" }]
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/CategoryIcon" }]
         color:
           description: Color elegido; `null` en las 15 de todos
-          oneOf: [{ $ref: "#/components/schemas/CategoryColor" }, { type: "null" }]
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/CategoryColor" }]
         custom: { type: boolean, description: "`true` si la creó el usuario" }
     CategoryIcon:
       type: string
@@ -4595,7 +4597,7 @@ components:
       properties:
         currency: { type: string, pattern: "^[A-Z]{3}$", example: MXN }
         amount: { type: number, minimum: 0.01, example: 200 }
-        rate: { type: number, exclusiveMinimum: 0, description: Cuánto vale 1 `currency` en la moneda principal, example: 179.15 }
+        rate: { type: number, minimum: 0, exclusiveMinimum: true, description: Cuánto vale 1 `currency` en la moneda principal, example: 179.15 }
     ExchangeRate:
       type: object
       required: [from, to, date, rate, stale]
