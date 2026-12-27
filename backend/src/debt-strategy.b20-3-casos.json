@@ -418,5 +418,335 @@
         }
       ]
     }
+  },
+  {
+    "id": "C03",
+    "title": "Cuota menor que el interés, junto a una deuda sin tasa",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 50000,
+      "debts": [
+        {
+          "id": "gota",
+          "balance": 500000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.2
+          },
+          "minimumPayment": 80000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "amigo",
+          "balance": 300000,
+          "rate": {
+            "type": "unknown",
+            "value": null
+          },
+          "minimumPayment": 25000,
+          "frequency": "biweekly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "notices": [
+        {
+          "code": "rate_unknown",
+          "debtId": "amigo"
+        },
+        {
+          "code": "rate_high",
+          "debtId": "gota"
+        },
+        {
+          "code": "negative_amortization",
+          "debtId": "gota"
+        }
+      ],
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": null,
+          "payoffMonth": null,
+          "interest": null,
+          "interestComplete": false,
+          "total": null,
+          "limits": ["balance_limit_exceeded"]
+        },
+        {
+          "method": "avalanche",
+          "order": ["gota", "amigo"],
+          "months": 8,
+          "payoffMonth": "2027-08",
+          "interest": 535027.46,
+          "interestComplete": false,
+          "total": 1335027.46,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["amigo", "gota"],
+          "months": 9,
+          "payoffMonth": "2027-09",
+          "interest": 742986.04,
+          "interestComplete": false,
+          "total": 1542986.04,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "C22",
+    "title": "Deuda sin tasa, junto a una de tasa 0 y otra con interés",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 50000,
+      "debts": [
+        {
+          "id": "cero",
+          "balance": 100000,
+          "rate": {
+            "type": "monthly",
+            "value": 0
+          },
+          "minimumPayment": 20000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "nose",
+          "balance": 200000,
+          "rate": {
+            "type": "unknown",
+            "value": null
+          },
+          "minimumPayment": 20000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        },
+        {
+          "id": "cara",
+          "balance": 300000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.03
+          },
+          "minimumPayment": 30000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": null
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "notices": [
+        {
+          "code": "rate_unknown",
+          "debtId": "nose"
+        }
+      ],
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 13,
+          "payoffMonth": "2028-01",
+          "interest": 62026.39,
+          "interestComplete": false,
+          "total": 662026.39,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["cara", "nose", "cero"],
+          "months": 6,
+          "payoffMonth": "2027-06",
+          "interest": 23051.35,
+          "interestComplete": false,
+          "total": 623051.35,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["cero", "nose", "cara"],
+          "months": 6,
+          "payoffMonth": "2027-06",
+          "interest": 37809.38,
+          "interestComplete": false,
+          "total": 637809.38,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "R02",
+    "title": "Propio: más de 120 cuotas, cruza años bisiestos y termina en febrero de 2040",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 60000,
+      "debts": [
+        {
+          "id": "casa",
+          "balance": 45000000,
+          "rate": {
+            "type": "ea",
+            "value": 0.12
+          },
+          "minimumPayment": 552000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2024-02-29"
+        },
+        {
+          "id": "estudio",
+          "balance": 9000000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.0085
+          },
+          "minimumPayment": 120000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2025-07-10"
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "notices": [],
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 158,
+          "payoffMonth": "2040-02",
+          "interest": 47196084.05,
+          "interestComplete": true,
+          "total": 101196084.05,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["casa", "estudio"],
+          "months": 126,
+          "payoffMonth": "2037-06",
+          "interest": 37892749.51,
+          "interestComplete": true,
+          "total": 91892749.51,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["estudio", "casa"],
+          "months": 127,
+          "payoffMonth": "2037-07",
+          "interest": 38488743.12,
+          "interestComplete": true,
+          "total": 92488743.12,
+          "limits": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "R03",
+    "title": "Propio: liquidación anticipada, el extra paga dos deudas en el mes 1 y sigue con la tercera",
+    "input": {
+      "today": "2027-01-12",
+      "start": "2027-01",
+      "currency": "COP",
+      "extra": 400000,
+      "debts": [
+        {
+          "id": "prestamo",
+          "balance": 900000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.025
+          },
+          "minimumPayment": 100000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2026-05-04"
+        },
+        {
+          "id": "nevera",
+          "balance": 250000,
+          "rate": {
+            "type": "monthly",
+            "value": 0.018
+          },
+          "minimumPayment": 50000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2026-09-18"
+        },
+        {
+          "id": "amiga",
+          "balance": 120000,
+          "rate": {
+            "type": "monthly",
+            "value": 0
+          },
+          "minimumPayment": 40000,
+          "frequency": "monthly",
+          "dueDate": null,
+          "createdAt": "2026-11-30"
+        }
+      ]
+    },
+    "expected": {
+      "identical": false,
+      "notices": [],
+      "scenarios": [
+        {
+          "method": "current",
+          "order": [],
+          "months": 11,
+          "payoffMonth": "2027-11",
+          "interest": 146947.51,
+          "interestComplete": true,
+          "total": 1416947.51,
+          "limits": []
+        },
+        {
+          "method": "avalanche",
+          "order": ["prestamo", "nevera", "amiga"],
+          "months": 3,
+          "payoffMonth": "2027-03",
+          "interest": 42885.88,
+          "interestComplete": true,
+          "total": 1312885.88,
+          "limits": []
+        },
+        {
+          "method": "snowball",
+          "order": ["amiga", "nevera", "prestamo"],
+          "months": 3,
+          "payoffMonth": "2027-03",
+          "interest": 48041.88,
+          "interestComplete": true,
+          "total": 1318041.88,
+          "limits": []
+        }
+      ]
+    }
   }
 ]
