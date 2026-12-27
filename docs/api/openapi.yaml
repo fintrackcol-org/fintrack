@@ -480,10 +480,11 @@ paths:
       tags: [Users]
       summary: Acepta los términos y la política de privacidad (FT-0017)
       description: |
-        Guarda la versión aceptada y la fecha. Solo vale la versión vigente (publicada en `/terminos` y
-        `/privacidad`); otra responde 409 `TERMS_OUTDATED`: la app tiene en caché el texto de antes y
-        debe actualizarse para mostrar el nuevo antes de aceptar. Lo usan las cuentas creadas antes de
-        publicarlos o cuando se publica una versión nueva.
+        Guarda la versión aceptada y la fecha. Valen la versión vigente (publicada en `/terminos` y
+        `/privacidad`) y, hasta que la app nueva esté en las tiendas, la anterior (PUB-14); otra responde
+        409 `TERMS_OUTDATED`: la app tiene en caché el texto de antes y debe actualizarse para mostrar el
+        nuevo antes de aceptar. Lo usan las cuentas creadas antes de publicarlos o cuando se publica una
+        versión nueva.
       requestBody:
         required: true
         content:
@@ -502,7 +503,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409":
-          description: "TERMS_OUTDATED — la versión enviada no es la vigente; la app debe actualizarse"
+          description: "TERMS_OUTDATED — la versión enviada ya no vale; la app debe actualizarse"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -4300,7 +4301,7 @@ components:
           description: Si administra Lo que viene (`ADMIN_EMAILS`).
         termsAccepted:
           type: boolean
-          description: Si aceptó la versión vigente de los términos y la privacidad (FT-0017). Viene en `GET /users/me`.
+          description: Si aceptó una versión de los términos y la privacidad que todavía vale (FT-0017, PUB-14). Viene en `GET /users/me`.
         country: { type: string, pattern: "^[A-Z]{2}$", description: País donde está ahora (ISO 3166), example: CO }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: Moneda principal (ISO 4217), la de todos sus montos, example: COP }
         language: { type: string, enum: [es, en, pt, zh], example: es }

@@ -1,6 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createApp } from './app.js';
 import { LEGAL_VERSION } from './config/legal.js';
 import { createVerifiedSession } from './verified-session.helper.js';
@@ -132,6 +133,35 @@ test(
     });
   },
 );
+
+test('la app instalada, que trae fija la versión anterior, acepta y entra sin quedar en bucle (PUB-14)', options, async () => {
+  await withApi(async (api) => {
+    const email = newEmail();
+    const { accessToken: token } = await createVerifiedSession({ email, password: PASSWORD });
+    const version = async () =>
+      (await pool.query('SELECT terminos_version FROM usuarios WHERE email = $1', [email])).rows[0].terminos_version;
+    const accept = (body) => api('/users/me/terms', { method: 'POST', token, body });
+
+    await pool.query("UPDATE usuarios SET terminos_version = '2026-11-05' WHERE email = $1", [email]);
+    assert.equal((await api('/users/me', { token })).body.termsAccepted, false, 'una más vieja ya no vale');
+    assert.equal((await accept({ version: '2026-11-05' })).status, 409);
+
+    const old = await accept({ version: '2026-12-01' });
+    assert.equal(old.status, 200);
+    assert.equal(old.body.termsAccepted, true);
+    // Queda la que la persona leyó de verdad, no la vigente: es la prueba de su autorización.
+    assert.equal(await version(), '2026-12-01');
+    assert.equal((await api('/users/me', { token })).body.termsAccepted, true);
+
+    assert.equal((await accept({ version: LEGAL_VERSION })).status, 200);
+    assert.equal(await version(), LEGAL_VERSION);
+  });
+});
+
+test('el servidor y la web publican la misma versión de los términos (PUB-14)', async () => {
+  const content = await readFile(new URL('../../frontend/src/pages/legal/legalContent.js', import.meta.url), 'utf8');
+  assert.equal(content.match(/LEGAL_VERSION = '([^']+)'/)[1], LEGAL_VERSION);
+});
 
 test('POST /users/me/terms exige sesión (401)', options, async () => {
   await withApi(async (api) => {
