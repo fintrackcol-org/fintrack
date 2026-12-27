@@ -1,4 +1,5 @@
 import { pendingPayments } from '../services/pending-payments.service.js';
+import { asUser } from '../services/users.service.js';
 import { parseConfirm, parseIncomingPayment } from '../validators/pending-payments.validator.js';
 
 /**
@@ -72,6 +73,7 @@ export async function postDiscard(req, res) {
 export async function postShortcutPayment(req, res) {
   const [scheme, token] = (req.get('Authorization') ?? '').split(' ');
   const owner = await pendingPayments.authenticate(scheme === 'Bearer' ? token : undefined);
-  const result = await pendingPayments.receive(owner, parseIncomingPayment(req.body));
+  // El Atajo no manda el idioma ni la moneda: valen los que la persona tiene guardados en Rinde.
+  const result = await asUser(owner.userId, () => pendingPayments.receive(owner, parseIncomingPayment(req.body)));
   res.status(result.duplicate ? 200 : 201).json(result);
 }

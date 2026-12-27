@@ -5,10 +5,13 @@ import { createApp } from './app.js';
 import { pool } from './config/db.js';
 import {
   createPendingPaymentsService,
+  foreignPaymentPayload,
   paymentKey,
   pendingPaymentPayload,
 } from './services/pending-payments.service.js';
+import { withRegion } from './i18n/index.js';
 import {
+  isForeignAmount,
   parseAmountText,
   parseConfirm,
   parseIncomingPayment,
@@ -33,6 +36,23 @@ test('parseAmountText entiende cómo escribe el monto el iPhone', () => {
   assert.equal(parseAmountText(null), null);
 });
 
+test('isForeignAmount: solo es ajeno lo que nombra otra moneda', () => {
+  const check = (region, own, foreign) =>
+    withRegion(region, () => {
+      for (const text of own) assert.equal(isForeignAmount(text), false, `${region.currency}: ${text}`);
+      for (const text of foreign) assert.equal(isForeignAmount(text), true, `${region.currency}: ${text}`);
+    });
+  check(
+    { currency: 'COP', country: 'CO' },
+    [12500, '12500', '$12.500', '$ 12.500,00', 'COP 12,500.00', '$12.500 COP', 'cop 12500', '-$12.500'],
+    ['US$5.99', 'USD 5.99', '5,99 US$', '€7,50', 'R$ 10,00', 'MX$150', 'PEN 20.00', '£3', '¥500'],
+  );
+  check({ currency: 'USD', country: 'US' }, ['$5.99', 'US$5.99', 'USD 5.99'], ['COP 12,500.00', 'CA$5', '€7.50']);
+  check({ currency: 'BRL', country: 'BR' }, ['R$ 1.234,56', 'BRL 10'], ['US$ 5,99', '$5.99', 'COP 12.500']);
+  check({ currency: 'MXN', country: 'MX' }, ['$150.00', 'MX$150', 'MXN 150'], ['US$5.99', 'USD 5.99']);
+  check({ currency: 'PEN', country: 'PE' }, ['S/ 20.00', 'S/20', 'PEN 20.00'], ['US$ 5.99', 'COP 12,500']);
+});
+
 test('parsePaymentDate acepta fecha sola o fecha con hora local', () => {
   assert.deepEqual(parsePaymentDate('2026-11-04'), { date: '2026-11-04', minute: null });
   assert.deepEqual(parsePaymentDate('2026-11-04T14:03:27-05:00'), {
@@ -47,6 +67,7 @@ test('parseIncomingPayment valida lo que manda el Atajo', () => {
   assert.deepEqual(parseIncomingPayment({ merchant: ' Éxito ', amount: '$45.900', card: 'Visa' }), {
     merchant: 'Éxito',
     amount: 45900,
+    foreign: false,
     date: null,
     minute: null,
     card: 'Visa',
@@ -106,6 +127,14 @@ test('pendingPaymentPayload lleva a Por confirmar, sin el monto', () => {
     title: 'Pago por confirmar',
     body: 'Llegó un pago en Éxito. Confírmalo para anotarlo en tus movimientos.',
     url: '/app/por-confirmar',
+  });
+});
+
+test('foreignPaymentPayload lleva a Anotar, sin el monto', () => {
+  assert.deepEqual(foreignPaymentPayload({ merchant: 'Netflix', amount: 5.99 }), {
+    title: 'Pago en otra moneda',
+    body: 'Tu pago en Netflix no quedó anotado porque es en otra moneda. Anótalo a mano.',
+    url: '/app/anotar?tipo=gasto',
   });
 });
 
@@ -259,6 +288,8 @@ test(
       assert.equal(again.status, 200);
       assert.equal(again.body.duplicate, true);
       assert.equal(again.body.payment.id, sent.body.payment.id);
+      const notices = await pool.query('SELECT titulo FROM notificaciones WHERE usuario_id = $1', [me.id]);
+      assert.deepEqual(notices.rows, [{ titulo: 'Pago por confirmar' }], 'se avisa una sola vez');
 
       // Nada entra a los movimientos sin confirmar.
       const tx = await pool.query(
@@ -303,6 +334,30 @@ test(
     });
   },
 );
+
+test('un pago en otra moneda no se guarda: se avisa en el idioma de la persona', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    await pool.query("UPDATE usuarios SET idioma = 'en' WHERE id = $1", [me.id]);
+    const { body } = await api('/pending-payments/token', { method: 'POST', token: me.token });
+    const send = (amount) =>
+      api('/shortcuts/payments', { method: 'POST', token: body.token, body: { merchant: 'Hotel Lima', amount } });
+
+    const foreign = await send('US$5.99');
+    assert.equal(foreign.status, 422);
+    assert.equal(foreign.body.error.code, 'CURRENCY_MISMATCH');
+    assert.equal(foreign.body.error.message, 'This payment is in another currency. Add it by hand in Rinde.');
+    assert.equal((await api('/pending-payments', { token: me.token })).body.items.length, 0);
+    const notices = await pool.query('SELECT titulo, url FROM notificaciones WHERE usuario_id = $1', [me.id]);
+    assert.deepEqual(notices.rows, [{ titulo: 'Payment in another currency', url: '/app/anotar?tipo=gasto' }]);
+
+    // Quien lleva sus cuentas en dólares sí lo recibe.
+    await pool.query("UPDATE usuarios SET moneda = 'USD', pais = 'US' WHERE id = $1", [me.id]);
+    const own = await send('US$5.99');
+    assert.equal(own.status, 201);
+    assert.equal(own.body.payment.amount, 5.99);
+  });
+});
 
 test('descartar, categoría inválida y aviso de posible duplicado', options, async () => {
   await withApi(async (api) => {

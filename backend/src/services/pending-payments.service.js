@@ -7,7 +7,6 @@ import { listCategories } from '../repositories/categories.repository.js';
 import * as defaultRepo from '../repositories/pending-payments.repository.js';
 import { insertTransaction } from '../repositories/transactions.repository.js';
 import { findUserById } from '../repositories/users.repository.js';
-import { asUser } from './users.service.js';
 import { getTransactionAlert } from './budgets.service.js';
 import { resolveCategory } from './categorization.service.js';
 import { todayIso } from './insights.service.js';
@@ -59,6 +58,19 @@ export function pendingPaymentPayload({ merchant }) {
     // Sin monto (política PUB-13 §9): la cifra se ve en Por confirmar.
     body: t('Llegó un pago en {merchant}. Confírmalo para anotarlo en tus movimientos.', { merchant }),
     url: '/app/por-confirmar',
+  };
+}
+
+/**
+ * Aviso de un pago en otra moneda: no se guarda, porque su cifra no está en la moneda principal.
+ * @param {{ merchant: string }} payment
+ * @returns {{ title: string, body: string, url: string }}
+ */
+export function foreignPaymentPayload({ merchant }) {
+  return {
+    title: t('Pago en otra moneda'),
+    body: t('Tu pago en {merchant} no quedó anotado porque es en otra moneda. Anótalo a mano.', { merchant }),
+    url: '/app/anotar?tipo=gasto',
   };
 }
 
@@ -161,8 +173,17 @@ export function createPendingPaymentsService(deps = {}) {
      * @param {{ userId: string, timezone: string }} owner
      * @param {ReturnType<import('../validators/pending-payments.validator.js').parseIncomingPayment>} input
      * @returns {Promise<{ payment: object, duplicate: boolean }>}
+     * @throws {AppError} 422 `CURRENCY_MISMATCH` si el pago es en otra moneda.
      */
     async receive(owner, input) {
+      const tell = (payload) =>
+        notify(owner.userId, payload).catch((err) => {
+          console.error(`No se avisó un pago del Atajo (${err.message})`);
+        });
+      if (input.foreign) {
+        await tell(foreignPaymentPayload(input));
+        throw new AppError(422, 'CURRENCY_MISMATCH', t('El pago es en otra moneda. Anótalo a mano en Rinde.'));
+      }
       const date = input.date ?? todayIso(new Date(), owner.timezone);
       const key = paymentKey({ ...input, date });
       const existing = await repo.findPaymentByKey(owner.userId, key);
@@ -185,10 +206,7 @@ export function createPendingPaymentsService(deps = {}) {
       // Llegó otra petición igual al mismo tiempo: se devuelve la que ganó.
       if (!payment)
         return { payment: await repo.findPaymentByKey(owner.userId, key), duplicate: true };
-      // El atajo no manda el idioma: el aviso va en el del dueño del pago.
-      await asUser(owner.userId, () => notify(owner.userId, pendingPaymentPayload(payment))).catch((err) => {
-        console.error(`No se avisó el pago por confirmar ${payment.id} (${err.message})`);
-      });
+      await tell(pendingPaymentPayload(payment));
       return { payment, duplicate: false };
     },
 

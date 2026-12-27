@@ -17,6 +17,7 @@ datos, así que lo que se haga aquí no toca a los usuarios reales. Es gratis.
 | Soportes de pago | En el disco del servidor. Se pierden cada vez que Render reinicia o publica; para pruebas está bien |
 | Avisos y WhatsApp | Apagados: `REMINDERS_ENABLED=false` y sin llaves de WhatsApp ni de avisos |
 | Número libre del invitado | Encendido en QA desde el 17-dic-2026 (`GUEST_FREE_ENABLED=true`, `TRUST_PROXY=3`, contrato B04-1 §5.6); en producción sigue apagado |
+| Pagos con Apple Pay (Atajos) | Encendidos para todas las cuentas de QA (`SHORTCUTS_ALLOWED_EMAILS=*`, [guía](apple-pay-atajo.md)); en producción siguen cerrados |
 
 Las claves (`DATABASE_URL`, `JWT_SECRET`, etc.) están solo en el panel de Render de QA. Nunca van en
 el repositorio ni en el chat, y nunca son las mismas de producción.

@@ -1,5 +1,5 @@
 import { AppError } from '../errors/app-error.js';
-import { t } from '../i18n/index.js';
+import { currentRegion, numberLocale, t } from '../i18n/index.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -57,6 +57,32 @@ export function parseAmountText(value) {
 }
 
 /**
+ * Lo que nombra una moneda en un texto: sus letras y símbolos, sin cifras, puntos ni espacios.
+ * @param {string} text
+ * @returns {string}
+ */
+const currencyMark = (text) => text.replace(/[^\p{L}\p{Sc}]/gu, '').toUpperCase();
+
+/**
+ * ¿El monto viene en una moneda distinta a la principal de la persona ("US$5.99", "€7,50")? Sin
+ * esto, 5,99 dólares quedarían como 5,99 pesos.
+ * shortcut: para quien usa pesos o dólares, un "$" solo no dice de qué país es y se toma como el suyo;
+ * se resuelve si el Atajo llega a mandar el código de la moneda aparte.
+ * @param {unknown} value Lo que mandó el Atajo en `amount`.
+ * @returns {boolean}
+ */
+export function isForeignAmount(value) {
+  if (typeof value !== 'string') return false;
+  const { currency } = currentRegion();
+  // El iPhone la escribe según su idioma y su región: "COP", "$" y "US$" dependen de eso.
+  const symbolIn = (locale) =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency }).formatToParts(0).find((p) => p.type === 'currency').value;
+  const own = [currency, ...[numberLocale(), 'en', 'es-CO'].map(symbolIn)].map(currencyMark);
+  own.sort((a, b) => b.length - a.length);
+  return own.reduce((mark, symbol) => mark.replace(symbol, ''), currencyMark(value)) !== '';
+}
+
+/**
  * Lee la fecha del pago: AAAA-MM-DD o fecha y hora ISO 8601 ("2026-11-04T14:03:00-05:00"). Atajos
  * manda la hora local del iPhone, así que los primeros 10 caracteres ya son la fecha del usuario.
  * @param {unknown} value
@@ -75,7 +101,7 @@ export function parsePaymentDate(value) {
 /**
  * Valida `POST /shortcuts/payments` (lo que manda el Atajo del iPhone).
  * @param {unknown} body
- * @returns {{ merchant: string, amount: number, date: string|null, minute: string|null, card: string|null, externalId: string|null }}
+ * @returns {{ merchant: string, amount: number, foreign: boolean, date: string|null, minute: string|null, card: string|null, externalId: string|null }}
  */
 export function parseIncomingPayment(body) {
   requireObject(body);
@@ -105,7 +131,7 @@ export function parseIncomingPayment(body) {
     else details.push({ field: 'id', problem: t('Debe ser texto de máximo 100 caracteres') });
   }
   throwIfInvalid(details);
-  return { merchant, amount: cents(amount), ...when, card, externalId };
+  return { merchant, amount: cents(amount), foreign: isForeignAmount(body.amount), ...when, card, externalId };
 }
 
 /**

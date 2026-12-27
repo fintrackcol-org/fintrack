@@ -46,7 +46,7 @@ const attachmentsAllowedEmails = (process.env.ATTACHMENTS_ALLOWED_EMAILS || '')
 /**
  * Correos que pueden mandar pagos desde Atajos del iPhone (FT-0047), separados por coma; `*` es para
  * todos. Igual que los soportes: fuera de producción, vacío es para todos; en producción no se abre a
- * todos hasta publicar los términos y la política de privacidad.
+ * todos hasta que la política de privacidad publicada nombre estos pagos (docs/apple-pay-atajo.md).
  */
 const shortcutsAllowedEmails = (process.env.SHORTCUTS_ALLOWED_EMAILS || '')
   .split(',')
