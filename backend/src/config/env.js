@@ -122,6 +122,7 @@ if (nodeEnv === 'production' && !process.env.JWT_SECRET) {
  * @property {string|undefined} whatsappBotNumber Número del bot con indicativo, solo dígitos (`WHATSAPP_BOT_NUMBER`); arma el enlace para abrir el chat.
  * @property {string[]} whatsappAllowedEmails Correos con acceso directo al bot; `*` deja pedir acceso a cualquiera (`WHATSAPP_ALLOWED_EMAILS`).
  * @property {number} whatsappDailyMax Mensajes al bot por usuario y día (`WHATSAPP_DAILY_MAX`, por defecto 30).
+ * @property {boolean} whatsappVoiceEnabled Si el bot lee notas de voz (`WHATSAPP_VOICE_ENABLED`, solo con "true"). En producción espera la política que nombra a Groq para WhatsApp (PUB-14).
  * @property {number} whatsappMonthlyMax Respuestas del bot por mes entre todos; al llegar, deja de responder (`WHATSAPP_MONTHLY_MAX`, por defecto 900).
  * @property {string[]} attachmentsAllowedEmails Quién puede adjuntar soportes (`ATTACHMENTS_ALLOWED_EMAILS`; `*` para todos).
  * @property {string[]} shortcutsAllowedEmails Quién puede mandar pagos desde Atajos del iPhone (`SHORTCUTS_ALLOWED_EMAILS`; `*` para todos).
@@ -173,6 +174,7 @@ export const env = {
   whatsappBotNumber: process.env.WHATSAPP_BOT_NUMBER?.replace(/\D/g, '') || undefined,
   whatsappAllowedEmails,
   whatsappDailyMax: Number(process.env.WHATSAPP_DAILY_MAX) || 30,
+  whatsappVoiceEnabled: process.env.WHATSAPP_VOICE_ENABLED === 'true',
   whatsappMonthlyMax: Number(process.env.WHATSAPP_MONTHLY_MAX) || 900,
   attachmentsAllowedEmails,
   shortcutsAllowedEmails,

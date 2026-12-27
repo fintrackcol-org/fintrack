@@ -10,5 +10,10 @@
   "Debe ser el id de una meta": "Deve ser o id de uma meta",
   "Meta no encontrada": "Meta não encontrada",
   "Debe ser una meta personal": "Deve ser uma meta pessoal",
-  "Esa meta no está en tu moneda principal: elige otra": "Essa meta não está na sua moeda principal: escolha outra"
+  "Esa meta no está en tu moneda principal: elige otra": "Essa meta não está na sua moeda principal: escolha outra",
+  "Por ahora leo texto y notas de voz. Prueba con \"almuerzo 15 mil\".": "Por enquanto leio texto e mensagens de voz. Tente \"almoço 35\".",
+  "No entendí esa nota de voz. Grábala de nuevo o escríbelo, como \"almuerzo 15 mil\".": "Não entendi essa mensagem de voz. Grave de novo ou escreva, como \"almoço 35\".",
+  "Esa nota de voz es muy larga. Graba una corta con un solo gasto o ingreso, como \"almuerzo 15 mil\".": "Essa mensagem de voz é muito longa. Grave uma curta com um só gasto ou receita, como \"almoço 35\".",
+  "No pude escuchar tu nota de voz en este momento. Escríbelo o envíala de nuevo más tarde.": "Não consegui ouvir sua mensagem de voz agora. Escreva ou envie de novo mais tarde.",
+  "Entendí: \"{quote}\"": "Entendi: \"{quote}\""
 }

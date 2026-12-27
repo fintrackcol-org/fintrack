@@ -2379,6 +2379,9 @@ paths:
         atendido no se procesa otra vez. Además de anotar y consultar, el bot entiende dos órdenes sobre
         el último movimiento que él anotó hace menos de 24 horas: «corregir almuerzo 18 mil» (o solo
         «corregir 18 mil») y «borrar». Nunca toca uno anotado en la app (B07-8).
+
+        Con `WHATSAPP_VOICE_ENABLED=true` también lee notas de voz de hasta 2 MB: las pasa a texto con Groq y
+        siguen el mismo camino. La respuesta empieza con lo que entendió. El audio y el texto no se guardan (B07-1).
       security: []
       responses:
         '200':

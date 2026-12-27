@@ -10,5 +10,10 @@
   "Debe ser el id de una meta": "It must be the id of a goal",
   "Meta no encontrada": "Goal not found",
   "Debe ser una meta personal": "It must be a personal goal",
-  "Esa meta no está en tu moneda principal: elige otra": "That goal isn't in your main currency: choose another one"
+  "Esa meta no está en tu moneda principal: elige otra": "That goal isn't in your main currency: choose another one",
+  "Por ahora leo texto y notas de voz. Prueba con \"almuerzo 15 mil\".": "For now I read text and voice notes. Try \"lunch 15\".",
+  "No entendí esa nota de voz. Grábala de nuevo o escríbelo, como \"almuerzo 15 mil\".": "I didn't understand that voice note. Record it again or type it, like \"lunch 15\".",
+  "Esa nota de voz es muy larga. Graba una corta con un solo gasto o ingreso, como \"almuerzo 15 mil\".": "That voice note is too long. Record a short one with a single expense or income, like \"lunch 15\".",
+  "No pude escuchar tu nota de voz en este momento. Escríbelo o envíala de nuevo más tarde.": "I couldn't listen to your voice note right now. Type it or send it again later.",
+  "Entendí: \"{quote}\"": "I understood: \"{quote}\""
 }
