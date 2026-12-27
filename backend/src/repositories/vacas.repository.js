@@ -74,40 +74,31 @@ const SELECT_CONTRIBUTION = `SELECT a.id, a.vaca_id AS "vacaId", a.usuario_id AS
   FROM vaca_aportes a LEFT JOIN usuarios u ON u.id = a.usuario_id`;
 
 /**
- * Crea una vaca y deja a su creador como administrador, en una sola transacción.
+ * Crea una vaca y deja a su creador como administrador, dentro de la transacción de `client`.
  * @param {{ name: string, description: string|null, goal: number, deadline: string|null, split: string, code: string, creatorId: string, personal?: boolean }} data
+ * @param {import('pg').PoolClient} client
  * @returns {Promise<string>} Id de la vaca.
  */
-export async function insertVaca(data) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const { rows } = await client.query(
-      `INSERT INTO vacas (nombre, descripcion, meta, fecha_limite, reparto, codigo, creador_id, personal, moneda)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT moneda FROM usuarios WHERE id = $7)) RETURNING id`,
-      [
-        data.name,
-        data.description,
-        data.goal,
-        data.deadline,
-        data.split,
-        data.code,
-        data.creatorId,
-        Boolean(data.personal),
-      ],
-    );
-    await client.query(
-      "INSERT INTO vaca_miembros (vaca_id, usuario_id, rol) VALUES ($1, $2, 'admin')",
-      [rows[0].id, data.creatorId],
-    );
-    await client.query('COMMIT');
-    return rows[0].id;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+export async function insertVaca(data, client) {
+  const { rows } = await client.query(
+    `INSERT INTO vacas (nombre, descripcion, meta, fecha_limite, reparto, codigo, creador_id, personal, moneda)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT moneda FROM usuarios WHERE id = $7)) RETURNING id`,
+    [
+      data.name,
+      data.description,
+      data.goal,
+      data.deadline,
+      data.split,
+      data.code,
+      data.creatorId,
+      Boolean(data.personal),
+    ],
+  );
+  await client.query(
+    "INSERT INTO vaca_miembros (vaca_id, usuario_id, rol) VALUES ($1, $2, 'admin')",
+    [rows[0].id, data.creatorId],
+  );
+  return rows[0].id;
 }
 
 /**

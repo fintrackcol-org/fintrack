@@ -2985,7 +2985,47 @@ paths:
         "429": { description: "RATE_LIMITED o TOO_MANY_PENDING" }
 
   # ---------------------------------------------------------------- Vacas
-  # Solo lo relacionado con la moneda y el borrado; las demás rutas de /vacas no están aquí aún.
+  # Solo crear y lo relacionado con la moneda y el borrado; las demás rutas de /vacas no están aquí aún.
+  /vacas:
+    post:
+      tags: [Vacas]
+      summary: Crea una vaca o una meta personal
+      description: >
+        Quien la crea queda de administrador. Con `Idempotency-Key` (opcional) un doble toque o una
+        respuesta perdida no crea otra: repetir la llave con los mismos datos responde 201 con la
+        misma vaca, como esté ahora, y la cabecera `Idempotent-Replayed: true`, aunque su fecha límite
+        ya haya pasado. Con otros datos responde 409 `IDEMPOTENCY_KEY_REUSED`; si la vaca creada con
+        esa llave ya se borró, 404. Un 422 deja la llave libre. Las llaves son por usuario y valen
+        30 días.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, goal]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+                goal: { $ref: "#/components/schemas/Amount" }
+                description: { type: string, maxLength: 200, nullable: true }
+                deadline: { type: string, format: date, nullable: true, description: "No puede ser pasada (422 en `deadline`)" }
+                split: { type: string, enum: [igual, personalizado], default: igual }
+                personal: { type: boolean, default: false, description: "Meta de una sola persona: sin invitaciones y siempre con reparto igual" }
+      responses:
+        "201":
+          description: Detalle de la vaca creada (o la misma de antes, si se repitió la `Idempotency-Key`)
+          headers:
+            Idempotent-Replayed:
+              description: "`true` si la llave ya se había usado y se devolvió la vaca de la primera vez."
+              schema: { type: string, enum: ["true"] }
+        "400": { $ref: "#/components/responses/IdempotencyKeyInvalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "NOT_FOUND: la vaca creada con esa `Idempotency-Key` ya se borró (o la persona ya no está en ella)" }
+        "409": { $ref: "#/components/responses/IdempotencyKeyReused" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /vacas/join:
     post:
       tags: [Vacas]

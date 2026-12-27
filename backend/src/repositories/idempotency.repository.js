@@ -3,7 +3,7 @@ import { AppError } from '../errors/app-error.js';
 import { t } from '../i18n/index.js';
 
 // Llaves de idempotencia (cabecera `Idempotency-Key`, tabla `idempotency_keys`, parche 038). Las
-// usan la bienvenida de Mi plata, los pagos de tarjeta y los abonos de cuentas.
+// usan la bienvenida de Mi plata, los pagos de tarjeta, las cuentas y sus abonos, y crear vacas o metas.
 
 /** Días que se guarda una llave de idempotencia: más que cualquier reintento real de un cliente. */
 const KEY_RETENTION_DAYS = 30;

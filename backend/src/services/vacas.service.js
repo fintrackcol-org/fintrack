@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { findUserById } from '../repositories/users.repository.js';
 import { asUser, assertSameCurrency } from './users.service.js';
-import { keyReused } from '../repositories/idempotency.repository.js';
+import { buildClaim, claimKey, findResult, keyReused, rememberResult } from '../repositories/idempotency.repository.js';
 import * as repo from '../repositories/vacas.repository.js';
 import { completeText } from './ai-client.service.js';
 import { todayIso } from './insights.service.js';
@@ -658,22 +658,40 @@ export async function list(userId, personal) {
 
 /**
  * Crea una vaca con el usuario como administrador. Con `personal` es una meta solo suya.
+ *
+ * Con `Idempotency-Key`, repetirla (doble toque, respuesta perdida) no crea otra: responde la que
+ * creó la primera, con `replayed: true`.
  * @param {string} userId
  * @param {{ name: string, description: string|null, goal: number, deadline: string|null, split: 'igual'|'personalizado', personal?: boolean }} data
- * @returns {Promise<object>} El detalle de la vaca nueva.
+ * @param {string|null} [idempotencyKey]
+ * @returns {Promise<object>} El detalle de la vaca.
+ * @throws {AppError} 409 `IDEMPOTENCY_KEY_REUSED` si la llave ya se usó con otros datos; 404 si la
+ *   vaca que creó esa llave ya se borró.
  */
-export async function create(userId, data) {
+export async function create(userId, data, idempotencyKey = null) {
   const today = await todayFor(userId);
-  if (data.deadline && data.deadline < today) {
-    throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
-      { field: 'deadline', problem: t('No puede ser una fecha pasada') },
-    ]);
-  }
+  const claim = buildClaim('vacas.create', idempotencyKey, data);
+  const apply = async (client) => {
+    const outcome = claim ? await claimKey(client, userId, claim) : 'applied';
+    if (outcome === 'reused') throw keyReused();
+    if (outcome === 'replayed') return { id: await findResult(client, userId, claim), replayed: true };
+    // Después de la llave: el reintento de una vaca ya creada no falla porque su fecha pasó (B04-9).
+    if (data.deadline && data.deadline < today) {
+      throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
+        { field: 'deadline', problem: t('No puede ser una fecha pasada') },
+      ]);
+    }
+    const id = await repo.insertVaca({ ...data, code: generateCode(), creatorId: userId }, client);
+    if (claim) await rememberResult(client, userId, claim, id);
+    return { id, replayed: false };
+  };
   // El código es único: si choca con otro (muy raro), se intenta con uno nuevo.
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const id = await repo.insertVaca({ ...data, code: generateCode(), creatorId: userId });
-      return loadDetail(userId, await repo.findVacaForMember(id, userId), today);
+      const { id, replayed } = await withTransaction(apply);
+      const vaca = await repo.findVacaForMember(id, userId);
+      if (!vaca) throw notFound(); // la primera ya se borró: no se revive
+      return { ...(await loadDetail(userId, vaca, today)), replayed };
     } catch (err) {
       if (err.code !== '23505' || attempt >= 4) throw err;
     }
