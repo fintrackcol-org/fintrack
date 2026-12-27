@@ -887,6 +887,24 @@ export const MIGRATIONS = [
            CHECK (estado IN ('pendiente', 'atendido', 'falla', 'aviso_tope', 'ignorado'))`,
     ],
   },
+  {
+    id: '049_apartar_primero',
+    statements: [
+      `ALTER TABLE perfiles_financieros
+         ADD COLUMN IF NOT EXISTS apartar_activo BOOLEAN NOT NULL DEFAULT false,
+         ADD COLUMN IF NOT EXISTS apartar_modo VARCHAR(10) NULL,
+         ADD COLUMN IF NOT EXISTS apartar_valor NUMERIC(12,2) NULL,
+         ADD COLUMN IF NOT EXISTS apartar_meta_id UUID NULL REFERENCES vacas(id) ON DELETE SET NULL,
+         ADD COLUMN IF NOT EXISTS apartar_desde DATE NULL`,
+      `ALTER TABLE perfiles_financieros
+         DROP CONSTRAINT IF EXISTS perfiles_financieros_apartar_check,
+         ADD CONSTRAINT perfiles_financieros_apartar_check CHECK (
+           num_nulls(apartar_modo, apartar_valor, apartar_desde) IN (0, 3)
+           AND (apartar_modo IS NOT NULL OR NOT apartar_activo)
+           AND apartar_modo IN ('porcentaje', 'fijo') AND apartar_valor > 0
+           AND (apartar_modo = 'fijo' OR (apartar_valor <= 100 AND apartar_valor = trunc(apartar_valor))))`,
+    ],
+  },
 ];
 
 /**

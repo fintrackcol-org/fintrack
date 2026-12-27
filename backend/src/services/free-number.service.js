@@ -2,12 +2,14 @@ import { withTransaction } from '../config/db.js';
 import * as cardsRepo from '../repositories/cards.repository.js';
 import { listDebts } from '../repositories/debts.repository.js';
 import * as repo from '../repositories/free-number.repository.js';
+import { readSaveFirst } from '../repositories/save-first.repository.js';
 import { listMembers, listVacasForUser } from '../repositories/vacas.repository.js';
 import { shiftMonth } from './analytics.service.js';
 import { cardState, followingDue } from './cards.logic.js';
 import { remaining, progress } from './debt-schedule.js';
 import { FreeNumberError, freeNumber } from './free-number.logic.js';
 import { todayIso } from './insights.service.js';
+import { saveFirstProgress, windowStart as saveFirstStart } from './save-first.logic.js';
 import { buildDetail } from './vacas.service.js';
 
 /**
@@ -122,6 +124,10 @@ export function createFreeNumberService(deps = {}) {
             cards: await readCards(client, userId, today),
             debts: await readDebts(client, userId),
             vacas: await readVacas(client, userId, today),
+            saveFirst: saveFirstProgress(
+              await readSaveFirst(userId, saveFirstStart(today), today, client),
+              today,
+            ),
           };
         },
         { snapshot: true },

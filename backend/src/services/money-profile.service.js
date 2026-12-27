@@ -3,12 +3,19 @@ import { buildClaim, keyReused } from '../repositories/idempotency.repository.js
 import { listSources } from '../repositories/income-sources.repository.js';
 import * as repo from '../repositories/money-profile.repository.js';
 import * as reminders from '../repositories/reminder-configs.repository.js';
+import * as saveFirstRepo from '../repositories/save-first.repository.js';
+import { findUserById } from '../repositories/users.repository.js';
+import { findVacaForMember } from '../repositories/vacas.repository.js';
 import { getFree } from './free-number.service.js';
 import { currentMoney, monthlyAmount } from './money-plan.service.js';
 import { evaluarPerfil, primerPasoDe, VERSION_REGLAS } from './perfil-inicial.service.js';
+import { saveFirstView, windowStart } from './save-first.logic.js';
 import { checkWelcomeDates, MAX_COMMITMENTS } from '../validators/money-profile.validator.js';
 import { todayFor } from './vacas.service.js';
 import { t } from '../i18n/index.js';
+
+/** Código de PostgreSQL: la fila enlazada ya no existe. */
+const FOREIGN_KEY_VIOLATION = '23503';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,17 +34,33 @@ function duplicated() {
   return new AppError(409, 'COMMITMENT_EXISTS', t('Ya tienes un compromiso con ese nombre'));
 }
 
+/** @returns {AppError} 404: la meta no existe, se borró o es de otro; no se dice cuál (B17-1 §7). */
+function goalNotFound() {
+  return new AppError(404, 'NOT_FOUND', t('Meta no encontrada'));
+}
+
+/**
+ * «Apartar primero» como está guardado, con el progreso de su ventana (B17-1 §6.1).
+ * @param {string} userId
+ * @returns {Promise<object|null>}
+ */
+async function getSaveFirst(userId) {
+  const today = await todayFor(userId);
+  return saveFirstView(await saveFirstRepo.readSaveFirst(userId, windowStart(today), today), today);
+}
+
 /**
  * Perfil del usuario con sus compromisos. Quien no ha respondido recibe un perfil vacío.
  * @param {string} userId
  * @returns {Promise<object>} Ver `GET /api/v1/money-profile` en `docs/api/openapi.yaml`.
  */
 export async function get(userId) {
-  const [profile, commitments, totals, changes] = await Promise.all([
+  const [profile, commitments, totals, changes, saveFirst] = await Promise.all([
     repo.findProfile(userId),
     repo.listCommitments(userId),
     repo.movementTotals(userId),
     repo.changesSinceBalance(userId),
+    getSaveFirst(userId),
   ]);
   // "Avisarme" de cada compromiso (FT-0067): `null` si no avisa.
   const configs = await reminders.findReminderConfigs('compromiso', commitments.map((c) => c.id), null);
@@ -57,6 +80,7 @@ export async function get(userId) {
     debts: profile?.debts ?? null,
     improveFirst: profile?.improveFirst ?? null,
     usuallyEnough: profile?.usuallyEnough ?? null,
+    saveFirst,
     commitments: commitments.map((c) => ({ ...c, reminder: configs.get(c.id) ?? null })),
     subscriptions: subscriptionsSummary(commitments),
   };
@@ -90,6 +114,48 @@ export async function update(userId, data, expectedVersion = null) {
   const saved = await repo.saveProfile(userId, data, changed ? { before, after: data.balance } : null, expectedVersion);
   if (!saved) throw profileChanged();
   return get(userId);
+}
+
+/**
+ * Activa, cambia o apaga «apartar primero» (contrato B17-1 §6.2 y §7).
+ * @param {string} userId
+ * @param {ReturnType<typeof import('../validators/money-profile.validator.js').parseSaveFirst>} data
+ * @param {number|null} [expectedVersion]
+ * @returns {Promise<object>} El perfil. Pedir lo que ya está guardado responde igual, sin subir `version`.
+ * @throws {AppError} 404 si la meta no es suya, 422 si es compartida, 409 `CURRENCY_MISMATCH` o
+ * `PROFILE_CHANGED`. En ninguno se guarda nada.
+ */
+export async function setSaveFirst(userId, data, expectedVersion = null) {
+  let saved;
+  if (data.active) {
+    const [goal, user] = await Promise.all([findVacaForMember(data.metaId, userId), findUserById(userId)]);
+    if (!goal) throw goalNotFound();
+    if (!goal.personal) {
+      // Una vaca compartida ya se aparta en su grupo del número libre: aquí se restaría dos veces.
+      throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [{ field: 'metaId', problem: t('Debe ser una meta personal') }]);
+    }
+    if (!goal.currency || goal.currency !== user.currency) {
+      throw new AppError(409, 'CURRENCY_MISMATCH', t('Esa meta no está en tu moneda principal: elige otra'));
+    }
+    try {
+      saved = await saveFirstRepo.activate(userId, data, await todayFor(userId), expectedVersion);
+    } catch (err) {
+      if (err.code === FOREIGN_KEY_VIOLATION) throw goalNotFound(); // la borraron entre la revisión y el guardado
+      throw err;
+    }
+  } else {
+    saved = await saveFirstRepo.deactivate(userId, expectedVersion);
+  }
+  const profile = await get(userId);
+  if (!saved) {
+    // No se escribió: o ya estaba así (un reintento), o la versión es vieja.
+    const now = profile.saveFirst;
+    const same = data.active
+      ? now?.active && now.mode === data.mode && now.value === data.value && now.metaId === data.metaId
+      : !now?.active;
+    if (!same) throw profileChanged();
+  }
+  return profile;
 }
 
 /**

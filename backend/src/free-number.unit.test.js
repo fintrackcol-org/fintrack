@@ -27,7 +27,7 @@ test('B03-1 §5: las invariantes de cada estado se cumplen en todas las respuest
   for (const { id, input } of CASES) {
     const r = run(input);
     if (r.error) continue;
-    assert.equal(r.rulesVersion, 'libre-1.2', id);
+    assert.equal(r.rulesVersion, 'libre-1.3', id);
     if (r.status === 'missing_data') {
       assert.ok(r.missing.length > 0, id);
       assert.deepEqual(r.warnings, [], id);

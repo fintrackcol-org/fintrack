@@ -6,5 +6,9 @@
   "Ingresos menos gastos y ahorro": "Receitas menos gastos e poupança",
   "Gastos y ahorro menos ingresos": "Gastos e poupança menos receitas",
   "Total (sin ahorro)": "Total (sem poupança)",
-  "Clave": "Chave"
+  "Clave": "Chave",
+  "Debe ser el id de una meta": "Deve ser o id de uma meta",
+  "Meta no encontrada": "Meta não encontrada",
+  "Debe ser una meta personal": "Deve ser uma meta pessoal",
+  "Esa meta no está en tu moneda principal: elige otra": "Essa meta não está na sua moeda principal: escolha outra"
 }

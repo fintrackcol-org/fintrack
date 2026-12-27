@@ -1,20 +1,22 @@
 /**
- * El número «libre hasta tu próximo ingreso» (contrato B03-1 V1.2, reglas `libre-1.2`). Función pura:
+ * El número «libre hasta tu próximo ingreso» (contrato B03-1 V1.2 con su adenda del 13-dic, reglas `libre-1.3`). Función pura:
  * recibe los datos ya leídos de la base y devuelve la respuesta de `GET /api/v1/liquidity/free`.
  * Todas las cuentas van en centavos enteros (`BigInt`, R12). No lee la base ni calcula su propio «hoy».
  */
 import { shiftMonth, normalizeDescription } from './analytics.service.js';
 import { commitmentOccurrences, dateInMonth, nextPayDate } from './money-plan.service.js';
 
-export const RULES_VERSION = 'libre-1.2';
+export const RULES_VERSION = 'libre-1.3';
 const FIELD = 999_999_999_999n; // NUMERIC(12,2): un registro de la base
-const WIRE = 9_007_199_254_740_991n; // 2^53 − 1 centavos: lo que un número JSON lleva sin perder centavos
+export const WIRE = 9_007_199_254_740_991n; // 2^53 − 1 centavos: lo que un número JSON lleva sin perder centavos
 const FREQUENCIES = new Set(['monthly', 'yearly', 'twice_monthly', 'weekly', 'biweekly', 'once']);
 const WARNING_ORDER = [
   'card_without_statement',
   'debt_without_due_date',
   'overdue',
   'commitments_history_incomplete',
+  'save_first_reduced',
+  'save_first_paused',
 ];
 const DECIMAL = /^-?\d{1,16}(\.\d{1,2})?$/;
 
@@ -54,7 +56,7 @@ export function toCents(x, limit = FIELD) {
   return c;
 }
 
-const units = (c) => Number(c) / 100;
+export const units = (c) => Number(c) / 100;
 
 /**
  * La plata de hoy de un invitado (contrato B04-1 V1.4 §5.6), con la misma regla de `readMoney` para una
@@ -238,8 +240,9 @@ function cardObligations(cards, end) {
  *   today: string, currency?: string, incomeType?: string|null, payDays?: number[],
  *   money?: string|number|null, movements?: { type: string, amount: string|number, date: string }[],
  *   commitments?: object[], expenses?: object[], cards?: object[], vacas?: object[], debts?: object[],
+ *   saveFirst?: { paused: boolean, progress: { pending: bigint }|null },
  *   failSource?: boolean,
- * }} input
+ * }} input `saveFirst`: lo que devuelve `saveFirstProgress` (B17-1).
  * @returns {object} La respuesta de la ruta (§5 del contrato).
  */
 export function freeNumber(input) {
@@ -335,6 +338,12 @@ export function freeNumber(input) {
     if (o.date !== null && o.date < today) warnings.add('overdue');
     if (o.warn) warnings.add(o.warn);
   }
+  // B17-1 R9: se aparta hasta donde alcance lo libre; nunca lo vuelve negativo ni toca una obligación.
+  const room = money - (g.commitments + g.cards + g.debts + g.vacas);
+  const pending = input.saveFirst?.progress?.pending ?? 0n;
+  if (room > 0n) g.setAside = pending < room ? pending : room;
+  if (g.setAside < pending) warnings.add('save_first_reduced');
+  if (input.saveFirst?.paused) warnings.add('save_first_paused');
   const total = g.commitments + g.cards + g.debts + g.vacas + g.setAside; // R13
   const free = money - total;
   if (total > WIRE || free > WIRE || free < -WIRE) throw invalid();
