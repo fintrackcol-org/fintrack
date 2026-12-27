@@ -814,6 +814,46 @@ export const MIGRATIONS = [
            CHECK (que_mejorar IN ('gastos', 'ahorro', 'deudas', 'aprender', 'llegar'))`,
     ],
   },
+  {
+    id: '046_permiso_datos',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS textos_autorizacion (
+         tipo         VARCHAR(20) NOT NULL CHECK (tipo IN ('mejorar')),
+         version      VARCHAR(10) NOT NULL,
+         idioma       VARCHAR(5)  NOT NULL CHECK (idioma IN ('es', 'en', 'pt', 'zh')),
+         finalidades  TEXT[]      NOT NULL CHECK (finalidades <@ ARRAY['analitica', 'historia', 'entrenamiento']::TEXT[]
+                                                  AND cardinality(finalidades) > 0),
+         sha256       CHAR(64)    NOT NULL,
+         vigente      BOOLEAN     NOT NULL DEFAULT false,
+         revocada_at  TIMESTAMPTZ NULL,
+         publicado_at TIMESTAMPTZ NOT NULL,
+         PRIMARY KEY (tipo, version, idioma)
+       )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS textos_autorizacion_un_vigente
+         ON textos_autorizacion (tipo, idioma) WHERE vigente`,
+      `CREATE TABLE IF NOT EXISTS autorizaciones_datos (
+         id         BIGSERIAL PRIMARY KEY,
+         usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+         tipo       VARCHAR(20) NOT NULL CHECK (tipo IN ('mejorar')),
+         otorgada   BOOLEAN NOT NULL,
+         version    VARCHAR(10) NULL,
+         idioma     VARCHAR(5)  NULL,
+         canal      VARCHAR(20) NOT NULL CHECK (canal IN ('bienvenida', 'registro', 'cuenta')),
+         created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+         CHECK ((otorgada AND version IS NOT NULL AND idioma IS NOT NULL)
+                OR (NOT otorgada AND version IS NULL AND idioma IS NULL)),
+         FOREIGN KEY (tipo, version, idioma) REFERENCES textos_autorizacion (tipo, version, idioma)
+       )`,
+      `CREATE INDEX IF NOT EXISTS autorizaciones_datos_vigente
+         ON autorizaciones_datos (usuario_id, tipo, id DESC)`,
+      `CREATE OR REPLACE FUNCTION autorizaciones_datos_sin_update() RETURNS trigger AS $$
+       BEGIN
+         RAISE EXCEPTION 'autorizaciones_datos no se edita: agrega una fila nueva';
+       END $$ LANGUAGE plpgsql`,
+      `CREATE OR REPLACE TRIGGER autorizaciones_datos_sin_update
+         BEFORE UPDATE ON autorizaciones_datos FOR EACH ROW EXECUTE FUNCTION autorizaciones_datos_sin_update()`,
+    ],
+  },
 ];
 
 /**

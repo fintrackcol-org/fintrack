@@ -129,5 +129,11 @@
   "Superintendencia Financiera, datos.gov.co": "Superintendencia Financiera, datos.gov.co",
   "Superintendencia Financiera, tasas de captación (datos.gov.co)": "Superintendencia Financiera, taxas de captação (datos.gov.co)",
   "Suscripción no encontrada": "Assinatura não encontrada",
-  "Sí": "Sim"
+  "Sí": "Sim",
+  "Este permiso todavía no está disponible en tu idioma": "Esta permissão ainda não está disponível no seu idioma",
+  "Hay una versión más reciente de este permiso": "Há uma versão mais recente desta permissão",
+  "Actualiza la app para leer el texto nuevo de este permiso.": "Atualize o app para ler o novo texto desta permissão.",
+  "Este permiso cambió en otro lugar. Mira cómo quedó antes de cambiarlo.": "Esta permissão mudou em outro lugar. Veja como ficou antes de mudá-la.",
+  "Debe ser la versión del texto que leyó la persona": "Deve ser a versão do texto que a pessoa leu",
+  "Debe ser la revisión del permiso que mostraba la app": "Deve ser a revisão da permissão que o app mostrava"
 }

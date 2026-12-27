@@ -213,3 +213,40 @@ test('el parche 045 acepta «llegar» sobre el CHECK del 044 y corre dos veces',
   assert.equal(checks.length, 1);
   assert.match(checks[0].def, /llegar/);
 });
+
+test('el parche 046 deja las mismas tablas que db/init y corre dos veces (E0-15 N32)', options, async () => {
+  await runMigrations();
+  const { statements } = MIGRATIONS.find((m) => m.id === '046_permiso_datos');
+  const tables = ['textos_autorizacion', 'autorizaciones_datos'];
+  const client = await pool.connect();
+  const describe = async (schema) => {
+    const { rows: found } = await client.query(
+      `SELECT concat_ws(' ', table_name, column_name, data_type, udt_name, character_maximum_length, is_nullable, column_default) AS que
+         FROM information_schema.columns WHERE table_schema = $1 AND table_name = ANY($2)
+       UNION ALL
+       SELECT concat_ws(' ', conrelid::regclass, conname, pg_get_constraintdef(oid)) FROM pg_constraint
+        WHERE conrelid::regclass::text = ANY(SELECT unnest($2::text[]) UNION SELECT $1 || '.' || unnest($2::text[]))
+          AND connamespace = $1::regnamespace
+       UNION ALL
+       SELECT indexdef FROM pg_indexes WHERE schemaname = $1 AND tablename = ANY($2)
+       UNION ALL
+       SELECT pg_get_triggerdef(tg.oid) FROM pg_trigger tg JOIN pg_class c ON c.oid = tg.tgrelid
+        WHERE NOT tg.tgisinternal AND c.relnamespace = $1::regnamespace AND c.relname = ANY($2)`,
+      [schema, tables],
+    );
+    return found.map((r) => r.que.replaceAll(`${schema}.`, '')).sort();
+  };
+  try {
+    // Una base sin el parche: las tablas se crean en un esquema aparte y todo se deshace al final.
+    await client.query('BEGIN');
+    await client.query('CREATE SCHEMA parche_046');
+    await client.query('SET LOCAL search_path TO parche_046, public');
+    for (let i = 0; i < 2; i += 1) for (const sql of statements) await client.query(sql);
+    const patched = await describe('parche_046');
+    assert.ok(patched.length > 25, `solo se describieron ${patched.length} partes`);
+    assert.deepEqual(patched, await describe('public'));
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});

@@ -205,6 +205,9 @@ test('users/me exige un access token válido y vigente', options, async () => {
       country: 'CO',
       currency: 'COP',
       language: 'es',
+      dataConsent: false,
+      dataConsentVersion: null,
+      dataConsentRevision: '0',
     });
 
     const noToken = await api('/users/me');

@@ -1,9 +1,10 @@
 import { accountService } from '../services/account.service.js';
 import { pushService } from '../services/push.service.js';
-import { acceptCurrentTerms, getProfile, updateProfile } from '../services/users.service.js';
+import { acceptCurrentTerms, getProfile, setDataConsent, updateProfile } from '../services/users.service.js';
 import { parseReminderSettings } from '../validators/push.validator.js';
 import {
   parseAcceptTerms,
+  parseDataConsent,
   parseDeleteAccount,
   parseUpdateProfile,
 } from '../validators/users.validator.js';
@@ -68,4 +69,14 @@ export async function deleteMe(req, res) {
  */
 export async function postTerms(req, res) {
   res.json(await acceptCurrentTerms(req.userId, parseAcceptTerms(req.body)));
+}
+
+/**
+ * `PUT /api/v1/users/me/data-consent`: da o retira el permiso «Ayúdanos a mejorar Rinde» (E0-16).
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {Promise<void>}
+ */
+export async function putDataConsent(req, res) {
+  res.json(await setDataConsent(req.userId, parseDataConsent(req.body)));
 }
