@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { DEBT_PAYMENT_IDS, VACA_CONTRIBUTION_IDS } from './analytics.repository.js';
 
 /**
  * @typedef {object} TransactionRecord
@@ -269,23 +270,31 @@ export async function summarizeTransactions({ userId, from, to, groupBy }) {
 }
 
 /**
- * Gastos de la semana para la reflexión (FT-0070): cuántos y cuánto por emoción y por grupo
- * Kakeibo (una fila por combinación; `null` si no se marcó), y los que no convencieron, del más
- * grande al más chico. Sin lo apartado en ahorro (`SAVINGS_CATEGORY`), que no es un gasto.
+ * Gasto que creó Rinde y no la persona: abono o saldo de una cuenta, aporte a una vaca o meta, o ajuste
+ * de tarjeta. Es el `gasto_del_sistema` de `ml/docs/senales.md`; `$1` es el usuario.
+ */
+const SYSTEM_EXPENSE = `t.id IN (${DEBT_PAYMENT_IDS} UNION ${VACA_CONTRIBUTION_IDS}
+  UNION SELECT transaccion_id FROM ajustes_tarjeta WHERE usuario_id = $1 AND transaccion_id IS NOT NULL)`;
+
+/**
+ * Gastos de la semana para la reflexión (FT-0070): cuántos y cuánto por emoción, por grupo Kakeibo y
+ * según si los creó Rinde (una fila por combinación; `null` si no se marcó); los que no convencieron,
+ * del más grande al más chico; y hasta 5 sin grupo, del más reciente al más viejo, para clasificarlos
+ * (B18-15). Sin lo apartado en ahorro (`SAVINGS_CATEGORY`), que no es un gasto.
  * @param {{ userId: string, from: string, to: string }} range Fechas AAAA-MM-DD, incluidas.
- * @returns {Promise<{ groups: Array<{ emotion: string|null, kakeibo: string|null, count: number, total: number }>, regrets: Array<{ id: string, description: string, amount: number, date: string, emotion: string }> }>}
+ * @returns {Promise<{ groups: Array<{ emotion: string|null, kakeibo: string|null, system: boolean, count: number, total: number }>, regrets: Array<{ id: string, description: string, amount: number, date: string, emotion: string }>, pendingKakeibo: TransactionRecord[] }>}
  */
 export async function reflectionTotals({ userId, from, to }) {
   const where = `t.usuario_id = $1 AND t.deleted_at IS NULL AND t.tipo = 'gasto'
     AND t.fecha BETWEEN $2 AND $3 AND c.key IS DISTINCT FROM $4`;
   const params = [userId, from, to, SAVINGS_CATEGORY];
-  const [groups, regrets] = await Promise.all([
+  const [groups, regrets, pending] = await Promise.all([
     pool.query(
-      `SELECT t.emocion AS emotion, t.kakeibo, count(*)::int AS count,
+      `SELECT t.emocion AS emotion, t.kakeibo, ${SYSTEM_EXPENSE} AS system, count(*)::int AS count,
               round(sum(t.monto), 2)::float8 AS total
        FROM transacciones t ${JOIN}
        WHERE ${where}
-       GROUP BY t.emocion, t.kakeibo`,
+       GROUP BY 1, 2, 3`,
       params,
     ),
     pool.query(
@@ -297,8 +306,16 @@ export async function reflectionTotals({ userId, from, to }) {
        LIMIT 3`,
       params,
     ),
+    pool.query(
+      `SELECT ${COLUMNS}
+       FROM transacciones t ${JOIN}
+       WHERE ${where} AND t.kakeibo IS NULL AND NOT ${SYSTEM_EXPENSE}
+       ORDER BY t.fecha DESC, t.created_at DESC
+       LIMIT 5`,
+      params,
+    ),
   ]);
-  return { groups: groups.rows, regrets: regrets.rows };
+  return { groups: groups.rows, regrets: regrets.rows, pendingKakeibo: pending.rows };
 }
 
 /**
