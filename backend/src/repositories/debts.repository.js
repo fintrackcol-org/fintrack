@@ -18,6 +18,10 @@ import { pool } from '../config/db.js';
  * @property {string|null} firstDueDate Fecha de la primera cuota.
  * @property {number} paid Suma de los abonos.
  * @property {string} currency Moneda del usuario (ISO 4217): en COP las cuotas van sin centavos.
+ * @property {{ type: 'ea'|'monthly', value: number }|null} rate Tasa como fracción (0.02 = 2 %); `null` es «No lo sé».
+ * @property {{ amount: number, frequency: 'weekly'|'biweekly'|'monthly' }|null} minimumPayment Cuánto paga y cada cuánto.
+ * @property {number|null} principal Lo que debe hoy sin los intereses que faltan.
+ * @property {Date|null} principalUpdatedAt Cuándo lo dijo.
  */
 
 /** `kind` de la API → `tipo` en la base. */
@@ -33,10 +37,19 @@ const COLUMNS = `id, CASE tipo WHEN 'por_cobrar' THEN 'receivable' ELSE 'payable
   to_char(primera_cuota, 'YYYY-MM-DD') AS "firstDueDate",
   (SELECT COALESCE(sum(a.monto), 0)::float8 FROM abonos_cuenta a
     WHERE a.cuenta_id = cuentas_personales.id) AS paid,
-  (SELECT u.moneda FROM usuarios u WHERE u.id = cuentas_personales.usuario_id) AS currency`;
+  (SELECT u.moneda FROM usuarios u WHERE u.id = cuentas_personales.usuario_id) AS currency,
+  CASE WHEN tasa_tipo IS NOT NULL THEN json_build_object(
+    'type', CASE tasa_tipo WHEN 'mensual' THEN 'monthly' ELSE tasa_tipo END, 'value', tasa_valor::float8) END AS rate,
+  CASE WHEN cuota_minima IS NOT NULL THEN json_build_object('amount', cuota_minima::float8,
+    'frequency', CASE cuota_minima_frecuencia WHEN 'semanal' THEN 'weekly' WHEN 'quincenal' THEN 'biweekly'
+                                              WHEN 'mensual' THEN 'monthly' END) END AS "minimumPayment",
+  saldo_capital::float8 AS principal, saldo_capital_actualizado AS "principalUpdatedAt"`;
 
 /** `frequency` de la API → `frecuencia` en la base (FT-0064). */
 const FREQUENCY_TO_DB = { weekly: 'semanal', biweekly: 'quincenal', monthly: 'mensual' };
+
+/** `rate.type` de la API → `tasa_tipo` en la base (B20-17). */
+const RATE_TYPE_TO_DB = { ea: 'ea', monthly: 'mensual' };
 
 /** Campo editable → columna. */
 const UPDATABLE = {
@@ -48,30 +61,61 @@ const UPDATABLE = {
   installments: 'cuotas',
   frequency: 'frecuencia',
   firstDueDate: 'primera_cuota',
+  rateType: 'tasa_tipo',
+  rateValue: 'tasa_valor',
+  paymentAmount: 'cuota_minima',
+  paymentFrequency: 'cuota_minima_frecuencia',
+  principal: 'saldo_capital',
 };
 
 /**
+ * Lo que manda la API → un valor por columna. Los campos ausentes siguen ausentes (no se tocan).
+ * @param {object} data
+ * @returns {object}
+ */
+function toRow({ rate, minimumPayment, frequency, ...data }) {
+  if (frequency !== undefined) data.frequency = frequency && FREQUENCY_TO_DB[frequency];
+  if (rate !== undefined) {
+    data.rateType = rate && RATE_TYPE_TO_DB[rate.type];
+    data.rateValue = rate && rate.value;
+  }
+  if (minimumPayment !== undefined) {
+    data.paymentAmount = minimumPayment && minimumPayment.amount;
+    data.paymentFrequency = minimumPayment && FREQUENCY_TO_DB[minimumPayment.frequency];
+  }
+  return data;
+}
+
+/**
  * Inserta una cuenta.
- * @param {{ userId: string, kind: 'receivable'|'payable', person: string, amount: number, dueDate?: string|null, note?: string|null, loanDate?: string|null, installments?: number|null, frequency?: string|null, firstDueDate?: string|null }} data
+ * @param {{ userId: string, kind: 'receivable'|'payable', person: string, amount: number, dueDate?: string|null, note?: string|null, loanDate?: string|null, installments?: number|null, frequency?: string|null, firstDueDate?: string|null, rate?: DebtRecord['rate'], minimumPayment?: DebtRecord['minimumPayment'], principal?: number|null }} data
  * @param {import('pg').Pool|import('pg').PoolClient} [client]
  * @returns {Promise<DebtRecord>}
  */
 export async function insertDebt(data, client = pool) {
+  const row = toRow(data);
   const { rows } = await client.query(
     `INSERT INTO cuentas_personales
-       (usuario_id, tipo, persona, monto, fecha_limite, nota, fecha_prestamo, cuotas, frecuencia, primera_cuota)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ${COLUMNS}`,
+       (usuario_id, tipo, persona, monto, fecha_limite, nota, fecha_prestamo, cuotas, frecuencia, primera_cuota,
+        tasa_tipo, tasa_valor, cuota_minima, cuota_minima_frecuencia, saldo_capital, saldo_capital_actualizado)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+             CASE WHEN $15::numeric IS NOT NULL THEN now() END) RETURNING ${COLUMNS}`,
     [
-      data.userId,
-      KIND_TO_DB[data.kind],
-      data.person,
-      data.amount,
-      data.dueDate ?? null,
-      data.note ?? null,
-      data.loanDate ?? null,
-      data.installments ?? null,
-      data.frequency ? FREQUENCY_TO_DB[data.frequency] : null,
-      data.firstDueDate ?? null,
+      row.userId,
+      KIND_TO_DB[row.kind],
+      row.person,
+      row.amount,
+      row.dueDate ?? null,
+      row.note ?? null,
+      row.loanDate ?? null,
+      row.installments ?? null,
+      row.frequency ?? null,
+      row.firstDueDate ?? null,
+      row.rateType ?? null,
+      row.rateValue ?? null,
+      row.paymentAmount ?? null,
+      row.paymentFrequency ?? null,
+      row.principal ?? null,
     ],
   );
   return rows[0];
@@ -109,21 +153,24 @@ export async function findDebt(id, userId, client = pool) {
 }
 
 /**
- * Edita una cuenta pendiente. Si cambia la fecha límite, se vuelve a poder avisar.
+ * Edita una cuenta pendiente. Si cambia la fecha límite, se vuelve a poder avisar. Mandar `principal`,
+ * aunque sea el mismo valor, es decir cuánto se debe hoy: deja la hora de ahora en `principalUpdatedAt`.
  * @param {string} id
  * @param {string} userId
- * @param {Partial<Pick<DebtRecord, 'person'|'amount'|'dueDate'|'note'|'loanDate'|'installments'|'frequency'|'firstDueDate'>>} changes
+ * @param {Partial<Pick<DebtRecord, 'person'|'amount'|'dueDate'|'note'|'loanDate'|'installments'|'frequency'|'firstDueDate'|'rate'|'minimumPayment'|'principal'>>} changes
  * @param {import('pg').Pool|import('pg').PoolClient} [client]
  * @returns {Promise<DebtRecord|undefined>} `undefined` si no existe o ya está saldada.
  */
 export async function updateDebt(id, userId, changes, client = pool) {
   const sets = [];
   const values = [id, userId];
+  const row = toRow(changes);
   for (const [field, column] of Object.entries(UPDATABLE)) {
-    if (changes[field] === undefined) continue;
-    values.push(field === 'frequency' && changes[field] ? FREQUENCY_TO_DB[changes[field]] : changes[field]);
+    if (row[field] === undefined) continue;
+    values.push(row[field]);
     sets.push(`${column} = $${values.length}`);
   }
+  if (row.principal !== undefined) sets.push(`saldo_capital_actualizado = ${row.principal === null ? 'NULL' : 'now()'}`);
   if (changes.dueDate !== undefined) sets.push('recordatorio_enviado = false');
   sets.push('updated_at = now()');
   const { rows } = await client.query(

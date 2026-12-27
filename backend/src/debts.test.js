@@ -623,3 +623,136 @@ test('replacesCommitmentId borra el pago fijo propio que era la cuota, y nunca e
     }
   });
 });
+
+// B20-17: tasa, cuota y saldo de capital (contrato motor-deuda §12).
+const LOAN = { kind: 'payable', person: 'Banco', amount: 1200000 };
+const fieldsOf = (res) => {
+  assert.equal(res.status, 422, JSON.stringify(res.body));
+  return res.body.error.details.map((d) => d.field);
+};
+
+test('una deuda sin tasa, cuota ni capital queda igual que antes; con ellos vuelven tal cual (B20-17)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const send = (body, id = '') => api(`/debts${id && `/${id}`}`, { method: id ? 'PUT' : 'POST', token: me.token, body });
+    const empty = { rate: null, minimumPayment: null, principal: null, principalUpdatedAt: null };
+    const pick = ({ rate, minimumPayment, principal, principalUpdatedAt }) => ({ rate, minimumPayment, principal, principalUpdatedAt });
+
+    const old = await send(LOAN);
+    assert.equal(old.status, 201);
+    assert.deepEqual(pick(old.body), empty);
+    const edited = await send({ note: 'Hipoteca' }, old.body.id);
+    assert.equal(edited.status, 200);
+    assert.deepEqual(pick(edited.body), empty, 'editar otra cosa no inventa datos');
+    // «No lo sé» se guarda vacío, nunca como 0.
+    assert.deepEqual(pick((await send({ ...LOAN, rate: null })).body), empty);
+
+    const full = { rate: { type: 'ea', value: 0.268242 }, minimumPayment: { amount: 95000.5, frequency: 'biweekly' }, principal: 1500000 };
+    const loan = await send({ ...LOAN, ...full });
+    assert.equal(loan.status, 201);
+    const { principalUpdatedAt, ...sent } = pick(loan.body);
+    assert.deepEqual(sent, full, 'el capital puede ser mayor que el monto');
+    assert.ok(Math.abs(Date.now() - new Date(principalUpdatedAt)) < 60_000);
+    assert.equal(loan.body.pending, 1200000, 'no toca lo pendiente');
+    const listed = (await api('/debts', { token: me.token })).body.items.find((d) => d.id === loan.body.id);
+    assert.deepEqual(pick(listed), pick(loan.body));
+
+    // Una tasa de 0 es un dato: no cobra intereses y no necesita el capital.
+    const free = await send({ ...LOAN, rate: { type: 'monthly', value: 0 } });
+    assert.deepEqual(free.body.rate, { type: 'monthly', value: 0 });
+  });
+});
+
+test('la tasa mayor que 0 siempre va con su capital, también al editar por partes (B20-17)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const send = (body, id = '') => api(`/debts${id && `/${id}`}`, { method: id ? 'PUT' : 'POST', token: me.token, body });
+    const rate = { type: 'monthly', value: 0.02 };
+    assert.deepEqual(fieldsOf(await send({ ...LOAN, rate })), ['principal']);
+
+    const { id } = (await send(LOAN)).body;
+    assert.deepEqual(fieldsOf(await send({ rate }, id)), ['principal']);
+    assert.equal((await api('/debts', { token: me.token })).body.items[0].rate, null, 'el rechazo no guarda nada');
+    assert.equal((await send({ principal: 900000 }, id)).status, 200);
+    assert.equal((await send({ rate }, id)).status, 200, 'el capital ya estaba guardado');
+    assert.deepEqual(fieldsOf(await send({ principal: null }, id)), ['principal'], 'no se puede quitar solo el capital');
+    const cleared = await send({ rate: null, principal: null }, id);
+    assert.equal(cleared.status, 200);
+    assert.deepEqual([cleared.body.rate, cleared.body.principal, cleared.body.principalUpdatedAt], [null, null, null]);
+    assert.equal((await send({ minimumPayment: { amount: 50000, frequency: 'weekly' } }, id)).body.minimumPayment.frequency, 'weekly');
+    assert.equal((await send({ minimumPayment: null }, id)).body.minimumPayment, null);
+  });
+});
+
+test('solo escribir el capital cambia su fecha; ni editar, ni abonar, ni el calendario (B20-17)', options, async () => {
+  await withApi(async (api) => {
+    const me = await newUser();
+    const post = (path, body) => api(path, { method: 'POST', token: me.token, body });
+    const put = (id, body) => api(`/debts/${id}`, { method: 'PUT', token: me.token, body });
+    const { body: debt } = await post('/debts', {
+      ...LOAN, installments: 12, frequency: 'monthly', dueDate: '2027-02-10', rate: { type: 'monthly', value: 0.03 }, principal: 1000000,
+    });
+    const { rows: aged } = await pool.query(
+      `UPDATE cuentas_personales SET saldo_capital_actualizado = now() - interval '40 days' WHERE id = $1
+       RETURNING saldo_capital_actualizado AS at`, [debt.id]);
+    const before = aged[0].at.toISOString();
+
+    assert.equal((await put(debt.id, { person: 'Otro banco', rate: { type: 'ea', value: 0.3 } })).body.principalUpdatedAt, before);
+    const paid = await post(`/debts/${debt.id}/payments`, { amount: 100000 });
+    assert.equal(paid.status, 201);
+    assert.equal(paid.body.debt.principal, 1000000, 'el abono no le resta al capital');
+    assert.equal(paid.body.debt.principalUpdatedAt, before);
+    assert.equal(paid.body.debt.dueDate, '2027-03-10');
+
+    // Mandar el mismo valor es confirmarlo hoy (quien solo paga intereses no baja el capital).
+    const { body: same } = await put(debt.id, { principal: 1000000 });
+    assert.ok(new Date(same.principalUpdatedAt) > new Date(before));
+    assert.deepEqual([same.amount, same.paid, same.pending, same.dueDate, same.installments], [1200000, 100000, 1100000, '2027-03-10', 12]);
+  });
+});
+
+test('valida la tasa, la cuota y el capital (B20-17)', () => {
+  const problems = (extra) => {
+    try {
+      parseNewDebt({ ...LOAN, ...extra });
+      return [];
+    } catch (err) {
+      assert.equal(err.statusCode, 422);
+      return err.details.map((d) => d.field);
+    }
+  };
+  const rate = (type, value) => problems({ rate: { type, value }, principal: 100 });
+  for (const [type, max] of [['ea', 100], ['monthly', 1]]) {
+    assert.deepEqual(rate(type, max), []);
+    assert.deepEqual(rate(type, max + 0.000001), ['rate.value'], `${type}: tope`);
+    for (const bad of [-0.01, 0.1234567, '0.2', null, undefined, NaN, Infinity]) assert.deepEqual(rate(type, bad), ['rate.value'], String(bad));
+    assert.deepEqual(rate(type, 0.000001), []);
+  }
+  for (const type of ['unknown', 'mensual', undefined, ['ea'], 'constructor']) assert.deepEqual(rate(type, 0.02), ['rate.type']);
+  for (const bad of ['ea', 0.02, [], true]) assert.deepEqual(problems({ rate: bad }), ['rate.type']);
+
+  assert.deepEqual(problems({ minimumPayment: { amount: 50000 } }), ['minimumPayment.frequency']);
+  assert.deepEqual(problems({ minimumPayment: { frequency: 'monthly' } }), ['minimumPayment.amount']);
+  assert.deepEqual(problems({ minimumPayment: { amount: 0.004, frequency: 'monthly' } }), ['minimumPayment.amount']);
+  assert.deepEqual(problems({ minimumPayment: 50000 }), ['minimumPayment.amount', 'minimumPayment.frequency']);
+  assert.deepEqual(problems({ minimumPayment: { amount: 50000, frequency: 'yearly' } }), ['minimumPayment.frequency']);
+
+  for (const bad of [0, -1, '100', 10_000_000_000, false]) assert.deepEqual(problems({ principal: bad }), ['principal'], String(bad));
+  assert.deepEqual(problems({ rate: { type: 'ea', value: 0.2 }, principal: 0 }), ['principal'], 'un solo aviso por campo');
+});
+
+test('el parche 047 no deja datos a medias en la base (B20-17)', options, async () => {
+  const me = await newUser();
+  const insert = (columns, values) =>
+    pool.query(`INSERT INTO cuentas_personales (usuario_id, tipo, persona, monto, ${columns}) VALUES ($1, 'por_pagar', 'X', 100, ${values})`, [me.id]);
+  for (const [columns, values] of [
+    ['tasa_tipo', "'ea'"], ['tasa_valor', '0.2'], ['tasa_tipo, tasa_valor', "'unknown', 0.2"],
+    ['tasa_tipo, tasa_valor', "'mensual', 1.1"], ['tasa_tipo, tasa_valor', "'ea', -0.1"],
+    ['cuota_minima', '10'], ['cuota_minima_frecuencia', "'mensual'"], ['cuota_minima, cuota_minima_frecuencia', "0, 'mensual'"],
+    ['cuota_minima, cuota_minima_frecuencia', "10, 'anual'"], ['saldo_capital', '10'], ['saldo_capital_actualizado', 'now()'],
+    ['saldo_capital, saldo_capital_actualizado', '0, now()'],
+  ]) {
+    await assert.rejects(insert(columns, values), { code: '23514' }, `${columns} = ${values}`);
+  }
+  await insert('tasa_tipo, tasa_valor, cuota_minima, cuota_minima_frecuencia, saldo_capital, saldo_capital_actualizado', "'ea', 100, 10, 'semanal', 5, now()");
+});
