@@ -514,6 +514,57 @@ paths:
                     - field: version
                       problem: Hay una versión más reciente de los términos. Cierra Rinde por completo y vuelve a abrirla para verla.
         "422": { $ref: "#/components/responses/ValidationError" }
+  /users/me/data-consent:
+    put:
+      tags: [Users]
+      summary: Da o retira el permiso «Ayúdanos a mejorar Rinde» (E0-16)
+      description: |
+        Permiso opcional y aparte de los términos. Cada cambio agrega una fila al historial; ninguna se edita.
+
+        - **Dar** exige la versión vigente del texto en ese idioma. Mientras no haya un texto aprobado
+          responde 503. **Retirar** siempre se puede.
+        - `bienvenida` y `registro` solo guardan el primer «sí» de quien nunca ha respondido. En cualquier otro
+          caso responden 200 sin escribir: no reviven un retiro.
+        - `cuenta` manda en `expectedRevision` el `dataConsentRevision` que mostraba la app. Si cambió en otro
+          lugar, responde 409 `CONSENT_CONFLICT`: se lee el perfil y la persona decide otra vez.
+
+        Un 200 no quiere decir «otorgado»: la app aplica el `dataConsent` de la respuesta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DataConsentRequest" }
+            examples:
+              dar:
+                value: { granted: true, version: "2027-01-15", locale: es, source: cuenta, expectedRevision: "0" }
+              retirar:
+                value: { granted: false, source: cuenta, expectedRevision: "31" }
+              bienvenida:
+                value: { granted: true, version: "2027-01-15", locale: es, source: bienvenida }
+      responses:
+        "200":
+          description: Perfil con el permiso que vale de verdad
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`EMAIL_NOT_VERIFIED`: la cuenta no tiene el correo verificado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`CONSENT_OUTDATED`: la versión enviada no es la vigente; hay que actualizar la app. `CONSENT_CONFLICT`: el permiso cambió desde que la app lo leyó"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503":
+          description: "`CONSENT_UNAVAILABLE`: no hay un texto aprobado en ese idioma. Solo al dar el permiso"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /users/me/reminder-settings:
     get:
       tags: [Users, Push]
@@ -4149,6 +4200,27 @@ components:
         country: { type: string, pattern: "^[A-Z]{2}$", description: País donde está ahora (ISO 3166), example: CO }
         currency: { type: string, pattern: "^[A-Z]{3}$", description: Moneda principal (ISO 4217), la de todos sus montos, example: COP }
         language: { type: string, enum: [es, en, pt, zh], example: es }
+        dataConsent:
+          type: boolean
+          description: Si el permiso «Ayúdanos a mejorar Rinde» vale hoy para la analítica (E0-16). `false` si nunca ha respondido.
+        dataConsentVersion:
+          type: string
+          nullable: true
+          description: Versión del texto que aceptó; `null` si `dataConsent` es `false`.
+        dataConsentRevision:
+          type: string
+          pattern: '^\d+$'
+          description: Revisión del permiso guardado; `"0"` si nunca ha respondido. Es la que se manda en `expectedRevision`.
+          example: "31"
+    DataConsentRequest:
+      type: object
+      required: [granted, source]
+      properties:
+        granted: { type: boolean }
+        version: { type: string, minLength: 1, maxLength: 10, description: "Obligatoria si `granted` es `true`: la del texto que leyó la persona" }
+        locale: { type: string, enum: [es, en, pt, zh], description: "Obligatorio si `granted` es `true`: el idioma de ese texto" }
+        source: { type: string, enum: [bienvenida, registro, cuenta] }
+        expectedRevision: { type: string, pattern: '^\d+$', description: "Obligatorio si `source` es `cuenta`" }
     UpdateProfileRequest:
       type: object
       minProperties: 1

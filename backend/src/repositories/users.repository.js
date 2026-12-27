@@ -69,6 +69,17 @@ export async function findUserById(id) {
 }
 
 /**
+ * Busca un usuario por id y bloquea su fila hasta el final de la transacción.
+ * @param {string} id
+ * @param {import('pg').PoolClient} client
+ * @returns {Promise<UserRecord|null>}
+ */
+export async function lockUserById(id, client) {
+  const { rows } = await client.query(`SELECT ${USER_COLUMNS} FROM usuarios WHERE id = $1 FOR UPDATE`, [id]);
+  return rows[0] ?? null;
+}
+
+/**
  * Cambia el nombre visible, el país, la moneda principal o el idioma de un usuario.
  * @param {string} id
  * @param {{ name?: string|null, country?: string, currency?: string, language?: string }} changes

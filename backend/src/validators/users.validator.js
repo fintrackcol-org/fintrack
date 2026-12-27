@@ -94,3 +94,42 @@ export function parseAcceptTerms(body) {
   }
   return body.version;
 }
+
+/** Desde dónde se puede dar o retirar el permiso de datos. */
+const CONSENT_SOURCES = ['bienvenida', 'registro', 'cuenta'];
+
+/**
+ * @typedef {object} DataConsentChange
+ * @property {boolean} granted `true` si lo da, `false` si lo retira.
+ * @property {string|null} version Versión del texto que leyó; `null` al retirar.
+ * @property {string|null} locale Idioma de ese texto; `null` al retirar.
+ * @property {'bienvenida'|'registro'|'cuenta'} source Desde dónde lo cambia.
+ * @property {string} [expectedRevision] Solo con `cuenta`: la revisión que mostraba la app.
+ */
+
+/**
+ * Valida el cuerpo de `PUT /users/me/data-consent` (contrato E0-15 §4.2). Lo que no aplica se ignora:
+ * la versión y el idioma al retirar, y la revisión si no viene de Cuenta.
+ * @param {unknown} body
+ * @returns {DataConsentChange}
+ */
+export function parseDataConsent(body) {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new AppError(400, 'VALIDATION_ERROR', t('El cuerpo de la petición no es válido'));
+  }
+  const { granted, version, locale, source, expectedRevision } = body;
+  if (typeof granted !== 'boolean') throw invalid('granted', t('Debe ser true o false'));
+  if (!CONSENT_SOURCES.includes(source)) throw invalid('source', t('Debe ser uno de: {join}', { join: CONSENT_SOURCES.join(', ') }));
+  if (granted) {
+    if (typeof version !== 'string' || version.length < 1 || version.length > 10) {
+      throw invalid('version', t('Debe ser la versión del texto que leyó la persona'));
+    }
+    if (!LANGUAGES.includes(locale)) throw invalid('locale', t('Debe ser uno de: {join}', { join: LANGUAGES.join(', ') }));
+  }
+  const clean = { granted, version: granted ? version : null, locale: granted ? locale : null, source };
+  if (source !== 'cuenta') return clean;
+  if (typeof expectedRevision !== 'string' || !/^\d+$/.test(expectedRevision)) {
+    throw invalid('expectedRevision', t('Debe ser la revisión del permiso que mostraba la app'));
+  }
+  return { ...clean, expectedRevision };
+}
