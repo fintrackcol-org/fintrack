@@ -264,7 +264,7 @@ LEFT JOIN perfiles_financieros p ON p.usuario_id = u.id;
 | L22 | Cobros recurrentes | `recurrentes_n` ≥ 1 | — |
 
 Las filas de L08 a L22 son la propuesta para B15-6, que puede afinar umbrales con datos de la beta.
-Con un pago en riesgo (`deficit` o `pago_parcial`) solo salen L01, L02, L05, L23, L24 y L08 (sección 6).
+Con un pago en riesgo solo salen L01, L02, L05, L23, L24 y L08 (sección 6).
 
 **L05 (decisión de David, 16-dic):** la bienvenida ya no pregunta por préstamos (B04-1 V1.4), así que
 L05 deja de depender de ella y queda para todos. Sale desde la **etapa semilla** cuando la persona anotó en «Debo» que le debe plata a alguien y no lo ha saldado,
@@ -293,8 +293,8 @@ persona registró y no de una frecuencia.
 | 10 | L11 | Gastos hormiga | 2 comportamiento | S01 |
 | 11 | L22 | Cobros recurrentes | 2 comportamiento | S02 |
 
-- Con un pago en riesgo (`deficit` o `pago_parcial`), **solo lecciones de deuda** (L01, L02, L05, L23,
-  L24) **y L08**, que es la que responde al déficit.
+- Con un pago en riesgo (`deficit`, `pago_parcial` o el saldo de hoy bajo cero; B11-1 §5), **solo
+  lecciones de deuda** (L01, L02, L05, L23, L24) **y L08**, que es la que responde al déficit.
 - Los topes (una al día, no repetir la misma en 30 días, «Después» y «No me interesa») los aplica
   B15-11 con los eventos de E0-12.
 - La prioridad es una propuesta para B15-6: el orden fino lo ajustan con datos de la beta.
