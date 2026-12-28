@@ -298,7 +298,7 @@ Firebase («después», «no es así») se quedan solo en la base.
 | `rin_lesson_completed` | Llega al final | `leccion_id` | % que termina | Una por oferta |
 | `rin_lesson_dismissed` | Toca «No me interesa» | `leccion_id` | Rechazo | Una por oferta |
 | `lesson_action_selected` | Elige la acción que propone la lección | `leccion_id` | % que elige acción | Una por oferta |
-| `lesson_action_completed` | Hace la acción (p. ej. crea la vaca) | `leccion_id` | % que la cumple | Una por oferta; lo confirma el servidor |
+| `lesson_action_completed` | Hace la acción (p. ej. crea la vaca) | `leccion_id` | % que la cumple | Una por oferta. Si la acción es guardar algo, lo confirma el servidor; si es ver una pantalla, basta con abrirla (E0-12 §3) |
 | `lesson_usefulness_rated` | Responde «¿te sirvió?» | `leccion_id`, `resultado` (`si` = le sirvió, `no` = no le sirvió) | Utilidad de Rin: «sí» / respondientes, meta ≥70 % (y tasa de respuesta) | Una por oferta |
 | `lesson_followup_completed` | Responde la comprobación de días después | `leccion_id`, `resultado` (`si` = acertó, `no` = no acertó) | Comprensión a los 7 días | Una por oferta |
 
@@ -385,4 +385,4 @@ de Firebase solo para QA.
 | Eventos antes del permiso | **Decidido** en E0-15 V1.1 (PD5): no salen ni se guardan en cola; la bienvenida se mide en el servidor (sección 5.1) |
 | `metodo = apple` | **Fuera del allowlist** hasta que la app tenga «Iniciar sesión con Apple». Ese PR lo agrega aquí |
 | `screen_view` (5.5) | **Aprobado por David (11-dic).** Va, salvo que Nicolás diga lo contrario |
-| Qué cuenta como «se comió la lección» | Abierto: lo propone Felipe en E0-12 |
+| Qué cuenta como «se comió la lección» | **Definido en E0-12** (`docs/contratos/eventos-lecciones.md` §3): la oferta con `terminada` |
