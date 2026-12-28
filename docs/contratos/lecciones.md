@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Tarjeta** | [B11-1](https://app.clickup.com/t/1dfvykj2ptq) · Felipe |
-| **Escriben contenido** | B11-2a, B11-2b y B11-4 (Julián) · B19-3 (L23, L24 y L25) |
+| **Escriben contenido** | Julián: B11-2a (L01, L02 y L05), B11-2b (L08, L09 y L19), B11-3 (L11 y L22), B22-1 (L25) y B19-3 (L23 y L24) |
 | **Lo programan** | B11-5, B11-6a y B11-6b (servidor, Felipe) · B11-8a en adelante (pantallas, César) · B10-4c (tarjeta de Rin, Julián) |
 | **Aprueban** | David, Nicolás y César |
 | **Estado** | V1.0 · Propuesta. Queda vigente cuando los tres aprueban y se fusiona su PR |
@@ -153,7 +153,7 @@ antes.
 
 ### 2.4 Qué revisa la validación
 
-Una prueba del servidor (B11-3) lee todos los archivos y falla si:
+Una prueba del servidor (B11-4) lee todos los archivos y falla si:
 
 - falta un campo, sobra uno o tiene otro tipo;
 - `id` no coincide con el nombre del archivo, o hay dos iguales;
