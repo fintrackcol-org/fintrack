@@ -112,7 +112,8 @@ no siguen la regla y están escritos aparte en la app: `inicio`, `vacas_unirse` 
 | `liquidez` | `/app/liquidez` |
 | `lecciones_detalle` | `/app/lecciones/{id}` (E0-10; no dice cuál lección) |
 
-Las pantallas sin sesión (`/arranque`, `/bienvenida`, `/login`, `/registro`, `/recuperar`) no
+Las pantallas sin sesión (`/arranque`, `/bienvenida`, `/bienvenida/preguntas`, `/login`, `/registro`,
+`/recuperar`) no
 tienen valor: ahí todavía no hay permiso leído del servidor, así que nada se envía. Tampoco lo tiene
 `/app/guardar` («Guardar en mi cuenta»), que es del invitado y no ha dado permiso. Cuando una tarjeta
 cree una ruta nueva, agrega su valor aquí el mismo día; una prueba de la app
