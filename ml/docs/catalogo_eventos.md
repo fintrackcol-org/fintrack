@@ -65,7 +65,7 @@ de hasta 100 caracteres; máximo 25 parámetros por evento.
 
 ### 2.1 Valores de `pantalla`
 
-Salen de `rinde-mobile/lib/app/routes.dart` (revisado el 11-dic-2026, main en `2fbd52c`). Regla: se
+Salen de `rinde-mobile/lib/app/routes.dart` (revisado el 28-dic-2026, main en `12d0b62` más la ruta de E0-10). Regla: se
 quita `/app/`, los `/` y `-` pasan a `_`, los parámetros de la consulta (`?tipo=…`, `?lado=…`,
 `?mes=…`) se ignoran y **todo id o código se cambia por `detalle`**, para que nunca viaje un id. La
 lista de abajo es la que manda: `track()` y `screen()` la usan como un conjunto cerrado. Tres valores
@@ -327,6 +327,8 @@ La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed`, q
 Lo manda un observador de la navegación (E0-10): uno por cada cambio de pantalla, también al volver
 atrás. Cambiar solo la consulta (`?lado=…`), abrir una hoja o refrescar la sesión no cuenta. La
 pantalla que estaba abierta antes de encenderse la capa no se manda después (sección 1, regla 2).
+Al leer los datos: `inicio` es la ruta `/app`, que también muestra la carga antes de la bienvenida, y
+sale contado de menos, porque suele estar abierta antes de leer el permiso.
 No está en la tabla de §7; sirve para ver qué pantallas nadie usa. David lo aprobó el 11-dic; va
 salvo que Nicolás diga lo contrario. Si se cae, `screen()` queda como función vacía y no se envía
 nada.
