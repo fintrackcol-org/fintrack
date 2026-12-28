@@ -68,7 +68,9 @@ de hasta 100 caracteres; máximo 25 parámetros por evento.
 Salen de `rinde-mobile/lib/app/routes.dart` (revisado el 11-dic-2026, main en `2fbd52c`). Regla: se
 quita `/app/`, los `/` y `-` pasan a `_`, los parámetros de la consulta (`?tipo=…`, `?lado=…`,
 `?mes=…`) se ignoran y **todo id o código se cambia por `detalle`**, para que nunca viaje un id. La
-lista de abajo es la que manda: `track()` la usa como un conjunto cerrado.
+lista de abajo es la que manda: `track()` y `screen()` la usan como un conjunto cerrado. Tres valores
+no siguen la regla y están escritos aparte en la app: `inicio`, `vacas_unirse` y
+`transacciones_editar`.
 
 | Valor | Ruta |
 |---|---|
@@ -108,12 +110,15 @@ lista de abajo es la que manda: `track()` la usa como un conjunto cerrado.
 | `transacciones_exportar` | `/app/transacciones/exportar` |
 | `renta` | `/app/renta` |
 | `liquidez` | `/app/liquidez` |
+| `lecciones_detalle` | `/app/lecciones/{id}` (E0-10; no dice cuál lección) |
 
 Las pantallas sin sesión (`/arranque`, `/bienvenida`, `/login`, `/registro`, `/recuperar`) no
-tienen valor: ahí todavía no hay permiso leído del servidor, así que nada se envía. Cuando una
-tarjeta cree una ruta nueva (p. ej. la pantalla de lección de B11-9), agrega su valor aquí en el
-mismo PR. Mientras no exista, `rin_lesson_*` usa la pantalla donde Rin mostró la lección (por lo
-general `inicio`).
+tienen valor: ahí todavía no hay permiso leído del servidor, así que nada se envía. Tampoco lo tiene
+`/app/guardar` («Guardar en mi cuenta»), que es del invitado y no ha dado permiso. Cuando una tarjeta
+cree una ruta nueva, agrega su valor aquí el mismo día; una prueba de la app
+(`test/core/analytics/screen_observer_test.dart`) falla si una ruta de `/app` no está en la lista de
+la app. En `rin_lesson_offered`, `pantalla` es donde Rin mostró la lección (por lo general `inicio`),
+no `lecciones_detalle`.
 
 ---
 
@@ -319,6 +324,9 @@ La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed`, q
 ### 5.5 `screen_view`
 
 `screen()` envía el evento estándar `screen_view` solo con `pantalla` (valores de la sección 2.1).
+Lo manda un observador de la navegación (E0-10): uno por cada cambio de pantalla, también al volver
+atrás. Cambiar solo la consulta (`?lado=…`), abrir una hoja o refrescar la sesión no cuenta. La
+pantalla que estaba abierta antes de encenderse la capa no se manda después (sección 1, regla 2).
 No está en la tabla de §7; sirve para ver qué pantallas nadie usa. David lo aprobó el 11-dic; va
 salvo que Nicolás diga lo contrario. Si se cae, `screen()` queda como función vacía y no se envía
 nada.
