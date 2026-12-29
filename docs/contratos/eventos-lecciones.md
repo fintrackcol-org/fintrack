@@ -106,6 +106,11 @@ demora de la red puede dejar un toque unos segundos antes de la `ofrecida` que l
 - **El ejercicio no manda evento.** Solo cuenta la pregunta de comprensión.
 - **Cerrar la lección a la mitad tampoco.** Se sabe porque hay `abierta` y no hay `terminada`.
 - El servidor **no exige orden**: sin conexión, `terminada` puede llegar antes que `abierta`.
+- **L25 en la bienvenida (B22-2):** la persona la ve antes de tener cuenta. La app guarda en el celular su
+  `ofrecida` y, si llegó al final, su `terminada`, y las manda con `pendingMs` cuando la persona confirma la
+  cuenta donde guarda su plan (`bienvenida-sin-cuenta.md` §3). Si saltó la lección, manda solo `ofrecida`. Así
+  L25 descansa 30 días (T3) y Rin no la repite recién creada la cuenta. Si el borrador se borra sin pasar a una
+  cuenta, estos eventos se borran con él. A Firebase no va ninguno: son de antes del permiso.
 
 ### Qué cuenta como lección aprovechada
 
@@ -219,11 +224,16 @@ llegar después de que corrió la noche. El día es el de la persona (`usuarios.
 |---|---|
 | **T1. Cerrada hoy** | Si hoy hay `terminada`, `despues`, `no_me_interesa` o `no_es_asi` de **cualquier** lección, no sale ninguna más hoy |
 | **T2. Una al día** | Si hoy ya hubo `ofrecida` de una lección y no aplica T1, solo puede salir **esa misma**. Si hubo dos (por ejemplo, en dos celulares), la última |
-| **T3. Descanso de 30 días** | Una lección no sale si su última `ofrecida` fue hace menos de 30 días. Excepciones: la de hoy (T2), y la que tiene un `despues` del mismo día de esa `ofrecida` o posterior, que puede volver desde el día siguiente si desde ese día no hay una `terminada` |
+| **T3. Descanso de 30 días** | Una lección no sale si su última `ofrecida` fue hace menos de 30 días. Excepciones: la de hoy (T2), y la que tiene un `despues` del mismo día de esa `ofrecida` o posterior, que puede volver desde el día siguiente si desde ese día no hay una `terminada`. Esta última vale hasta el segundo «Después» (abajo) |
 | **T4. «No me interesa»** | Esa lección no vuelve a salir nunca. Las demás del mismo tema sí |
 | **T5. «No es así»** | Esa lección no sale hasta 30 días después de ese evento |
 
 T2 existe para que la tarjeta no desaparezca si la persona recarga el Inicio o cierra la app sin tocarla.
+
+**El tercer «Después».** Si la última oferta de una lección tiene `despues`, y también otras dos ofertas suyas de
+los 29 días anteriores, la lección descansa los 30 días de T3, contados desde esa última oferta. Cuando vuelve,
+esas tres ya no cuentan. Sin este límite, la lección de mayor prioridad volvería todos los días y taparía a las
+demás.
 
 **Casos de referencia.** Hoy es 20 de enero:
 
@@ -244,6 +254,9 @@ T2 existe para que la tarjeta no desaparezca si la persona recarga el Inicio o c
 | C13 | Ayer, L01 `ofrecida` a las 12:00:06 y `despues` a las 12:00:03, por la demora de la red | sí | sí | T3, que compara días |
 | C14 | L01 `ofrecida` y `despues` el 10 de enero, y otra vez `ofrecida` ayer, sin tocarla | no | sí | T3, con la última `ofrecida` |
 | C15 | Ayer, L01 `ofrecida`, `despues` y luego `terminada` desde otro celular | no | sí | T3: ya la terminó |
+| C16 | L01 `ofrecida` y `despues` el 5, el 12 y el 19 de enero | no | sí | T3: tercer «Después» |
+| C17 | L01 `ofrecida` y `despues` el 12 y el 19 de enero | sí | sí | T3: van dos |
+| C18 | L01 `ofrecida` y `despues` el 7, el 14 y el 21 de diciembre | sí | sí | T3: ya descansó 30 días |
 
 ---
 
@@ -258,7 +271,8 @@ T2 existe para que la tarjeta no desaparezca si la persona recarga el Inicio o c
 - Al eliminar la cuenta no queda ningún evento. Un envío posterior con el token viejo da 401, y el registro
   del servidor no trae el usuario ni la lección.
 - La petición 301 del día da 429 y no guarda.
-- Los casos C1 a C15 (B11-5 y B15-11).
+- Los casos C1 a C18 (B11-5 y B15-11).
+- L25 vista en la bienvenida, terminada o saltada, no vuelve a salir en 30 días después de crear la cuenta (B22-2).
 
 ---
 
@@ -270,7 +284,7 @@ T2 existe para que la tarjeta no desaparezca si la persona recarga el Inicio o c
 | `pendingMs` en vez de una fecha | Un reloj mal puesto no daña los topes, y ya se usa en movimientos | Mandar la hora del celular |
 | `localId` con formato fijo | Con texto abierto, alguien podría guardar ahí un nombre o un monto | Hasta 64 caracteres, como en movimientos |
 | «No me interesa» quita la lección, no el tema | Un toque en una lección de deudas no debe esconder todas las de deudas | Callar el tema por 30 días |
-| «Después» no cuenta para el descanso de 30 días | La persona pidió verla después, no dejar de verla | Que descanse 30 días igual |
+| «Después» no gasta el descanso de 30 días, salvo el tercero | La persona pidió verla después, no dejar de verla. Pero si siempre la aplaza, esa lección taparía a las demás | Que descanse 30 días desde el primero, o que vuelva sin límite |
 | La oferta no tiene columna propia | La persona, la lección y el día ya la identifican | Una columna `oferta_id` |
 | 400 para un campo inválido | Lo pide la tarjeta, y la app trata igual todos los 4xx que no se arreglan reintentando | El 422 que usan movimientos y presupuestos |
 | Límite por persona y no por IP | En un mismo wifi, unos no le gastan el cupo a otros | 120 por minuto por IP |
