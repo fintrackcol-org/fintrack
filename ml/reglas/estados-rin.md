@@ -2,7 +2,10 @@
 
 Tarjeta **B10-2** · Sprint S1 · Dueño: Julián
 
-**Versión:** 0.7, para aprobar · **Fecha:** 25-dic-2026 · **Aprueba: Felipe**
+**Versión:** 0.8, para aprobar · **Fecha:** 29-dic-2026 · **Aprueba: Felipe**
+
+**Qué cambió en la 0.8:** quedó igual que el contrato B11-1. Con un pago en riesgo también sale L08, el servidor
+usa la definición de B11-1 §5, y si falta un dato pero se sabe el saldo, Rin ya no calla.
 
 Esta es la única regla de cuándo cambia Rin en el Inicio y qué dice. La programan B10-3
 (`rinStateFor`) y B10-4c (la tarjeta), y la dibuja B10-6 (manual visual). César programa
@@ -26,7 +29,7 @@ también el saludo de la cuenta vacía, en B10-3. El servidor filtra las leccion
    `loadError`) y dos entradas: `hasOffer` (hay una lección que se puede ofrecer **ahora**) y `muted`
    (Rin silenciado). El diagnóstico interno no entra.
 3. **Pago en riesgo** tiene tres respuestas: sí, no y no se sabe (tabla de abajo). Cuando este documento
-   dice «con un pago en riesgo», habla de R1.
+   dice «con un pago en riesgo», habla de R1. Solo O4 y O5 usan la definición del servidor (B11-1 §5).
 4. **La tabla de la sección 2 manda en la tarjeta de Rin.** «Calla» quiere decir que la tarjeta no sale.
    El Rin que saluda en `HomeEmpty` es otra pieza: obedece a la fila que gana y a las reglas H1 a H3.
 5. **«Sin gesto»** es `null` en el código. Un gesto se hace una vez y Rin queda quieto.
@@ -39,36 +42,36 @@ Gana la primera fila que se cumple.
 
 | Id | Respuesta | Condición en `HomeView` |
 |---|---|---|
-| R1 | Sí | `HeroPlan` con `negative` o `short`, `HeroFree` con `negative`, o `HeroMoney` con `money` menor que cero. Vale aunque los datos sean viejos |
-| R2 | No | `HeroPlan` con `free`, `HeroFree` sin `negative`, o `HeroMoney` con `money` de cero en adelante; en los tres casos sin `offline`, `stale` ni `loadError` |
-| R3 | No se sabe | Todo lo demás: cargando, sin conexión, datos viejos, error de carga, `HeroUnknown` o `HeroMissing` |
+| R1 | Sí | `HeroPlan` con `negative` o `short`, `HeroFree` con `negative`, o `HeroMoney` o `HeroMissing` con el saldo menor que cero. Vale aunque los datos sean viejos |
+| R2 | No | `HeroPlan` con `free`, `HeroFree` sin `negative`, o `HeroMoney` o `HeroMissing` con el saldo de cero en adelante; en todos los casos sin `offline`, `stale` ni `loadError` |
+| R3 | No se sabe | Todo lo demás: cargando, sin conexión, datos viejos, error de carga, `HeroUnknown` o `HeroMissing` sin saldo |
 
 **No decir el saldo (`noBalance`) es R3, no R2:** que falte el dato no quiere decir que no haya riesgo.
 
+**`HeroMissing` con saldo cuenta como `HeroMoney`** en todo este documento (B11-1 §6): falta otro dato, como el
+día de pago, pero se sabe cuánta plata hay. Hoy `HeroMissing` no trae el saldo en la app: se lo agrega B10-4c.
+
 ### Cuándo `hasOffer` es verdadero
 
-**Con un pago en riesgo, Rin solo ofrece lecciones de deudas. Ese filtro lo hace el servidor** en
-`GET /lessons/next`: si no hay una lección de deudas para ofrecer, no manda ninguna. Felipe deja el campo
-`pilar` explícito en el contrato B11-1 (22-dic). Gana la primera fila que se cumple.
+**Con un pago en riesgo, Rin solo ofrece lecciones de deudas y L08 («Cuánto puedes gastar hoy»). Ese filtro lo
+hace el servidor** en `GET /lessons/next` (B11-1 §5): si no hay una de esas para ofrecer, no manda ninguna. Gana
+la primera fila que se cumple.
 
 | Id | Situación | `hasOffer` | Quién lo cumple |
 |---|---|---|---|
 | O1 | No se sabe si hay un pago en riesgo (R3), o hay datos viejos o un error de carga (`stale` o `loadError`) | falso | La app. **Propuesta técnica** |
 | O2 | No hay lección, o la persona ya dijo «Después» o «No me interesa» hoy | falso | El servidor no la manda y la tarjeta no la muestra (B10-4c) |
 | O3 | Hay lección y se sabe que no hay un pago en riesgo (R2) | verdadero | El servidor |
-| O4 | Hay un pago en riesgo y la lección es del pilar Deuda | verdadero | El servidor |
-| O5 | Hay un pago en riesgo y la lección es de otro pilar, o no se sabe de cuál es | falso | El servidor. Revisarlo otra vez en la app es **propuesta técnica** |
+| O4 | Hay un pago en riesgo y la lección es del pilar Deuda o es L08 | verdadero | El servidor |
+| O5 | Hay un pago en riesgo y es cualquier otra lección | falso | El servidor |
 
-- **El servidor y la app deben entender lo mismo por «pago en riesgo»:** la definición de R1. B11-1 tiene
-  que dejarla escrita.
-- **Lecciones de la beta que pasan O4:** L01, L02, L05, L23 y L24. L08 («Cuánto puedes gastar hoy»)
-  también se activa con déficit, pero es de Planificación: con un pago en riesgo no se ofrece.
+- **Para elegir la lección manda la definición de B11-1 §5**, que también cuenta los pagos parciales. R1 solo
+  decide la cara de Rin.
+- **Lecciones de la beta que pasan O4:** L01, L02, L05, L23, L24 y L08. L08 es de Planificación, pero responde
+  justo a que la plata no alcanza.
 
-**Propuesta técnica, sin aprobar: una segunda revisión en la app.** La lección pudo pedirse antes de que
-el pago quedara en riesgo. En ese caso el servidor filtró bien, pero la tarjeta mostraría un tema que ya
-no toca. Para evitarlo, la tarjeta compararía `pilar` con el `HomeView` de ese momento antes de poner
-`hasOffer` en verdadero. No reemplaza el filtro del servidor. Si no se acepta, basta con volver a pedir la
-lección cuando cambie el plan.
+**La app no vuelve a filtrar por `pilar`** (B11-1 §5): bloquearía L08. Como la lección pudo pedirse antes de que
+el pago quedara en riesgo, la app la vuelve a pedir cuando cambian los datos del Inicio o el día.
 
 ## 2. Tabla del Inicio
 
@@ -83,17 +86,17 @@ lección cuando cambie el plan.
 | E6b | Cuenta sin movimientos, con datos viejos o error de carga | `empty` con `stale` o `loadError` | `tranquilo` | sin gesto | Calla; quedan los textos que ya tiene `HomeEmpty` |
 | E7 | Plan en negativo y hay lección | `HeroPlan` con `negative` y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
 | E8 | No alcanza para los pagos y hay lección | `HeroPlan` con `short` o `HeroFree` con `negative`, y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
-| E9 | Saldo bajo cero, sin plan, y hay lección | `HeroMoney` con `money` menor que cero y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
+| E9 | Saldo bajo cero, sin plan, y hay lección | `HeroMoney` o `HeroMissing` con el saldo menor que cero, y `hasOffer` | `empatico` | sin gesto | Vamos con calma. Tengo algo corto que te puede servir. ¿Lo vemos? |
 | E10 | Pago en riesgo, sin lección que se pueda ofrecer | Pago en riesgo y no `hasOffer` | `empatico` | sin gesto | Calla |
-| E11 | No se sabe cuánta plata hay | `hero` es `HeroUnknown` o `HeroMissing` | `tranquilo` | sin gesto | Calla |
+| E11 | No se sabe cuánta plata hay | `hero` es `HeroUnknown`, o `HeroMissing` sin saldo | `tranquilo` | sin gesto | Calla |
 | E12 | Le alcanza y hay lección: Rin descubre un dato | `HeroPlan` con `free` o `HeroFree` sin `negative`, y `hasOffer` | `curioso` | `asentir` | Encontré algo que te puede servir. ¿Te cuento en un minuto? |
-| E13 | Hay saldo, sin plan, y hay lección | `HeroMoney` y `hasOffer` | `curioso` | `asentir` | Encontré algo que te puede servir. ¿Te cuento en un minuto? |
+| E13 | Hay saldo, sin plan, y hay lección | `HeroMoney` o `HeroMissing` con saldo, y `hasOffer` | `curioso` | `asentir` | Encontré algo que te puede servir. ¿Te cuento en un minuto? |
 | E14 | Todo va según el plan: Rin reposa | `HeroPlan` con `free` o `HeroFree` sin `negative`, y no `hasOffer` | `tranquilo` | sin gesto | Calla |
-| E15 | Hay saldo, sin plan ni lección | `HeroMoney` y no `hasOffer` | `tranquilo` | sin gesto | Calla |
+| E15 | Hay saldo, sin plan ni lección | `HeroMoney` o `HeroMissing` con saldo, y no `hasOffer` | `tranquilo` | sin gesto | Calla |
 
 Los botones de la tarjeta no cambian: «Ver ahora», «Después» y «No me interesa».
 
-Si hay un pago en riesgo y la única lección disponible es de otro tema, `hasOffer` es falso (O5), gana E10
+Si hay un pago en riesgo y la única lección disponible no es de deudas ni L08, `hasOffer` es falso (O5), gana E10
 y la tarjeta no sale.
 
 ### El saludo de la cuenta vacía (`HomeEmpty`)
@@ -130,8 +133,7 @@ y la tarjeta no sale.
 
 Cada fila tiene su prueba. Estos cruces comprueban además que el orden se respeta. En C1 a C6, «con
 lección» quiere decir `hasOffer` verdadero, también donde O1 no dejaría llegar a ese caso: la función debe
-dar lo mismo. C8 y C9 se prueban en el servidor; en la app, solo si se acepta la segunda revisión. C14 a
-C16 se prueban en la pantalla de la lección (sección 3):
+dar lo mismo. C8 y C9 se prueban en el servidor. C14 a C16 se prueban en la pantalla de la lección (sección 3):
 
 | Id | Se cumplen a la vez | Gana |
 |---|---|---|
@@ -142,8 +144,8 @@ C16 se prueban en la pantalla de la lección (sección 3):
 | C5 | Cuenta vacía, saldo sin decir (`noBalance`) y con lección | E6 |
 | C6 | Saldo sin decir, con movimientos y con lección | E11 |
 | C7 | No alcanza para los pagos y la lección es de Deuda | E8 |
-| C8 | No alcanza para los pagos y la lección es de otro pilar | E10 |
-| C9 | No alcanza para los pagos y no se sabe el pilar de la lección | E10 |
+| C8 | No alcanza para los pagos y la lección es de otro pilar, y no es L08 | E10 |
+| C9 | No alcanza para los pagos y la lección es L08 | E8 |
 | C10 | Cuenta vacía, plan con `free` y error de carga | E6b |
 | C11 | Cuenta vacía, saldo sin decir y error de carga | E6b |
 | C12 | Cuenta vacía, saldo de cero en adelante y datos viejos | E6b |
@@ -188,12 +190,12 @@ prueba en la pantalla de lección, no en B10-3. También gana la primera fila.
 | No sale si el Inicio tiene un aviso | E4 |
 | No sale sin conexión | E3 |
 | No sale con datos viejos, con error de carga ni si no se sabe si hay un pago en riesgo | O1, propuesta técnica |
-| Con un pago en riesgo, solo lecciones de deudas | O4 y O5, en el servidor (`GET /lessons/next`, B11-1) |
+| Con un pago en riesgo, solo lecciones de deudas y L08 | O4 y O5, en el servidor (`GET /lessons/next`, B11-1) |
 | Con un pago en riesgo, Rin no saluda en la cuenta vacía | H1, en B10-3 (César) |
 | Con datos viejos, error de carga o el Inicio cargando, tampoco saluda | E2, E6b y H3, en B10-3 (César) |
 | No sale si la cuenta está vacía | E5, E6 y E6b |
 | No sale si la persona lo silenció | E1 |
-| Máximo una lección al día, y no repite la misma en 30 días | El servidor (B11-1) |
+| Máximo una lección al día, y no repite la misma en 30 días | El servidor (E0-12 §5) |
 | Con «Después» o «No me interesa» no vuelve ese día | La tarjeta (B10-4c): `hasOffer` pasa a falso |
 | Con un pago en riesgo Rin nunca celebra ni se ve feliz | E5, E7 a E10, H1 y X1 |
 | En una lección, si no se sabe si hay un pago en riesgo, tampoco celebra | X1 |
@@ -205,11 +207,11 @@ Nada de esto impide revisar la tabla: cada fila dice qué vale mientras tanto.
 
 | # | Duda | Quién | Mientras tanto |
 |---|---|---|---|
-| 1 | Si la persona no dijo cuánta plata tiene y ya tiene movimientos, ¿Rin ofrece la lección? | Felipe | Calla (O1 y E11). Quien omitió el saldo no vería lecciones hasta ponerlo |
+| 1 | Si la persona no dijo cuánta plata tiene y ya tiene movimientos, ¿Rin ofrece la lección? | Felipe | **Resuelta en B11-1 §6:** calla (O1 y E11) solo si falta el saldo. Si falta otro dato, Rin sí la ofrece |
 | 2 | Con la cuenta vacía y sin pago en riesgo, ¿va primero el primer gasto o una lección de la bienvenida (L08 o L25)? | Felipe | Primero el saludo y el primer gasto (E6) |
 | 3 | Con datos viejos, error de carga o Rin silenciado, ¿tampoco se ofrece lección ni hay saludo animado? | Felipe y Nicolás | Tampoco (O1, E6b y H3) |
-| 4 | ¿Se acepta la segunda revisión de `pilar` en la app? | Felipe y Nicolás | Manda el filtro del servidor |
-| 5 | ¿Qué pasa con la tarjeta cuando el Inicio muestra la invitación o el acceso a Mi plata (`footer`)? | Nicolás y Felipe, en B11-1 | La tarjeta lo resuelve; la función no lo mira |
+| 4 | ¿Se acepta la segunda revisión de `pilar` en la app? | Felipe y Nicolás | **Resuelta en B11-1 §5:** no. Manda el filtro del servidor |
+| 5 | ¿Qué pasa con la tarjeta cuando el Inicio muestra la invitación o el acceso a Mi plata (`footer`)? | Nicolás y Felipe, en B11-1 | **Propuesta en B11-1 §6:** con la invitación, Rin no sale; con el acceso a Mi plata, sale debajo. La función no lo mira |
 | 6 | ¿Estos textos van solo en español? | Nicolás | Solo español: el servidor no ofrece lecciones en otro idioma (B11-1) |
 | 7 | Con la cuenta vacía, los datos al día y el saldo sin decir, ¿Rin saluda? | Felipe | Sí (E6). Si no, quien omitió el saldo nunca vería el saludo |
 | 8 | En una lección, si no se sabe si hay un pago en riesgo, ¿se aplica X1? | Felipe | Sí: Rin explica sin celebrar |

@@ -141,11 +141,15 @@ revisa, después de llenarlos, que apunten a una opción y no se repitan. Si no,
 
 | Marcador | Qué es | Tarjeta | Cuenta a cuotas |
 |---|---|---|---|
-| `{origen_nombre}` | Cómo la llamó la persona | nombre de la tarjeta | nombre de la cuenta |
+| `{origen_nombre}` | De qué es el pago | «tu tarjeta» y su `nombre` | «la cuota de tu deuda con» y `persona`, que es a quién le debe |
 | `{abonado}` | Lo que ya pagó | `cyclePaid` | `{total}` menos `{falta}` |
 | `{total}` | Lo que tocaba pagar | `cycleTotal` | valor de la primera cuota sin cubrir, en `schedule()` |
 | `{falta}` | Lo que falta | `cycleRemaining` | `progress().next.amount` |
 | `{origen_ruta}` | A dónde lleva el botón | `/app/tarjetas/{id}` | `/app/cuentas/{id}` |
+
+`{origen_nombre}` lleva las palabras de antes porque una cuenta no tiene nombre propio, solo `persona`. Sin ellas
+diría «Pagaste una parte de Carlos». Con ellas dice «Pagaste una parte de la cuota de tu deuda con Carlos:
+$ 50.000 de $ 100.000». Si el nombre de la tarjeta ya empieza por «tarjeta», va solo «tu» y el nombre.
 
 En la cuenta se usa la **primera cuota sin cubrir** y no la última vencida, porque los abonos llenan las
 cuotas en orden. Si hay varias deudas con pago parcial, va primero la tarjeta y, entre iguales, la que vence
@@ -289,7 +293,7 @@ Persona simulada. **Las cifras y el nombre son inventados.**
     "pilar": "deuda",
     "titulo": "Pagar una parte también cuenta",
     "duracion_s": 60,
-    "por_que": "Pagaste una parte de Tarjeta de ejemplo: $ 120.000 de $ 300.000. Faltan $ 180.000.",
+    "por_que": "Pagaste una parte de tu tarjeta Visa de ejemplo: $ 120.000 de $ 300.000. Faltan $ 180.000.",
     "rin": { "emocion": "pensativo", "gesto": "asentir" },
     "concepto": {
       "texto": "Lo que queda sin pagar puede seguir sumando intereses."
@@ -399,9 +403,7 @@ de planificación, pero responde justo a que la plata no alcanza (`senales.md` �
   lección y decide el Inicio (sección 6).
 - **Es la única definición para elegir la lección.** Suma el saldo bajo cero a la de `senales.md` §6, y la
   noche también lo mira, solo para filtrar: `deficit` se sigue escribiendo igual. La R1 de `estados-rin.md`
-  solo decide la cara de Rin.
-- **Esto reemplaza** lo que `estados-rin.md` dice de L08 en O4, O5 y C8, y la nota de su §1 que pide
-  usar R1 en el servidor.
+  solo decide la cara de Rin; su versión 0.8 ya dice lo mismo que esta sección.
 - **La app vuelve a pedir la lección** cuando cambian los datos del Inicio o el día. Así no queda en pantalla
   una que ya no toca. Antes de pedirla, envía los eventos que tenga en cola.
 
@@ -422,12 +424,11 @@ El acceso a Mi plata es un enlace pequeño y puede quedarse muchos días. Si cal
 completado su plata nunca vería una lección, y a esa persona le sirven.
 
 **Rin tampoco sale** si está silenciado, sin conexión, con datos viejos o con error, con la cuenta sin
-movimientos, o si **falta el saldo**. La cara y el texto de cada caso están en `estados-rin.md` §2, con un
-cambio:
+movimientos, o si **falta el saldo**. La cara y el texto de cada caso están en `estados-rin.md` §2.
 
 **Si falta otro dato, como el día de pago, pero se sabe el saldo, `HeroMissing` cuenta como `HeroMoney`** en
-todas las filas de `estados-rin.md` (R1, R2, O1, E9, E13 y E15). Hoy calla a Rin (E11), y eso dejaría sin
-lecciones a quien no ha completado su plata. Para lograrlo, B10-4c le agrega el saldo a `HeroMissing`;
+todas las filas de `estados-rin.md`. La app de hoy calla a Rin en ese caso, y eso dejaría sin lecciones a quien
+no ha completado su plata. Para lograrlo, B10-4c le agrega el saldo a `HeroMissing`;
 `FreeMoney` ya lo trae.
 
 **Sin cuenta creada no se llama esta ruta.** L25 durante la bienvenida va dentro de la app.
@@ -437,7 +438,7 @@ lecciones a quien no ha completado su plata. Para lograrlo, B10-4c le agrega el 
 | Botón | Qué pasa | Evento |
 |---|---|---|
 | «Ver ahora» | Abre `/app/lecciones/{id}` (E0-10) | `abierta` |
-| «Después» | Rin no ofrece más por hoy. Esta lección puede volver desde mañana | `despues` |
+| «Después» | Rin no ofrece más por hoy. Esta lección puede volver desde mañana; al tercer «Después» descansa 30 días (T3) | `despues` |
 | «No me interesa» | Esta lección no vuelve | `no_me_interesa` |
 | «¿Por qué veo esto?» | Muestra `por_que` | — |
 | «No es así» (dentro de «¿Por qué veo esto?») | Se cierra y descansa 30 días | `no_es_asi` |
@@ -454,7 +455,8 @@ el evento siga en cola y el servidor todavía mande una. Se borra con la cuenta,
 - Cada caso V1 a V8 responde `{ "leccion": null }`.
 - Dos llamadas seguidas sin eventos entregan la misma lección. Después de `terminada`, vacío.
 - Con `getFree` en negativo, con saldo bajo cero o con pago parcial: L08 y L01 pueden salir; L25 no.
-- L01 de una cuenta con tres cuotas vencidas de 100 y 150 abonados: `{abonado}` 50, `{total}` 100, `{falta}` 50.
+- L01 de una cuenta con tres cuotas vencidas de 100 y 150 abonados: `{abonado}` 50, `{total}` 100, `{falta}` 50,
+  y `por_que` dice «la cuota de tu deuda con» y la persona.
 - Una tarjeta llamada `{falta}` o «Prioritaria» sale con ese nombre.
 - La respuesta no trae `senales_requeridas`, `etapa_minima`, `exclusiones`, `condicion` ni `seguimiento`, y
   todos los marcadores entregados tienen valor.
