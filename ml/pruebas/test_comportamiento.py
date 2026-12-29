@@ -1,12 +1,16 @@
-"""Pruebas de ml/sql/11_comportamiento.sql (B15-4) contra la base local (docker compose up -d db).
-Todo va en una transacción que se deshace, con un reloj fijo para probar fin de mes y zonas horarias."""
+"""Pruebas de ml/sql/11_comportamiento.sql (B15-4 y B15-5) contra la base local (docker compose up -d db).
+Casi todas van en una transacción que se deshace, con un reloj fijo para probar fin de mes y zonas horarias.
+Las del final (B15-5) corren ml/run.py de verdad, en una base temporal que se borra."""
 
 import os
+import subprocess
 import sys
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import psycopg
+import psycopg.conninfo
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -14,6 +18,7 @@ sys.path.insert(0, str(RAIZ / "simulador"))
 import generar  # noqa: E402
 
 SQL = (RAIZ / "sql" / "11_comportamiento.sql").read_text(encoding="utf-8")
+VISTAS = RAIZ / "sql" / "10_vistas.sql"
 URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Falta DATABASE_URL: levanta la base local (ver ml/README.md)")
 SEMILLA = 1504
@@ -26,6 +31,8 @@ def conn():
     generar.url_permitida()  # mismo freno que el simulador: solo la base local
     with psycopg.connect(URL) as c:
         c.execute("CREATE SCHEMA IF NOT EXISTS ml")
+        if VISTAS.exists():  # ml.v_gastos: llega con B15-2a y la lee 11_comportamiento.sql desde B15-4b
+            c.execute(VISTAS.read_text(encoding="utf-8"))
         c.execute("CREATE SCHEMA prueba_b154")
         yield c
         c.rollback()
@@ -48,8 +55,8 @@ def insertar(conn, tabla, **fila):
                         list(fila.values())).fetchone()[0]
 
 
-def persona(conn, zona="America/Bogota"):
-    return insertar(conn, "usuarios", email=f"caso-{zona.replace('/', '-')}{SUFIJO}{generar.DOMINIO}",
+def persona(conn, zona="America/Bogota", nombre="caso"):
+    return insertar(conn, "usuarios", email=f"{nombre}-{zona.replace('/', '-')}{SUFIJO}{generar.DOMINIO}",
                     password_hash="x", timezone=zona)
 
 
@@ -198,3 +205,82 @@ def test_se_actualiza_y_olvida_las_cuentas_borradas(conn):
 
     conn.execute("DELETE FROM usuarios WHERE id = %s", [uid])  # sin FK, el borrado de cuenta no falla
     assert uid not in correr(conn)
+
+
+# --- La noche completa con ml/run.py (B15-5) ---
+
+
+@pytest.fixture
+def base_nocturna():
+    """Base temporal con el esquema del repo: run.py guarda de verdad y no debe tocar la base local."""
+    url = generar.url_permitida()
+    nombre = f"prueba_b155_{uuid.uuid4().hex[:8]}"
+    temporal = psycopg.conninfo.make_conninfo(url, dbname=nombre)
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {nombre}")
+        try:
+            with psycopg.connect(temporal, autocommit=True) as c:
+                for archivo in sorted((RAIZ.parent / "db" / "init").glob("*.sql")):
+                    c.execute(archivo.read_text(encoding="utf-8"))
+                c.execute("CREATE SCHEMA IF NOT EXISTS ml")
+                yield c, temporal
+        finally:
+            admin.execute(f"DROP DATABASE {nombre} WITH (FORCE)")
+
+
+def noche(conn, url):
+    """Corre ml/run.py con todo ml/sql y devuelve lo mismo que correr(). Pasar de un minuto es fallar."""
+    r = subprocess.run([sys.executable, str(RAIZ / "run.py")], env=os.environ | {"DATABASE_URL": url},
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    filas = conn.execute("SELECT usuario_id, dias_sin_anotar, dias_hasta_ingreso, pago_parcial_tarjeta"
+                         " FROM ml.comportamiento").fetchall()
+    ficha = {f[0]: f[1:] for f in filas}
+    assert len(ficha) == len(filas)  # nadie sale dos veces
+    return ficha
+
+
+def test_noche_con_casos_conocidos(base_nocturna):
+    conn, url = base_nocturna
+    # Con el reloj real: las fechas se cuentan hacia atrás desde el «hoy» de Bogotá.
+    hoy = conn.execute("SELECT (now() AT TIME ZONE 'America/Bogota')::date").fetchone()[0]
+    dia = lambda atras: hoy - timedelta(days=atras)
+
+    casos = {n: persona(conn, nombre=n) for n in ("vacia", "borrado", "abono", "atajo", "parcial", "completa")}
+    for nombre in ("borrado", "abono", "atajo", "parcial", "completa"):
+        gasto(conn, casos[nombre], dia(10))  # el gasto propio que pide el mínimo de B18-2
+
+    gasto(conn, casos["borrado"], dia(2), deleted_at=f"{dia(2)}T13:00-05:00")
+
+    cuenta = insertar(conn, "cuentas_personales", usuario_id=casos["abono"], tipo="por_pagar", persona="X", monto=9000)
+    insertar(conn, "abonos_cuenta", cuenta_id=cuenta, usuario_id=casos["abono"], monto=1000, fecha=dia(2),
+             transaccion_id=gasto(conn, casos["abono"], dia(2)))
+
+    insertar(conn, "pagos_por_confirmar", usuario_id=casos["atajo"], comercio="Tienda", monto=1000, fecha=dia(2),
+             llave="a" * 64, estado="confirmado", transaccion_id=gasto(conn, casos["atajo"], dia(2)))
+
+    limite = dia(-5)
+    tarjeta(conn, casos["parcial"], limite, creada=dia(90), pagos=[(dia(1), 40_000)])
+    tarjeta(conn, casos["completa"], limite, creada=dia(90), pagos=[(dia(1), 100_000)])
+
+    ficha = noche(conn, url)
+
+    assert {n: ficha[uid] for n, uid in casos.items()} == {
+        "vacia": (None, None, None),
+        "borrado": (10, None, None),  # el borrado de hace 2 días no cuenta
+        "abono": (10, None, None),  # el abono lo creó la app
+        "atajo": (2, None, None),  # la compra del atajo sí es de la persona
+        "parcial": (10, None, True),
+        "completa": (10, None, False),
+    }
+
+
+def test_noche_con_los_simulados_no_duplica_y_tarda_menos_de_un_minuto(base_nocturna):
+    conn, url = base_nocturna
+    personas = generar.generar(generar.SEMILLA, datetime.now(generar.ZONA))  # los de esperado.json
+    generar.insertar(conn, personas)
+
+    ficha = noche(conn, url)  # noche() corta al minuto
+
+    assert set(ficha) == {p.id for p in personas}
+    assert noche(conn, url) == ficha
