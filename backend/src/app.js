@@ -22,6 +22,7 @@ import negociosRoutes from './routes/negocios.routes.js';
 import ideasRoutes from './routes/ideas.routes.js';
 import moneyProfileRoutes from './routes/money-profile.routes.js';
 import liquidityRoutes from './routes/liquidity.routes.js';
+import lessonsRoutes from './routes/lessons.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
 import debtsRoutes from './routes/debts.routes.js';
 import pendingPaymentsRoutes, { shortcutsRouter } from './routes/pending-payments.routes.js';
@@ -143,6 +144,7 @@ export function createApp() {
   app.use('/api/v1/ideas', ideasRoutes);
   app.use('/api/v1/money-profile', moneyProfileRoutes);
   app.use('/api/v1/liquidity', liquidityRoutes);
+  app.use('/api/v1/lessons', lessonsRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
   app.use('/api/v1/debts', debtsRoutes);
   app.use('/api/v1/pending-payments', pendingPaymentsRoutes);

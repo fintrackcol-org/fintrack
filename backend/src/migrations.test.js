@@ -214,10 +214,15 @@ test('el parche 045 acepta «llegar» sobre el CHECK del 044 y corre dos veces',
   assert.match(checks[0].def, /llegar/);
 });
 
-test('el parche 046 deja las mismas tablas que db/init y corre dos veces (E0-15 N32)', options, async () => {
+/**
+ * Crea las tablas de un parche en un esquema aparte, lo corre dos veces y las compara con las de db/init.
+ * @param {string} id Id del parche.
+ * @param {string[]} tables Tablas que crea.
+ * @param {number} minParts Mínimo de columnas, restricciones e índices que debe encontrar.
+ */
+async function assertPatchMatchesInit(id, tables, minParts) {
   await runMigrations();
-  const { statements } = MIGRATIONS.find((m) => m.id === '046_permiso_datos');
-  const tables = ['textos_autorizacion', 'autorizaciones_datos'];
+  const { statements } = MIGRATIONS.find((m) => m.id === id);
   const client = await pool.connect();
   const describe = async (schema) => {
     const { rows: found } = await client.query(
@@ -239,14 +244,20 @@ test('el parche 046 deja las mismas tablas que db/init y corre dos veces (E0-15 
   try {
     // Una base sin el parche: las tablas se crean en un esquema aparte y todo se deshace al final.
     await client.query('BEGIN');
-    await client.query('CREATE SCHEMA parche_046');
-    await client.query('SET LOCAL search_path TO parche_046, public');
+    await client.query('CREATE SCHEMA parche_prueba');
+    await client.query('SET LOCAL search_path TO parche_prueba, public');
     for (let i = 0; i < 2; i += 1) for (const sql of statements) await client.query(sql);
-    const patched = await describe('parche_046');
-    assert.ok(patched.length > 25, `solo se describieron ${patched.length} partes`);
+    const patched = await describe('parche_prueba');
+    assert.ok(patched.length >= minParts, `solo se describieron ${patched.length} partes`);
     assert.deepEqual(patched, await describe('public'));
   } finally {
     await client.query('ROLLBACK');
     client.release();
   }
-});
+}
+
+test('el parche 046 deja las mismas tablas que db/init y corre dos veces (E0-15 N32)', options, () =>
+  assertPatchMatchesInit('046_permiso_datos', ['textos_autorizacion', 'autorizaciones_datos'], 26));
+
+test('el parche 050 deja la misma tabla que db/init y corre dos veces (E0-13a)', options, () =>
+  assertPatchMatchesInit('050_eventos_lecciones', ['eventos_lecciones'], 21));
