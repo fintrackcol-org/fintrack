@@ -180,7 +180,7 @@ Cada fila dice el hallazgo de la auditoría (H01 a H21). Ninguno cambia las pant
 | `improveFirst` | string | `llegar`, `gastos`, `ahorro`, `deudas`, `aprender` | `null` | B02-3 |
 | `usuallyEnough` | string | `si`, `a_veces`, `casi_nunca` | `null` | B02-3 |
 | `usuallyEnoughChoice` | string | Opción exacta de P01B: `sobra`, `justo`, `falta`, `no_se`, `prefiero_no`. **Solo en el celular, nunca viaja**: P02A, P03B y P07B la repiten | `null` | B02-3 |
-| `paymentsReviewed` | `null` / `true` / `false` | `true` = «No tengo pagos pendientes»; `false` = «Lo reviso después»; `null` = no ha llegado a esa pregunta. **Solo en el celular.** «Lo reviso después» aplaza la revisión: nunca borra pagos ya anotados. Borrar un pago es otra acción, con su confirmación | `null` | B02-2 |
+| `paymentsReviewed` | `null` / `true` / `false` | `true` = ya revisó sus pagos: tocó «No tengo pagos pendientes» (lista vacía) o «Confirmar mis pagos» (con pagos anotados); `false` = «Lo reviso después»; `null` = no ha llegado a esa pregunta, o agregó, cambió o quitó un pago y no ha vuelto a confirmar (ajuste del 29-dic, B02-2). `true` solo no dice que no tenga pagos: hay que mirar también que la lista esté vacía. **Solo en el celular.** «Lo reviso después» aplaza la revisión: nunca borra pagos ya anotados. Borrar un pago es otra acción, con su confirmación | `null` | B02-2 |
 | `balanceSaidAt` | fecha y hora | Cuándo dijo el saldo. Cambia cada vez que lo edita. Viaja como `balancePendingMs` | `null` | B02-2 |
 | `items[].createdOn` | AAAA-MM-DD | Día en que anotó cada pago (hora de Bogotá). No cambia al editar el monto | — | B02-2 |
 | `goal` | objeto | La meta del invitado: `{ localId, name, goal, deadline }` (B04-14). Una sola | ausente | B04-14 |
@@ -211,6 +211,7 @@ Cada fila dice el hallazgo de la auditoría (H01 a H21). Ninguno cambia las pant
 | | Tarjeta de crédito | El pago en `commitments` y `"tarjeta"` en `debts` | — |
 | | Pagos fijos | Solo el pago en `commitments`: no agrega nada a `debts` | — |
 | | No tengo pagos pendientes | `commitments: []`, `debts: null` | `paymentsReviewed: true` |
+| | Confirmar mis pagos (ajuste del 29-dic) | Los pagos que ya anotó, sin cambios | `paymentsReviewed: true` |
 | | Lo reviso después | **Los pagos que ya anotó, sin cambios** (V1.3, H12). Si no anotó ninguno: `commitments: []`, `debts: null` | `paymentsReviewed: false` |
 | P02B / P06B ¿Cómo te entra la plata? | Sueldo | Fuente `kind: "sueldo"` | — |
 | | Mesada o ayuda | Fuente `kind: "mesada"` | — |
@@ -842,4 +843,4 @@ David aprobó la matriz de B1 a B6 con «Sí, todo recomendado» (`anticipacion-
 | V1.1 aprobada | 12-dic-2026 | David la aprueba; Nicolás y Felipe ya no aprueban contratos. §9: la casilla se vuelve a mostrar en la confirmación (E0-15 PE2) |
 | V1.2 | 16-dic-2026 | B04-6: bienvenida como invitado. Revoca la decisión del 10-dic (cifra sin cuenta), agrega la ruta de invitado, los valores de cada opción, la hora del saldo y la fecha de los pagos, el dueño único y el orden del respaldo con gastos y meta, y Q01 a Q09. David toma DB7 a DB22. Ver «Qué cambió en la V1.2» |
 | V1.3 | 16-dic-2026 | Aplica la auditoría de ChatGPT a la V1.2 (21 hallazgos): 6 aceptados, 14 con ajuste y 1 descartado en lo principal (H08, se mantiene DB3). David toma DB23 a DB26. Corrige el motivo de DB22 (la meta personal no cambia la cifra). Agrega Q10 a Q18. Ver «Qué cambió en la V1.3» |
-| V1.4 | 16-dic-2026 | Aplica la segunda revisión de ChatGPT (B1 a B6). David toma DB27 (cambia DB26: además de los posteriores al saldo, van los gastos desde el día 1 del mes anterior), DB28, DB29 y DB30 (sin tercera ronda: versión final). Agrega Q19 a Q30. Ver «Qué cambió en la V1.4». Ajuste del mismo día: el saldo de hoy se pide desde 150 días y no 180 (DB23, §2.5, Q14) |
+| V1.4 | 16-dic-2026 | Aplica la segunda revisión de ChatGPT (B1 a B6). David toma DB27 (cambia DB26: además de los posteriores al saldo, van los gastos desde el día 1 del mes anterior), DB28, DB29 y DB30 (sin tercera ronda: versión final). Agrega Q19 a Q30. Ver «Qué cambió en la V1.4». Ajuste del mismo día: el saldo de hoy se pide desde 150 días y no 180 (DB23, §2.5, Q14). Ajuste del 29-dic-2026 (B02-2, rinde-mobile#80): `paymentsReviewed: true` también es «Confirmar mis pagos», y vuelve a `null` si cambia la lista (§2.5). No cambia lo que viaja al servidor |
