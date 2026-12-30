@@ -66,6 +66,7 @@ def test_cada_rol_lee_solo_lo_suyo(conn):
     tablas = [f[0] for f in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()]
     assert len(tablas) > 40
     for rol in ("ml_noche", "ml_lector"):
+        assert conn.execute("SELECT has_schema_privilege(%s, 'public', 'CREATE')", [rol]).fetchone() == (False,)
         # Ni leer una sola columna ni escribir.
         assert not [t for t in tablas if conn.execute(
             "SELECT has_any_column_privilege(%s, %s, 'SELECT, INSERT, UPDATE, REFERENCES')"
@@ -235,6 +236,11 @@ def test_el_resumen_esconde_grupos_de_menos_de_5(conn):
     for i in range(4):
         persona(conn, f"p{i}")
     assert semilla() is None
+    # Ni el plan de la consulta cuenta que ahí había 4.
+    conn.execute("SET LOCAL ROLE ml_lector")
+    plan = conn.execute("EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM ml.v_resumen_etapas").fetchone()[0][0]["Plan"]
+    conn.execute("RESET ROLE")
+    assert plan["Actual Rows"] == 0 and "Plans" not in plan
     persona(conn, "p4")
     assert semilla() == 5
 

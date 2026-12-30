@@ -6,8 +6,8 @@
 -- función de quien consulta vea las filas que la vista esconde.
 -- Columna nueva en una vista: siempre al final, o CREATE OR REPLACE falla.
 
--- Dos servidores que arrancan a la vez no chocan, si el archivo corre en una transacción.
-DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('ml/esquema')); END $$;
+-- Dos servidores que arrancan a la vez no chocan, si el archivo corre en una transacción. Espera máximo 10 s.
+DO $$ BEGIN PERFORM set_config('lock_timeout', '10s', true); PERFORM pg_advisory_xact_lock(hashtext('ml/esquema')); END $$;
 
 CREATE SCHEMA IF NOT EXISTS ml;
 REVOKE ALL ON SCHEMA ml FROM PUBLIC;
@@ -126,7 +126,7 @@ CROSS JOIN LATERAL (
     AND v.fecha BETWEEN (now() AT TIME ZONE u.timezone)::date - 29 AND (now() AT TIME ZONE u.timezone)::date
 ) g;
 
--- S02, mismo comercio sin sacar el texto: `grupo` solo sirve dentro de una persona y cambia de una noche a otra.
+-- S02, mismo comercio sin sacar el texto: `grupo` solo sirve dentro de una persona y puede cambiar de una noche a otra.
 -- Normaliza como normalizeDescription (analytics.service.js); `es_compromiso` es isPaymentOf (money-plan.service.js).
 CREATE OR REPLACE VIEW ml.v_comercios WITH (security_barrier) AS
 WITH textos AS (
@@ -207,9 +207,15 @@ FROM public.autorizaciones_datos a
 WHERE a.tipo = 'mejorar' AND NOT a.otorgada
 GROUP BY a.usuario_id;
 
--- Lo único que ve el equipo: totales, y solo de grupos de 5 personas o más.
+-- Lo único que ve el equipo: totales, y solo de grupos de 5 personas o más. El conteo va en una función porque
+-- EXPLAIN ANALYZE sobre una vista muestra cuántas filas escondió.
+CREATE OR REPLACE FUNCTION ml.resumen_etapas() RETURNS TABLE (etapa integer, personas bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT e.etapa, count(*) FROM ml.v_etapas e GROUP BY e.etapa HAVING count(*) >= 5 $$;
+REVOKE ALL ON FUNCTION ml.resumen_etapas() FROM PUBLIC;
+
 CREATE OR REPLACE VIEW ml.v_resumen_etapas WITH (security_barrier) AS
-SELECT e.etapa, count(*) AS personas FROM ml.v_etapas e GROUP BY e.etapa HAVING count(*) >= 5;
+SELECT r.etapa, r.personas FROM ml.resumen_etapas() r;
 
 -- La noche crea sus tablas en ml (CREATE) y solo lee estas vistas. Vista nueva: agregarla aquí a mano.
 GRANT USAGE, CREATE ON SCHEMA ml TO ml_noche;
@@ -219,3 +225,4 @@ GRANT SELECT ON ml.v_gastos, ml.v_etapas, ml.v_reglas, ml.v_hormiga, ml.v_comerc
 
 GRANT USAGE ON SCHEMA ml TO ml_lector;
 GRANT SELECT ON ml.v_resumen_etapas TO ml_lector;
+GRANT EXECUTE ON FUNCTION ml.resumen_etapas() TO ml_lector;
