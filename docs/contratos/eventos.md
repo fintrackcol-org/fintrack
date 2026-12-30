@@ -129,8 +129,9 @@ nunca aparece en Deudas, así que `pantalla` nunca vale `cuentas` en este grupo.
 
 **Reglas para no engañarnos:**
 
-1. **Arriba y abajo, las mismas personas.** El numerador siempre sale del grupo del denominador y de la misma
-   fuente. No se divide una cifra de Firebase entre una de la base.
+1. **Arriba y abajo, las mismas personas.** El numerador siempre sale del grupo del denominador. No se divide una
+   cifra de Firebase entre una de la base, porque Firebase no sabe quién es quién. RevenueCat sí se puede cruzar
+   con la base: conoce cada cuenta por su `usuarios.id` (B13-4 V1.1).
 2. **No se multiplican metas.** «Nuevo a pago» se cuenta directo; no es «inicio de prueba» por «prueba a pago».
 3. **Borrar la cuenta no mejora la cifra.** Al borrarla se borran sus filas, así que desaparecería también del
    denominador. Por eso cada noche se guarda **solo el conteo** de cuentas nuevas del día, sin ids, y ese número
