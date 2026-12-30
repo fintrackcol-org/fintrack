@@ -1,0 +1,117 @@
+{
+  "id": "L05",
+  "version": 1,
+  "idioma": "es",
+  "pilar": "deuda",
+  "titulo": "Gota a gota: por qué sale tan caro",
+  "duracion_s": 90,
+  "senales_requeridas": ["debe_a_persona"],
+  "etapa_minima": 0,
+  "exclusiones": [
+    "Deuda con un amigo, un familiar o un banco anotada en «Debo»: es un falso positivo conocido, y ningún texto da por hecho que sea un gota a gota",
+    "Los porcentajes del ejercicio son inventados: no son tasas vigentes ni el tope legal",
+    "David recomienda que un abogado la lea antes de publicarla (30-dic-2026)",
+    "Volver a comprobar las líneas 123, 165 y 122 el mes en que se publique"
+  ],
+  "rin": {
+    "emocion": "pensativo",
+    "gesto": null
+  },
+  "concepto": {
+    "texto": "Un préstamo rápido y con pocos requisitos puede salir muy caro. Lo que cuenta es cuánto devuelves en total."
+  },
+  "condicion": {
+    "regla": "alguna",
+    "por_que": {
+      "debe_a_persona": "Anotaste en «Debo» que le debes plata a alguien. No sabemos qué tipo de préstamo es: te contamos esto por si algún día te ofrecen un gota a gota."
+    }
+  },
+  "explicacion": [
+    "El «gota a gota» es un préstamo informal que pide pocos requisitos y a menudo se cobra a diario. Cada pago se ve pequeño, pero los intereses pueden superar el límite legal.",
+    "En Colombia, cobrar intereses por encima del tope legal es un delito: se llama usura. Obligar a alguien a pagar con amenazas también puede ser delito.",
+    "Antes de aceptar uno, pregunta cuánto devuelves en total y averigua si en tu universidad o trabajo hay apoyos. Si ya tienes uno y te amenazan, primero va tu seguridad: no te enfrentes a quien te cobra y busca ayuda en las líneas del final."
+  ],
+  "ejercicio": {
+    "tipo": "comparacion",
+    "pregunta": "Un ejemplo inventado: te prestan lo mismo en dos sitios y en los dos terminas de pagar en un mes. ¿Cuál te sale más caro?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Un solo pago al final del mes",
+        "detalle": "En total devuelves lo prestado y un 2 % más"
+      },
+      {
+        "id": "b",
+        "texto": "Un pago pequeño cada día",
+        "detalle": "En total devuelves lo prestado y un 20 % más"
+      }
+    ],
+    "correcta": "b"
+  },
+  "retroalimentacion": {
+    "acierto": "Eso es. Cada pago diario se ve pequeño, pero al final devuelves más. Los porcentajes son inventados: en la vida real, pregunta siempre por el total.",
+    "desacierto": "Casi. Sale más caro el del pago diario: cada pago se ve pequeño, pero al final devuelves más. Los porcentajes son inventados: en la vida real, pregunta siempre por el total."
+  },
+  "accion": {
+    "texto": "Revisar lo que debo",
+    "ruta": "/app/cuentas",
+    "hecha_cuando": "abrir"
+  },
+  "seguimiento": {
+    "dias": 7,
+    "pregunta": "Te ofrecen un préstamo con pagos pequeños cada día. ¿Cómo sabes si sale caro?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Comparo lo que me prestan con todo lo que devuelvo"
+      },
+      {
+        "id": "b",
+        "texto": "Miro si cada pago es pequeño"
+      }
+    ],
+    "correcta": "a"
+  },
+  "comprension": {
+    "pregunta": "Te prestan hoy y pagas un poco cada día durante un mes. ¿Qué miras primero?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Cuánto pago cada día"
+      },
+      {
+        "id": "b",
+        "texto": "Qué tan rápido me prestan"
+      },
+      {
+        "id": "c",
+        "texto": "Cuánto devuelvo en total"
+      }
+    ],
+    "correcta": "c",
+    "acierto": "Así es. El pago de cada día se ve pequeño; el total no.",
+    "desacierto": "Mira primero cuánto devuelves en total. El pago de cada día se ve pequeño; el total no."
+  },
+  "fuentes": [
+    {
+      "titulo": "Superintendencia Financiera: usura",
+      "url": "https://www.superfinanciera.gov.co/publicaciones/15244/usura-certificacion-de-intereses-15244/",
+      "revisada": "2026-12-30"
+    },
+    {
+      "titulo": "Policía Nacional: capturas por constreñimiento ilegal en un gota a gota",
+      "url": "https://www.policia.gov.co/noticia/capturados-dos-presuntos-gota-gota-por-constrenimiento-ilegal-en-pasto",
+      "revisada": "2026-12-30"
+    },
+    {
+      "titulo": "Policía Nacional: el Gaula y la línea 165",
+      "url": "https://www.policia.gov.co/noticia/gaula-policia-fortalece-prevencion-contra-extorsion",
+      "revisada": "2026-12-30"
+    }
+  ],
+  "ayuda": [
+    { "nombre": "Emergencias, si estás en peligro ahora", "contacto": "123", "url": "tel:123" },
+    { "nombre": "Gaula de la Policía, si te extorsionan", "contacto": "165", "url": "tel:165" },
+    { "nombre": "Fiscalía, para denunciar desde un celular", "contacto": "122", "url": "tel:122" }
+  ]
+}
