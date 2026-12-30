@@ -28,7 +28,7 @@
   ],
   "ejercicio": {
     "tipo": "prediccion",
-    "pregunta": "Dos personas deben lo mismo, con intereses. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
+    "pregunta": "Dos personas deben lo mismo, con la misma tasa de interés y sin compras nuevas. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
     "opciones": [
       {
         "id": "a",
