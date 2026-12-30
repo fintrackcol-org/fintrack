@@ -11,7 +11,7 @@
     "Deuda con un amigo, un familiar o un banco anotada en «Debo»: es un falso positivo conocido, y ningún texto da por hecho que sea un gota a gota",
     "Los porcentajes del ejercicio son inventados: no son tasas vigentes ni el tope legal",
     "David recomienda que un abogado la lea antes de publicarla (30-dic-2026)",
-    "Volver a comprobar las líneas 165, 123 y 122 el mes en que se publique"
+    "Volver a comprobar las líneas 123, 165 y 122 el mes en que se publique"
   ],
   "rin": {
     "emocion": "pensativo",
@@ -27,9 +27,9 @@
     }
   },
   "explicacion": [
-    "El «gota a gota» es un préstamo informal que pide pocos requisitos y se cobra a diario. Cada pago se ve pequeño, pero el total suele superar de lejos lo que la ley permite cobrar.",
+    "El «gota a gota» es un préstamo informal que pide pocos requisitos y a menudo se cobra a diario. Cada pago se ve pequeño, pero los intereses pueden superar el límite legal.",
     "En Colombia, cobrar intereses por encima del tope legal es un delito: se llama usura. Obligar a alguien a pagar con amenazas también puede ser delito.",
-    "Antes de aceptar uno, pregunta cuánto devuelves en total y averigua si en tu universidad o trabajo hay apoyos. Si ya tienes uno y te amenazan, puedes pedir ayuda: las líneas están al final."
+    "Antes de aceptar uno, pregunta cuánto devuelves en total y averigua si en tu universidad o trabajo hay apoyos. Si ya tienes uno y te amenazan, primero va tu seguridad: no te enfrentes a quien te cobra y busca ayuda en las líneas del final."
   ],
   "ejercicio": {
     "tipo": "comparacion",
@@ -110,20 +110,8 @@
     }
   ],
   "ayuda": [
-    {
-      "nombre": "Gaula de la Policía, si te amenazan o extorsionan",
-      "contacto": "165",
-      "url": "tel:165"
-    },
-    {
-      "nombre": "Emergencias",
-      "contacto": "123",
-      "url": "tel:123"
-    },
-    {
-      "nombre": "Fiscalía, para denunciar desde un celular",
-      "contacto": "122",
-      "url": "tel:122"
-    }
+    { "nombre": "Emergencias, si estás en peligro ahora", "contacto": "123", "url": "tel:123" },
+    { "nombre": "Gaula de la Policía, si te extorsionan", "contacto": "165", "url": "tel:165" },
+    { "nombre": "Fiscalía, para denunciar desde un celular", "contacto": "122", "url": "tel:122" }
   ]
 }

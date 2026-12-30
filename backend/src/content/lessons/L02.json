@@ -22,13 +22,13 @@
   "condicion": {
     "regla": "alguna",
     "por_que": {
-      "S12": "Tienes {deudas_n} deudas pendientes, entre lo que anotaste en «Debo» y tus tarjetas con saldo por pagar.",
+      "S12": "Tienes dos o más deudas sin saldar, entre lo que anotaste en «Debo» y tus tarjetas con saldo pendiente.",
       "S14": "Con lo que anotaste, la plata que tienes no alcanza para los pagos que vienen."
     }
   },
   "explicacion": [
     "Mira dos cosas de cada pago: cuándo vence y qué pasa si te atrasas. Suele ir primero lo que te puede dejar sin techo, sin servicios o sin transporte para trabajar o estudiar.",
-    "Entre deudas, mira cuál vence antes y, si lo sabes, cuál cobra más interés. Si debes lo mismo en dos, la de tasa más alta crece más rápido.",
+    "Entre deudas, mira cuál vence antes y, si lo sabes, cuál cobra más interés. Si debes lo mismo en dos, en iguales condiciones, la de tasa más alta genera más intereses. Compara tasas del mismo período: las dos al mes o las dos al año.",
     "Si no vas a alcanzar con un pago, habla antes de la fecha con quien te lo cobra y pregunta si pueden acordar otra forma de pagar. No siempre aceptan, pero así sabes con qué cuentas."
   ],
   "ejercicio": {
