@@ -412,8 +412,8 @@ ficha y la sección 4 no coinciden, manda la sección 4.
 
 | Señal | Confianza | Lección o acción | La programa | Estado |
 |---|---|---|---|---|
-| S01 gasto hormiga | Baja | L11 | B15-7 (S5) y B15-7c (S8b) | Falta decidir P1 |
-| S02 cobro recurrente | Baja | L22 | B15-8 (S5) y B15-8c (S8b) | Falta decidir P2 y P3 |
+| S01 gasto hormiga | Baja | L11 | B15-7 (S5) y B15-7c (S8b) | Lista, con la vista de P1 |
+| S02 cobro recurrente | Baja | L22 | B15-8 (S5) y B15-8c (S8b) | Falta decidir P3 |
 | S04 exceso de presupuesto | Media | Revisar el presupuesto | Ya existe en el servidor | Lista, con una diferencia en el borde (P7) |
 | S10 pago parcial | Media | L01 | B15-2a (S4) | Lista |
 | S12 varias deudas | Alta | L02, L23 y L24 | B15-2a (S4) | Lista |
@@ -424,7 +424,7 @@ ficha y la sección 4 no coinciden, manda la sección 4.
 
 | Campo | Definición |
 |---|---|
-| Fuente | `ml.v_gastos` (`monto`, `fecha`, `gasto_del_sistema`) y `usuarios.moneda`. La vista no dice cuáles son «Necesidad», a propósito (P1) |
+| Fuente | `ml.v_hormiga` (`hormiga_n_30d`, `hormiga_acumulado_30d`), que crea B15-2a. Trae el total por persona, ya con el umbral, el mínimo y las exclusiones de esta ficha. No dice cuáles gastos son «Necesidad» (P1) |
 | Fórmula | Gastos propios con `monto` menor o igual al umbral: cuántos son (`hormiga_n_30d`) y cuánto suman (`hormiga_acumulado_30d`). El umbral es una hipótesis: hoy el servidor usa $ 20.000 (`SMALL_EXPENSE_MAX`). El umbral personal del catálogo (p25) lo deciden B15-7 y Felipe |
 | Comparación | El acumulado frente al dinero libre y al presupuesto lo agrega B15-7c. Sin un valor válido para dividir, queda solo el acumulado |
 | Ventana | 30 días |
@@ -433,7 +433,7 @@ ficha y la sección 4 no coinciden, manda la sección 4.
 | Confianza | Baja |
 | Falsos positivos | Pasajes y almuerzos que la persona no marcó como «Necesidad». Sin Kakeibo no se sabe: no se da por hecho que sea gusto ni necesidad |
 | Lección | L11, desde la etapa 2 y con `hormiga_n_30d` mayor o igual al mínimo que fije B15-7 (el servidor avisa desde 5) |
-| Caso simulado | Con umbral de $ 20.000: `sim-a1` da 43 compras y $ 386.200. `sim-c1` tiene 40 compras pequeñas y da 34, porque 6 son «Necesidad». Se contó leyendo los datos simulados, no la vista, que no trae ese dato |
+| Caso simulado | Con umbral de $ 20.000: `sim-a1` da 43 compras y $ 386.200. `sim-c1` tiene 40 compras pequeñas y da 34, porque 6 son «Necesidad». `ml.v_hormiga` da lo mismo que contar los datos simulados a mano |
 | Caso vacío | 9 gastos propios en 30 días: las dos columnas en `NULL` |
 | La programa | B15-7 (S5), en `12_detectores.sql`. La prueban B15-9 (S7) y B11-11b en la app |
 
@@ -444,7 +444,7 @@ Para comparar con el servidor, `smallExpenses` recibe la lista de gastos: basta 
 
 | Campo | Definición |
 |---|---|
-| Fuente | `ml.v_gastos` (`monto`, `fecha`, `gasto_del_sistema`) y `compromisos` (`nombre`). El comercio está pendiente (P2) |
+| Fuente | `ml.v_gastos` (`monto`, `fecha`, `gasto_del_sistema`) y `ml.v_comercios` (`grupo`, `es_compromiso`), que crea B15-2a. Se unen por `id` (P2) |
 | Fórmula | `recurrentes_n`: cuántos cobros del mismo comercio se repiten en 2 meses seguidos con un monto a ±10 %. Contra qué monto se mide el 10 % lo fija B15-8 |
 | Ventana | 2 meses |
 | Mínimo | 2 ciclos. Con menos de 2 meses de historia queda vacía. Con historia y sin cobros repetidos da 0 |
@@ -457,7 +457,8 @@ Para comparar con el servidor, `smallExpenses` recibe la lista de gastos: basta 
 | La programa | B15-8 (S5), en `12_detectores.sql`. La prueban B15-9 (S7) y B11-11b en la app. El simulador todavía no trae un cobro repetido a propósito |
 
 Para saber si ya es un compromiso se usa la regla de hoy de `isPaymentOf`: el nombre y la descripción,
-normalizados, son **iguales**. La tarjeta B15-8 describe la anterior («aparece dentro»).
+normalizados, son **iguales**. Ya viene aplicada en `es_compromiso`. La tarjeta B15-8 describe la anterior
+(«aparece dentro»).
 
 ### 13.3 S04 · Exceso de presupuesto
 
@@ -582,13 +583,14 @@ tarjeta. Qué se hace con personas reales es P6.
 
 ### 13.9 Pendientes de decidir
 
-Son propuestas, no decisiones. Esta sección no cambia B18-2: lo que sea una excepción a ese contrato necesita que
-Felipe y David la aprueben. P1 y P2 tienen sus alternativas debajo de la tabla.
+**P1 y P2 ya están decididas:** David las aprobó el 30-dic-2026 como se proponen aquí, y B15-2a crea las dos vistas.
+Sus alternativas quedan debajo de la tabla, como registro. P3 a P7 son propuestas, no decisiones. Esta sección no
+cambia B18-2: lo que sea una excepción a ese contrato necesita que Felipe y David la aprueben.
 
 | # | Qué falta | Por qué importa | Propuesta | Decide | Antes de |
 |---|---|---|---|---|---|
-| P1 | S01 excluye «Necesidad», pero B18-2 deja el valor de Kakeibo fuera de `ml.v_gastos` y dice que ninguna señal de la beta lo necesita | B15-7 no puede cumplir su criterio. Sin la exclusión, `sim-c1` pasa de 34 a 40 | Un filtro solo para S01 que entregue el total por persona, no gasto por gasto | Felipe y David | B15-2a (S4) |
-| P2 | La vista no trae nada para reconocer el mismo comercio | S02 no se puede calcular | Agrupar dentro de la vista, por persona, sin sacar el texto ni una huella | David y Felipe | B15-2a (S4) |
+| P1 | S01 excluye «Necesidad», pero B18-2 deja el valor de Kakeibo fuera de `ml.v_gastos` y dice que ninguna señal de la beta lo necesita | B15-7 no puede cumplir su criterio. Sin la exclusión, `sim-c1` pasa de 34 a 40 | Un filtro solo para S01 que entregue el total por persona, no gasto por gasto: `ml.v_hormiga` | **Aprobada** (David, 30-dic) | B15-2a (S4) |
+| P2 | La vista no trae nada para reconocer el mismo comercio | S02 no se puede calcular | Agrupar dentro de la vista, por persona, sin sacar el texto ni una huella: `ml.v_comercios` | **Aprobada** (David, 30-dic) | B15-2a (S4) |
 | P3 | La regla de S02 no separa un cobro recurrente de una compra frecuente | Tal como está, marca de 9 a 11 candidatos en 8 de las 10 personas simuladas (corrida del 29-dic): bus, almuerzo, tinto. El simulador usa solo 11 descripciones, así que no es una tasa de error real | Evaluar en B15-8 la **regularidad**: si los cobros llegan cada cierto tiempo parecido. Si no es claro, no marcar. La regla de la sección 4 sigue igual mientras tanto | Felipe | B15-8 (S5) |
 | P4 | B18-2 ya dice que B15-2a fija el paso nocturno que escribe `deficit`. La ficha de B15-2a todavía no lo menciona | Si se pasa por alto, S14 queda vacía, y de ella dependen L02, L08 y L19 | Incluir el paso en B15-2a, antes de `15_seleccion.sql`, y probar que un fallo deja `NULL` | Felipe | B15-2a (S4) |
 | P5 | El cálculo de S15 por montos (coeficiente mayor que 0,3 en 3 meses con 3 ingresos) no está en la tarjeta de B15-6 | La sección 4 se lo asigna y la sección 12 deja la beta solo con lo declarado | Dejarlo fuera de la beta. Mientras se decide, vale lo declarado | Felipe | B15-6 (S4) |
@@ -599,7 +601,7 @@ Felipe y David la aprueben. P1 y P2 tienen sus alternativas debajo de la tabla.
 
 | Opción | Qué deja ver | Comentario |
 |---|---|---|
-| **Total por persona (propuesta).** La vista filtra adentro y entrega solo cuántos gastos y cuánto suman | Lo mismo que S01 ya guarda en `ml.senales` | No muestra el grupo de ningún gasto. El umbral queda dentro de la vista |
+| **Total por persona (aprobada).** La vista filtra adentro y entrega solo cuántos gastos y cuánto suman | Lo mismo que S01 ya guarda en `ml.senales` | No muestra el grupo de ningún gasto. El umbral queda dentro de la vista. Quien lea también `ml.v_gastos` a veces lo podría deducir restando: por eso solo la lee el trabajo nocturno |
 | Una vista aparte con los gastos que entran en S01 | Comparada con `ml.v_gastos`, deja saber cuáles son «Necesidad» | Protege menos de lo que parece |
 | Una columna `es_necesidad` en `ml.v_gastos` | Si cada gasto es «Necesidad» | Es un dato sensible por gasto y una excepción clara al contrato |
 | Dejar S01 sin esa exclusión | Nada nuevo | Se aparta del catálogo y cuenta necesidades como gasto hormiga |
@@ -611,7 +613,7 @@ equipo.
 
 | Opción | Qué deja ver | Comentario |
 |---|---|---|
-| **Número de grupo por persona (propuesta).** La vista normaliza la descripción adentro y entrega un número que solo sirve para esa persona | Qué gastos de una persona se parecen entre sí | No sale el texto y no se puede cruzar entre personas. Sigue siendo un dato personal |
+| **Número de grupo por persona (aprobada).** La vista normaliza la descripción adentro y entrega un número que solo sirve para esa persona | Qué gastos de una persona se parecen entre sí | No sale el texto y no se puede cruzar entre personas. Sigue siendo un dato personal |
 | Huella con clave (HMAC), distinta por persona | Lo mismo, y se mantiene de un día a otro | Hay que guardar la clave fuera del alcance de quien lee `ml` |
 | Huella simple (`md5` de la descripción) | El texto, para quien pruebe palabras comunes, y qué personas compran en el mismo sitio | **No es anonimizar.** No se recomienda |
 | Un identificador de comercio | El comercio | Hoy no existe en `transacciones`. Solo las compras del atajo traen el nombre (`pagos_por_confirmar.comercio`) |
