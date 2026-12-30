@@ -18,7 +18,7 @@ sys.path.insert(0, str(RAIZ / "simulador"))
 import generar  # noqa: E402
 
 SQL = (RAIZ / "sql" / "11_comportamiento.sql").read_text(encoding="utf-8")
-VISTAS = RAIZ / "sql" / "10_vistas.sql"
+VISTAS = (RAIZ / "esquema" / "00_rol_y_vistas.sql").read_text(encoding="utf-8")
 URL = os.environ.get("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Falta DATABASE_URL: levanta la base local (ver ml/README.md)")
 SEMILLA = 1504
@@ -30,9 +30,7 @@ AHORA = "2026-12-18T09:00-05:00"
 def conn():
     generar.url_permitida()  # mismo freno que el simulador: solo la base local
     with psycopg.connect(URL) as c:
-        c.execute("CREATE SCHEMA IF NOT EXISTS ml")
-        if VISTAS.exists():  # ml.v_gastos: llega con B15-2a y la lee 11_comportamiento.sql desde B15-4b
-            c.execute(VISTAS.read_text(encoding="utf-8"))
+        c.execute(VISTAS)  # crea ml y ml.v_gastos, que 11_comportamiento.sql lee desde B15-4b
         c.execute("CREATE SCHEMA prueba_b154")
         yield c
         c.rollback()
@@ -222,7 +220,7 @@ def base_nocturna():
             with psycopg.connect(temporal, autocommit=True) as c:
                 for archivo in sorted((RAIZ.parent / "db" / "init").glob("*.sql")):
                     c.execute(archivo.read_text(encoding="utf-8"))
-                c.execute("CREATE SCHEMA IF NOT EXISTS ml")
+                c.execute(VISTAS)
                 yield c, temporal
         finally:
             admin.execute(f"DROP DATABASE {nombre} WITH (FORCE)")

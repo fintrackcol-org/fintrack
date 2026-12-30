@@ -20,7 +20,8 @@ B15-11 (selección nocturna), B11-1 (contrato de lecciones) y B15-14a (trabajo n
 
 **Las reglas de este documento se prueban solas.** Los bloques SQL marcados con `<!-- prueba: … -->`
 los corre `ml/pruebas/test_senales.py` contra la base local con personas simuladas: si una columna no
-existe o una regla no da lo que espera el simulador, la prueba falla.
+existe o una regla no da lo que espera el simulador, la prueba falla. Las vistas viven en
+`ml/esquema/00_rol_y_vistas.sql` (B15-2a), y otra prueba comprueba que ese archivo trae los mismos bloques.
 
 ---
 
@@ -49,7 +50,7 @@ Es la lista limpia de gastos de la que salen casi todas las señales. Una fila p
 | `id`, `usuario_id`, `monto`, `fecha`, `categoria_id`, `tarjeta_id` | `transacciones` | Igual que en la tabla |
 | `gasto_del_sistema` | el `id` está en `transaccion_id` de `abonos_cuenta`, `cuentas_personales`, `vaca_aportes` o `ajustes_tarjeta` | Lo creó la app al abonar una deuda, saldar una cuenta, aportar a una vaca o ajustar una tarjeta. No es una compra de la persona: queda fuera de hormiga, recurrentes y etapas |
 | `via_atajo` | el `id` está en `pagos_por_confirmar.transaccion_id` | Llegó por el atajo de notificaciones. **Cuenta como gasto normal**; la marca solo sirve para medir el atajo |
-| `tiene_kakeibo` | `transacciones.kakeibo IS NOT NULL` | Sí o no. **Nunca el valor** (necesidad, deseo…): ninguna señal de la beta lo necesita |
+| `tiene_kakeibo` | `transacciones.kakeibo IS NOT NULL` | Sí o no. **Nunca el valor** (necesidad, deseo…). S01 excluye «necesidad» dentro de `ml.v_hormiga` |
 | `tiene_emocion` | `transacciones.emocion IS NOT NULL` | Sí o no. **Nunca el valor** |
 | `created_at`, `registrado_at` | `transacciones` | `registrado_at` (parche 043) es cuándo se anotó en el celular sin conexión; si es `NULL`, vale `created_at`. Nunca queda después de `created_at` (hora del servidor), por si el reloj del celular va adelantado |
 
@@ -62,15 +63,23 @@ CREATE OR REPLACE VIEW ml.v_gastos AS
 SELECT t.id, t.usuario_id, t.monto, t.fecha, t.categoria_id, t.tarjeta_id,
        t.kakeibo IS NOT NULL AS tiene_kakeibo,
        t.emocion IS NOT NULL AS tiene_emocion,
-       EXISTS (SELECT 1 FROM abonos_cuenta a WHERE a.transaccion_id = t.id)
-         OR EXISTS (SELECT 1 FROM cuentas_personales c WHERE c.transaccion_id = t.id)
-         OR EXISTS (SELECT 1 FROM vaca_aportes v WHERE v.transaccion_id = t.id)
-         OR EXISTS (SELECT 1 FROM ajustes_tarjeta j WHERE j.transaccion_id = t.id) AS gasto_del_sistema,
-       EXISTS (SELECT 1 FROM pagos_por_confirmar p WHERE p.transaccion_id = t.id) AS via_atajo,
+       EXISTS (SELECT 1 FROM public.abonos_cuenta a WHERE a.transaccion_id = t.id)
+         OR EXISTS (SELECT 1 FROM public.cuentas_personales c WHERE c.transaccion_id = t.id)
+         OR EXISTS (SELECT 1 FROM public.vaca_aportes v WHERE v.transaccion_id = t.id)
+         OR EXISTS (SELECT 1 FROM public.ajustes_tarjeta j WHERE j.transaccion_id = t.id) AS gasto_del_sistema,
+       EXISTS (SELECT 1 FROM public.pagos_por_confirmar p WHERE p.transaccion_id = t.id) AS via_atajo,
        t.created_at, LEAST(COALESCE(t.registrado_at, t.created_at), t.created_at) AS registrado_at
-FROM transacciones t
+FROM public.transacciones t
 WHERE t.tipo = 'gasto' AND t.deleted_at IS NULL;
 ```
+
+Dos vistas más usan lo que esta no muestra, sin dejarlo salir:
+
+- **`ml.v_hormiga`** (S01): el total por persona, `hormiga_n_30d` y `hormiga_acumulado_30d`, ya sin los gastos
+  marcados «necesidad». Nunca dice cuáles son.
+- **`ml.v_comercios`** (S02): por cada gasto, un número de `grupo` igual para la misma descripción normalizada, y
+  `es_compromiso` si se llama igual que un compromiso. El número solo sirve dentro de una persona y puede cambiar
+  de una noche a otra: no se guarda.
 
 ---
 
@@ -99,7 +108,7 @@ WITH base AS (
          (now() AT TIME ZONE u.timezone)::date AS hoy,
          min((g.registrado_at AT TIME ZONE u.timezone)::date) AS primer_dia,
          count(g.id) AS n_gastos
-  FROM usuarios u
+  FROM public.usuarios u
   LEFT JOIN ml.v_gastos g ON g.usuario_id = u.id AND NOT g.gasto_del_sistema
   GROUP BY u.id, u.timezone
 )
@@ -194,36 +203,36 @@ Notas:
 CREATE OR REPLACE VIEW ml.v_reglas AS
 SELECT u.id AS usuario_id,
        -- S12: cuentas «Debo» sin saldar + tarjetas vivas que deben algo (misma cuenta que el servidor).
-       (SELECT count(*) FROM cuentas_personales c
+       (SELECT count(*) FROM public.cuentas_personales c
          WHERE c.usuario_id = u.id AND c.tipo = 'por_pagar' AND c.saldada_at IS NULL)
-       + (SELECT count(*) FROM tarjetas k
+       + (SELECT count(*) FROM public.tarjetas k
            WHERE k.usuario_id = u.id AND k.deleted_at IS NULL
              AND k.deuda_base
-                 + (SELECT COALESCE(sum(t.monto), 0) FROM transacciones t
+                 + (SELECT COALESCE(sum(t.monto), 0) FROM public.transacciones t
                      WHERE t.tarjeta_id = k.id AND t.usuario_id = k.usuario_id AND t.tipo = 'gasto'
                        AND t.deleted_at IS NULL AND COALESCE(t.registrado_at, t.created_at) > k.base_at
                        AND t.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
-                 - (SELECT COALESCE(sum(p.monto), 0) FROM pagos_tarjeta p
+                 - (SELECT COALESCE(sum(p.monto), 0) FROM public.pagos_tarjeta p
                      WHERE p.tarjeta_id = k.id AND p.usuario_id = k.usuario_id AND p.deleted_at IS NULL
                        AND p.created_at > k.base_at AND p.fecha >= (k.base_at AT TIME ZONE u.timezone)::date)
                  >= 0.01)
          AS n_deudas_activas,
        -- L05: le debe plata a una persona y lo anotó (nunca por frecuencia).
-       EXISTS (SELECT 1 FROM cuentas_personales c
+       EXISTS (SELECT 1 FROM public.cuentas_personales c
                WHERE c.usuario_id = u.id AND c.tipo = 'por_pagar' AND c.saldada_at IS NULL) AS debe_a_persona,
        -- S15: ingreso variable por lo que dijo (fuentes activas o tipo de ingreso).
        CASE
-         WHEN EXISTS (SELECT 1 FROM fuentes_ingreso f WHERE f.usuario_id = u.id AND f.activo
+         WHEN EXISTS (SELECT 1 FROM public.fuentes_ingreso f WHERE f.usuario_id = u.id AND f.activo
                         AND (f.tipo IN ('comisiones', 'proyectos', 'diario') OR f.frecuencia = 'irregular'))
               OR p.tipo_ingreso = 'sin_fecha' THEN true
-         WHEN EXISTS (SELECT 1 FROM fuentes_ingreso f WHERE f.usuario_id = u.id AND f.activo)
+         WHEN EXISTS (SELECT 1 FROM public.fuentes_ingreso f WHERE f.usuario_id = u.id AND f.activo)
               OR p.tipo_ingreso IS NOT NULL THEN false
        END AS ingreso_variable,
        -- S10, cuentas a cuotas: va atrasada y la cuota que toca quedó pagada solo en parte.
        EXISTS (
-         SELECT 1 FROM cuentas_personales c
+         SELECT 1 FROM public.cuentas_personales c
          CROSS JOIN LATERAL (SELECT COALESCE(sum(a.monto), 0) AS pagado
-                             FROM abonos_cuenta a WHERE a.cuenta_id = c.id) ab
+                             FROM public.abonos_cuenta a WHERE a.cuenta_id = c.id) ab
          -- Cuota como schedule() del servidor: pesos enteros en COP y monedas sin centavos.
          CROSS JOIN LATERAL (
            SELECT CASE WHEN u.moneda IN ('COP', 'CLP', 'PYG', 'JPY', 'KRW', 'VND', 'XAF') AND c.monto >= c.cuotas
@@ -241,8 +250,8 @@ SELECT u.id AS usuario_id,
            AND v.vencidas > 0
            AND ab.pagado < CASE WHEN v.vencidas = c.cuotas THEN c.monto ELSE v.vencidas * q.cuota END
            AND q.cuota > 0 AND mod(ab.pagado, q.cuota) > 0) AS pago_parcial
-FROM usuarios u
-LEFT JOIN perfiles_financieros p ON p.usuario_id = u.id;
+FROM public.usuarios u
+LEFT JOIN public.perfiles_financieros p ON p.usuario_id = u.id;
 ```
 
 ---
@@ -319,17 +328,17 @@ cumplen su condición; nunca dispara una lección sola.
 ## 8. Orden de la noche
 
 `run.py` corre los `.sql` de `ml/sql/` en orden de nombre. El perfil corre **después** de los detectores
-y las señales, porque los usa.
+y las señales, porque los usa. Las vistas **no** corren en la noche: las crea el dueño de las tablas con
+`ml/esquema/00_rol_y_vistas.sql`, porque el rol nocturno no puede leer `public` (E0-15 §6.1).
 
 | Orden | Archivo | Qué hace | Tarjeta |
 |---|---|---|---|
-| 1 | `10_vistas.sql` | `ml.v_gastos`, `ml.v_etapas`, `ml.v_reglas` | B15-2a |
-| 2 | `11_comportamiento.sql` | días sin anotar, días hasta el ingreso y pago parcial de tarjeta (B15-4); historial, etapas, Kakeibo y emoción (B15-2a) | B15-4, B15-2a |
-| 3 | `12_detectores.sql` | S01 hormiga y S02 recurrentes | B15-7, B15-8 |
-| 4 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
-| 5 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
-| 6 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
-| 7 | `16_historia.sql` | foto del día para comparar después | B15-2a |
+| 1 | `11_comportamiento.sql` | días sin anotar, días hasta el ingreso y pago parcial de tarjeta (B15-4); historial, etapas, Kakeibo y emoción (B15-2a) | B15-4, B15-2a |
+| 2 | `12_detectores.sql` | S01 hormiga y S02 recurrentes | B15-7, B15-8 |
+| 3 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
+| 4 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
+| 5 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
+| 6 | `16_historia.sql` | foto del día para comparar después | B15-2a |
 
 S14 (déficit) lo escribe el servidor, en el paso que fije B15-2a. Como `13_senales.sql` no toca esa
 columna, el orden no la borra.
@@ -340,12 +349,13 @@ columna, el orden no la borra.
 
 | Quién | Qué puede leer | Dónde |
 |---|---|---|
-| `ml_lector` (lo crea B15-2a, hoy no existe) | Solo las vistas y tablas de `ml`; nunca `transacciones.descripcion` ni tablas de cuentas | Producción |
-| Credencial nocturna de QA | Lo mismo. La base de QA solo tiene personas simuladas (B15-3); nunca se copia producción ahí | QA |
+| `ml_lector` | Solo vistas agregadas sin `usuario_id` (hoy `ml.v_resumen_etapas`, con grupos de 5 o más), como pide E0-15 §6.1 | Producción |
+| `ml_noche` (trabajo nocturno) | Las demás vistas de `ml` y las tablas que crea ahí; nada de `public` | Todos |
+| Credencial nocturna de QA | Lo mismo que `ml_noche`. La base de QA solo tiene personas simuladas (B15-3); nunca se copia producción ahí | QA |
 | Servidor (`GET /api/v1/lessons/next`, B11-5) | Solo `ml.leccion_sugerida` (B15-10) | Todos |
 | Personas del equipo | Agregados, nunca una persona | Producción |
 
-Las vistas de `ml` leen `cuentas_personales`, `tarjetas` y demás con el permiso de su dueño: `ml_lector`
+Las vistas de `ml` leen `cuentas_personales`, `tarjetas` y demás con el permiso de su dueño: `ml_noche`
 ve el resultado de la vista, no esas tablas. Es a propósito.
 
 ---

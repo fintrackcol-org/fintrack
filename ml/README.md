@@ -6,6 +6,7 @@ Aquí vive el trabajo nocturno de ML: consultas SQL, simulador y reglas. Cada ta
 
 | Carpeta | Qué va |
 |---|---|
+| `esquema/` | El esquema `ml`: vistas y roles. Lo corre el dueño de la base, no `run.py` |
 | `sql/` | Consultas que corre `run.py`, en orden de nombre (`01_…sql`, `02_…sql`) |
 | `simulador/` | Usuarios simulados para probar la tubería (B15-3) |
 | `pruebas/` | Pruebas con `pytest` |
@@ -42,10 +43,11 @@ python ml/run.py              # corre ml/sql
 python ml/run.py otra/carpeta # o la carpeta que le digas
 ```
 
-Las tablas del resultado van en el esquema `ml`. Mientras B15-2a no lo cree, créalo una vez en tu base local:
+Las tablas del resultado van en el esquema `ml`. Créalo antes de la primera corrida, y otra vez si cambia (se puede repetir sin error):
 
 ```bash
-docker compose exec db psql -U fintrack -d fintrack -c "CREATE SCHEMA IF NOT EXISTS ml"
+docker compose cp ml/esquema/00_rol_y_vistas.sql db:/tmp/vistas.sql
+docker compose exec db psql -U fintrack -d fintrack -v ON_ERROR_STOP=1 -1 -f /tmp/vistas.sql
 ```
 
 | Archivo | Qué deja |
