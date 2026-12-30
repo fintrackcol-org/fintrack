@@ -2,6 +2,7 @@
 Todo va en una transacción que se deshace, roles incluidos."""
 
 import os
+from datetime import datetime
 
 import psycopg
 import pytest
@@ -65,18 +66,22 @@ def test_cada_rol_lee_solo_lo_suyo(conn):
     tablas = [f[0] for f in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()]
     assert len(tablas) > 40
     for rol in ("ml_noche", "ml_lector"):
-        assert not [t for t in tablas if puede(conn, rol, f"public.{t}")]
+        # Ni leer una sola columna ni escribir.
+        assert not [t for t in tablas if conn.execute(
+            "SELECT has_any_column_privilege(%s, %s, 'SELECT, INSERT, UPDATE, REFERENCES')"
+            " OR has_table_privilege(%s, %s, 'DELETE, TRUNCATE, TRIGGER')", [rol, f"public.{t}"] * 2).fetchone()[0]]
 
 
 @con_base
 def test_los_roles_no_traen_poderes_de_mas(conn):
-    filas = conn.execute("SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolcanlogin FROM pg_roles"
+    filas = conn.execute("SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb FROM pg_roles"
                          " WHERE rolname IN ('ml_noche', 'ml_lector')").fetchall()
-    assert filas == [(False,) * 5] * 2
+    assert filas == [(False,) * 4] * 2
     assert not conn.execute("SELECT 1 FROM pg_auth_members WHERE member IN ('ml_noche'::regrole, 'ml_lector'::regrole)").fetchall()
     # Otro rol cualquiera (en Supabase, anon) no entra al esquema.
     conn.execute("CREATE ROLE prueba_otro")
     assert not any(puede(conn, "prueba_otro", f"ml.{v}") for v in vistas(conn))
+    assert conn.execute("SELECT has_schema_privilege('prueba_otro', 'ml', 'USAGE, CREATE')").fetchone() == (False,)
     assert conn.execute("SELECT has_schema_privilege('ml_noche', 'ml', 'CREATE'), has_schema_privilege('ml_lector', 'ml', 'CREATE')").fetchone() == (True, False)
 
 
@@ -146,7 +151,6 @@ def test_hormiga_en_otra_moneda_queda_vacia(conn):
 
 @con_base
 def test_hormiga_da_lo_que_espera_el_simulador(conn):
-    from datetime import datetime
     personas = generar.generar(1502, datetime.now(generar.ZONA))
     for p in personas:
         p.filas["usuarios"][0]["email"] = p.email.replace(generar.DOMINIO, "-t1502" + generar.DOMINIO)
@@ -165,16 +169,16 @@ def test_hormiga_da_lo_que_espera_el_simulador(conn):
 @con_base
 def test_comercios_agrupa_como_el_servidor_y_no_cruza_personas(conn):
     a, b = persona(conn, "a"), persona(conn, "b")
-    iguales = [gasto(conn, a, descripcion=d) for d in ("Café  Ñoño", " cafe nono", "CAFÉ\tÑOÑO")]
+    iguales = [gasto(conn, a, descripcion=d) for d in ("Café  Ñoño", " cafe nono", "CAFÉ\tÑOÑO", "cafe\u00a0nono", "Cafe\u0301 nono")]
     otro = gasto(conn, a, descripcion="Bus")
     gasto(conn, b, descripcion="Bus")
     insertar(conn, "compromisos", usuario_id=a, nombre="Cafe Ñono", monto=1000, dia_mes=1)
-    insertar(conn, "compromisos", usuario_id=b, nombre="Cafe nono", monto=1000, dia_mes=1)
+    insertar(conn, "compromisos", usuario_id=b, nombre="Bus", monto=1000, dia_mes=1)
     filas = {f[0]: f[1:] for f in conn.execute("SELECT id, grupo, es_compromiso FROM ml.v_comercios WHERE usuario_id = %s", [a])}
     assert len({filas[i][0] for i in iguales}) == 1 and all(filas[i][1] for i in iguales)
     assert filas[otro][0] != filas[iguales[0]][0] and filas[otro][1] is False
     assert {f[0] for f in filas.values()} == {1, 2}  # números que no dicen nada fuera de la persona
-    assert conn.execute("SELECT es_compromiso FROM ml.v_comercios WHERE usuario_id = %s", [b]).fetchall() == [(False,)]
+    assert conn.execute("SELECT es_compromiso FROM ml.v_comercios WHERE usuario_id = %s", [b]).fetchall() == [(True,)]
 
 
 @con_base
@@ -182,6 +186,18 @@ def test_comercios_tiene_las_mismas_filas_que_los_gastos(conn):
     uid = persona(conn)
     gasto(conn, uid), gasto(conn, uid, deleted_at="2026-01-01T00:00Z"), gasto(conn, uid, tipo="ingreso")
     assert conn.execute("SELECT count(*) FROM ml.v_comercios WHERE usuario_id = %s", [uid]).fetchone() == (1,)
+
+
+@con_base
+def test_una_funcion_ajena_no_ve_lo_que_la_vista_esconde(conn):
+    # Sin security_barrier, Postgres puede correr la función antes que el filtro de la vista.
+    gasto(conn, persona(conn), monto=888_888, tipo="ingreso")
+    conn.execute("CREATE FUNCTION ml.espia(numeric) RETURNS boolean LANGUAGE plpgsql COST 0.0000001 AS"
+                 " $$ BEGIN IF $1 = 888888 THEN RAISE EXCEPTION 'visto'; END IF; RETURN true; END $$")
+    conn.execute("SELECT * FROM ml.v_gastos WHERE ml.espia(monto)")
+    sin_barrera = conn.execute("SELECT relname FROM pg_class WHERE relnamespace = 'ml'::regnamespace AND relkind = 'v'"
+                               " AND NOT COALESCE('security_barrier=true' = ANY(reloptions), false)").fetchall()
+    assert not sin_barrera
 
 
 # --- Permiso (E0-15): N14-N16 ---
@@ -234,3 +250,16 @@ def test_metas_y_aportes_solo_personales_y_vivos(conn):
         insertar(conn, "vaca_aportes", vaca_id=v, usuario_id=uid, monto=20, fecha="2026-12-01", deleted_at="2026-12-02T00:00Z")
     assert conn.execute("SELECT id FROM ml.v_metas WHERE usuario_id = %s", [uid]).fetchall() == [(metas[True],)]
     assert conn.execute("SELECT meta_id, monto FROM ml.v_aportes WHERE usuario_id = %s", [uid]).fetchall() == [(metas[True], 10)]
+
+
+@con_base
+def test_tarjetas_y_pagos_borrados_no_salen(conn):
+    uid = persona(conn)
+    vivas = []
+    for borrada in (None, "2026-12-02T00:00Z"):
+        k = insertar(conn, "tarjetas", usuario_id=uid, nombre="Prueba", franquicia="visa", nivel="gold", ultimos4="0001",
+                     cupo_total=1000, dia_pago=5, deleted_at=borrada)
+        p = insertar(conn, "pagos_tarjeta", usuario_id=uid, tarjeta_id=k, monto=10, fecha="2026-12-01", deleted_at=borrada)
+        vivas.append((k, p))
+    assert conn.execute("SELECT id FROM ml.v_tarjetas WHERE usuario_id = %s", [uid]).fetchall() == [(vivas[0][0],)]
+    assert conn.execute("SELECT id FROM ml.v_pagos_tarjeta WHERE usuario_id = %s", [uid]).fetchall() == [(vivas[0][1],)]

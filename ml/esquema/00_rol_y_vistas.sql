@@ -2,8 +2,12 @@
 -- Vistas con lo justo: sin nombres, correos, descripciones ni notas, y sin el valor de Kakeibo o de la emoción.
 -- Lo corre el dueño de las tablas (el backend, desde B15-2), no la noche. Se puede repetir sin error.
 -- Contratos: ml/docs/senales.md (B18-2) y E0-15 §6.1 (permiso de datos). Nada se crea en public.
--- Las vistas leen con el permiso de su dueño: sin security_invoker, a propósito.
+-- Las vistas leen con el permiso de su dueño: sin security_invoker, a propósito. security_barrier evita que una
+-- función de quien consulta vea las filas que la vista esconde.
 -- Columna nueva en una vista: siempre al final, o CREATE OR REPLACE falla.
+
+-- Dos servidores que arrancan a la vez no chocan, si el archivo corre en una transacción.
+DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('ml/esquema')); END $$;
 
 CREATE SCHEMA IF NOT EXISTS ml;
 REVOKE ALL ON SCHEMA ml FROM PUBLIC;
@@ -17,7 +21,7 @@ END $$;
 
 -- Contrato B18-2: estas tres son copia exacta de ml/docs/senales.md (lo comprueba test_esquema.py).
 
-CREATE OR REPLACE VIEW ml.v_gastos AS
+CREATE OR REPLACE VIEW ml.v_gastos WITH (security_barrier) AS
 SELECT t.id, t.usuario_id, t.monto, t.fecha, t.categoria_id, t.tarjeta_id,
        t.kakeibo IS NOT NULL AS tiene_kakeibo,
        t.emocion IS NOT NULL AS tiene_emocion,
@@ -30,7 +34,7 @@ SELECT t.id, t.usuario_id, t.monto, t.fecha, t.categoria_id, t.tarjeta_id,
 FROM public.transacciones t
 WHERE t.tipo = 'gasto' AND t.deleted_at IS NULL;
 
-CREATE OR REPLACE VIEW ml.v_etapas AS
+CREATE OR REPLACE VIEW ml.v_etapas WITH (security_barrier) AS
 WITH base AS (
   SELECT u.id AS usuario_id,
          (now() AT TIME ZONE u.timezone)::date AS hoy,
@@ -50,7 +54,7 @@ SELECT usuario_id,
        END AS etapa
 FROM base;
 
-CREATE OR REPLACE VIEW ml.v_reglas AS
+CREATE OR REPLACE VIEW ml.v_reglas WITH (security_barrier) AS
 SELECT u.id AS usuario_id,
        -- S12: cuentas «Debo» sin saldar + tarjetas vivas que deben algo (misma cuenta que el servidor).
        (SELECT count(*) FROM public.cuentas_personales c
@@ -103,10 +107,11 @@ SELECT u.id AS usuario_id,
 FROM public.usuarios u
 LEFT JOIN public.perfiles_financieros p ON p.usuario_id = u.id;
 
--- S01, total por persona: así la noche nunca ve qué gasto es «Necesidad».
+-- S01, total por persona: no marca qué gasto es «Necesidad». Límite: quien lee también v_gastos a veces lo puede
+-- deducir restando, por eso solo la lee la noche.
 -- 30 días locales con hoy; con menos de 10 gastos propios o en otra moneda queda NULL, nunca 0.
 -- shortcut: umbral fijo de $20.000 (SMALL_EXPENSE_MAX del servidor); el personal lo decide B15-7.
-CREATE OR REPLACE VIEW ml.v_hormiga AS
+CREATE OR REPLACE VIEW ml.v_hormiga WITH (security_barrier) AS
 SELECT u.id AS usuario_id,
        CASE WHEN g.propios >= 10 THEN g.n END AS hormiga_n_30d,
        CASE WHEN g.propios >= 10 THEN g.acumulado END AS hormiga_acumulado_30d
@@ -123,68 +128,68 @@ CROSS JOIN LATERAL (
 
 -- S02, mismo comercio sin sacar el texto: `grupo` solo sirve dentro de una persona y cambia de una noche a otra.
 -- Normaliza como normalizeDescription (analytics.service.js); `es_compromiso` es isPaymentOf (money-plan.service.js).
-CREATE OR REPLACE VIEW ml.v_comercios AS
+CREATE OR REPLACE VIEW ml.v_comercios WITH (security_barrier) AS
 WITH textos AS (
   SELECT t.id, t.usuario_id,
-         trim(regexp_replace(lower(regexp_replace(normalize(t.descripcion, NFD), '[\u0300-\u036f]', '', 'g')), '\s+', ' ', 'g')) AS texto
+         trim(regexp_replace(lower(regexp_replace(normalize(t.descripcion, NFD), '[\u0300-\u036f]', '', 'g')), '[\s\u00a0\u2007\u202f\ufeff]+', ' ', 'g')) AS texto
   FROM public.transacciones t
   WHERE t.tipo = 'gasto' AND t.deleted_at IS NULL
 ), pagos AS (
   SELECT DISTINCT c.usuario_id,
-         trim(regexp_replace(lower(regexp_replace(normalize(c.nombre, NFD), '[\u0300-\u036f]', '', 'g')), '\s+', ' ', 'g')) AS texto
+         trim(regexp_replace(lower(regexp_replace(normalize(c.nombre, NFD), '[\u0300-\u036f]', '', 'g')), '[\s\u00a0\u2007\u202f\ufeff]+', ' ', 'g')) AS texto
   FROM public.compromisos c
 )
 SELECT x.id, x.usuario_id,
-       -- Se ordena por la huella y no por el texto: el número no deja ver ni el orden alfabético.
-       dense_rank() OVER (PARTITION BY x.usuario_id ORDER BY md5(x.usuario_id::text || x.texto)) AS grupo,
+       -- Se ordena por el primer id del grupo, que es al azar: el número no da pistas del texto.
+       dense_rank() OVER (PARTITION BY x.usuario_id ORDER BY x.primero) AS grupo,
        p.texto IS NOT NULL AS es_compromiso
-FROM textos x
+FROM (SELECT y.*, min(y.id::text) OVER (PARTITION BY y.usuario_id, y.texto) AS primero FROM textos y) x
 LEFT JOIN pagos p ON p.usuario_id = x.usuario_id AND p.texto = x.texto;
 
 -- Lo que la noche necesita de cada tabla, y nada más.
 
-CREATE OR REPLACE VIEW ml.v_usuarios AS
+CREATE OR REPLACE VIEW ml.v_usuarios WITH (security_barrier) AS
 SELECT u.id AS usuario_id, u.timezone, u.moneda FROM public.usuarios u;
 
-CREATE OR REPLACE VIEW ml.v_perfiles AS
+CREATE OR REPLACE VIEW ml.v_perfiles WITH (security_barrier) AS
 SELECT p.usuario_id, p.tipo_ingreso, p.dias_pago, p.bienvenida_at, p.que_mejorar, p.perfil_inicial
 FROM public.perfiles_financieros p;
 
-CREATE OR REPLACE VIEW ml.v_fuentes_ingreso AS
+CREATE OR REPLACE VIEW ml.v_fuentes_ingreso WITH (security_barrier) AS
 SELECT f.id, f.usuario_id, f.tipo, f.frecuencia, f.dias_pago, f.activo FROM public.fuentes_ingreso f;
 
-CREATE OR REPLACE VIEW ml.v_compromisos AS
+CREATE OR REPLACE VIEW ml.v_compromisos WITH (security_barrier) AS
 SELECT c.id, c.usuario_id, c.tipo, c.monto, c.frecuencia, c.dia_mes, c.dia_mes_2, c.mes, c.fecha_inicio
 FROM public.compromisos c;
 
-CREATE OR REPLACE VIEW ml.v_cuentas AS
+CREATE OR REPLACE VIEW ml.v_cuentas WITH (security_barrier) AS
 SELECT c.id, c.usuario_id, c.tipo, c.monto, c.fecha_prestamo, c.fecha_limite, c.saldada_at, c.cuotas, c.frecuencia,
        c.primera_cuota
 FROM public.cuentas_personales c;
 
-CREATE OR REPLACE VIEW ml.v_abonos AS
+CREATE OR REPLACE VIEW ml.v_abonos WITH (security_barrier) AS
 SELECT a.id, a.cuenta_id, a.usuario_id, a.monto, a.fecha FROM public.abonos_cuenta a;
 
-CREATE OR REPLACE VIEW ml.v_tarjetas AS
+CREATE OR REPLACE VIEW ml.v_tarjetas WITH (security_barrier) AS
 SELECT k.id, k.usuario_id, k.dia_corte, k.dia_pago, k.total_extracto, k.fecha_limite_extracto, k.created_at
 FROM public.tarjetas k WHERE k.deleted_at IS NULL;
 
-CREATE OR REPLACE VIEW ml.v_pagos_tarjeta AS
+CREATE OR REPLACE VIEW ml.v_pagos_tarjeta WITH (security_barrier) AS
 SELECT p.id, p.tarjeta_id, p.usuario_id, p.monto, p.fecha FROM public.pagos_tarjeta p WHERE p.deleted_at IS NULL;
 
-CREATE OR REPLACE VIEW ml.v_metas AS
+CREATE OR REPLACE VIEW ml.v_metas WITH (security_barrier) AS
 SELECT v.id, m.usuario_id, v.meta, v.fecha_limite, v.created_at
 FROM public.vacas v JOIN public.vaca_miembros m ON m.vaca_id = v.id
 WHERE v.personal;
 
-CREATE OR REPLACE VIEW ml.v_aportes AS
+CREATE OR REPLACE VIEW ml.v_aportes WITH (security_barrier) AS
 SELECT a.id, a.vaca_id AS meta_id, a.usuario_id, a.monto, a.fecha
 FROM public.vaca_aportes a JOIN public.vacas v ON v.id = a.vaca_id
 WHERE v.personal AND a.usuario_id IS NOT NULL AND a.deleted_at IS NULL;
 
 -- Permiso «Ayúdanos a mejorar Rinde» (E0-15 §6.1). Primero la última fila y después el filtro: un permiso viejo
 -- no puede revivir después de un retiro. Cada trabajo filtra por su finalidad: 'historia' = ANY(finalidades).
-CREATE OR REPLACE VIEW ml.v_permiso_mejorar AS
+CREATE OR REPLACE VIEW ml.v_permiso_mejorar WITH (security_barrier) AS
 SELECT v.usuario_id, v.id AS revision, t.finalidades
 FROM (
   SELECT DISTINCT ON (a.usuario_id) a.usuario_id, a.id, a.otorgada, a.version, a.idioma
@@ -196,14 +201,14 @@ JOIN public.textos_autorizacion t ON t.tipo = 'mejorar' AND t.version = v.versio
 WHERE v.otorgada AND t.revocada_at IS NULL
   AND EXISTS (SELECT 1 FROM public.usuarios u WHERE u.id = v.usuario_id);
 
-CREATE OR REPLACE VIEW ml.v_retiros_permiso AS
+CREATE OR REPLACE VIEW ml.v_retiros_permiso WITH (security_barrier) AS
 SELECT a.usuario_id, max(a.created_at) AS ultimo_retiro_at
 FROM public.autorizaciones_datos a
 WHERE a.tipo = 'mejorar' AND NOT a.otorgada
 GROUP BY a.usuario_id;
 
 -- Lo único que ve el equipo: totales, y solo de grupos de 5 personas o más.
-CREATE OR REPLACE VIEW ml.v_resumen_etapas AS
+CREATE OR REPLACE VIEW ml.v_resumen_etapas WITH (security_barrier) AS
 SELECT e.etapa, count(*) AS personas FROM ml.v_etapas e GROUP BY e.etapa HAVING count(*) >= 5;
 
 -- La noche crea sus tablas en ml (CREATE) y solo lee estas vistas. Vista nueva: agregarla aquí a mano.

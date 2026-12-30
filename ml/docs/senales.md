@@ -59,7 +59,7 @@ valores de Kakeibo y emoción.
 
 <!-- prueba: v_gastos -->
 ```sql
-CREATE OR REPLACE VIEW ml.v_gastos AS
+CREATE OR REPLACE VIEW ml.v_gastos WITH (security_barrier) AS
 SELECT t.id, t.usuario_id, t.monto, t.fecha, t.categoria_id, t.tarjeta_id,
        t.kakeibo IS NOT NULL AS tiene_kakeibo,
        t.emocion IS NOT NULL AS tiene_emocion,
@@ -76,7 +76,9 @@ WHERE t.tipo = 'gasto' AND t.deleted_at IS NULL;
 Dos vistas más usan lo que esta no muestra, sin dejarlo salir:
 
 - **`ml.v_hormiga`** (S01): el total por persona, `hormiga_n_30d` y `hormiga_acumulado_30d`, ya sin los gastos
-  marcados «necesidad». Nunca dice cuáles son.
+  marcados «necesidad» y con el umbral de $ 20.000. Queda `NULL` con menos de 10 gastos propios o si la moneda no
+  es COP. No marca cuáles gastos son «necesidad», pero quien lee también `ml.v_gastos` a veces lo puede deducir
+  restando: por eso solo la lee `ml_noche`, y ese cruce no se hace.
 - **`ml.v_comercios`** (S02): por cada gasto, un número de `grupo` igual para la misma descripción normalizada, y
   `es_compromiso` si se llama igual que un compromiso. El número solo sirve dentro de una persona y puede cambiar
   de una noche a otra: no se guarda.
@@ -102,7 +104,7 @@ queda en una sola etapa y nadie queda sin etapa**, también quien no tiene gasto
 
 <!-- prueba: etapas -->
 ```sql
-CREATE OR REPLACE VIEW ml.v_etapas AS
+CREATE OR REPLACE VIEW ml.v_etapas WITH (security_barrier) AS
 WITH base AS (
   SELECT u.id AS usuario_id,
          (now() AT TIME ZONE u.timezone)::date AS hoy,
@@ -200,7 +202,7 @@ Notas:
 
 <!-- prueba: reglas -->
 ```sql
-CREATE OR REPLACE VIEW ml.v_reglas AS
+CREATE OR REPLACE VIEW ml.v_reglas WITH (security_barrier) AS
 SELECT u.id AS usuario_id,
        -- S12: cuentas «Debo» sin saldar + tarjetas vivas que deben algo (misma cuenta que el servidor).
        (SELECT count(*) FROM public.cuentas_personales c
