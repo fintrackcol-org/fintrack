@@ -3,11 +3,12 @@
 Tarjeta **E0-8** · Sprint S1 · Dueño: Felipe (Aprendizaje e inteligencia) · Revisan: David y Nicolás
 
 Este documento es **la regla** de la analítica de la app. La capa de analítica (E0-9) solo deja pasar
-lo que esté aquí. Si un evento, un parámetro o un valor no está en este archivo, no se envía.
+lo que esté aquí o en `docs/contratos/eventos.md` (B25-1). Si un evento, un parámetro o un valor no está
+en uno de los dos, no se envía.
 
 Lo usan: E0-9 (capa de analítica), E0-12 (eventos de lecciones), E0-19 y E0-20 (pruebas de
-analítica), B18-2 (señales), PUB-6 (fichas de las tiendas) y B25-1, que amplía este catálogo con
-Métodos, Deuda, Agente y Comercial.
+analítica), B18-2 (señales), PUB-6 (fichas de las tiendas) y B25-1 (`docs/contratos/eventos.md`), que
+amplía este catálogo con Métodos, Deuda, Agente y Premium y dice cómo se cuenta cada meta.
 
 > **Fuentes.** «Contratos y catálogos Rinde 1.0 v3.3 (6-dic-2026)», §7 *Eventos, privacidad y metas
 > de la beta* (Drive › 01 Gestión de sprints › 00 Plan maestro Rinde 1.0): nombres, grupos, dueños y
@@ -32,8 +33,8 @@ Métodos, Deuda, Agente y Comercial.
    quienes dieron permiso. Rechazar la analítica no es abandono: esas personas se cuentan con
    métricas agregadas del servidor. No se mezclan tasas con denominadores distintos, y cada cifra se
    reporta con tamaño de muestra, plataforma y periodo.
-4. **Lista cerrada.** Un evento o un valor nuevo es una fila nueva en este archivo, aprobada en un
-   PR. Nadie llama a Firebase desde una pantalla: todo pasa por
+4. **Lista cerrada.** Un evento o un valor nuevo es una fila nueva en este archivo o en el de B25-1,
+   aprobada en un PR. Nadie llama a Firebase desde una pantalla: todo pasa por
    `rinde-mobile/lib/core/analytics`.
 
 ---
@@ -49,7 +50,7 @@ que la persona escribió.
 |---|---|---|
 | `pantalla` | Uno de la lista de la sección 2.1 | Saber dónde pasó |
 | `leccion_id` | `L01` … `L35` (dos dígitos, siempre con `L` mayúscula) | Qué lección |
-| `metodo` | Los que diga la fila del evento (sección 5). En 1.0: `texto`, `voz`, `rapido`, `google`, `correo` | Cómo lo hizo |
+| `metodo` | Los que diga la fila del evento. En la sección 5: `texto`, `voz`, `rapido`, `google`, `correo`. Los de presupuesto, ahorro, deuda y agente, en `docs/contratos/eventos.md` §1 | Cómo lo hizo |
 | `paso` | Número entero de `1` a `20` | En qué paso de un recorrido va |
 | `resultado` | Exactamente `si` o `no` (en minúscula y sin tilde) | Si acertó, si le sirvió o si confía en la cifra |
 | `version_app` | La versión de la app, p. ej. `1.0.0+12` | Separar versiones |
@@ -140,7 +141,8 @@ evento completo.
 | `perfil` | El perfil interno (estable, por organizar, prioritario) y la etapa (semilla, mixta, comportamiento) |
 | `respuesta` | Las respuestas de la bienvenida y de las preguntas de las lecciones |
 
-Además, la capa rechaza de la misma forma cualquier nombre de evento que no esté en la sección 5 y
+Además, la capa rechaza de la misma forma cualquier nombre de evento que no esté en la sección 5 ni en
+`docs/contratos/eventos.md` y
 cualquier valor que no esté en la lista cerrada de su parámetro (sección 2 y 2.1). Así, un monto
 escondido en `pantalla` tampoco pasa.
 
@@ -257,7 +259,8 @@ se envían a Firebase en 1.0**: su meta se mide en el servidor sobre cuentas ver
 | `onboarding_completed` | Ocurre antes del permiso | Servidor, sobre cuentas verificadas: Finalización de la bienvenida, meta ≥75 % |
 | `first_value_delivered` | La cifra sale justo **después** de crear la cuenta, cuando el servidor devuelve el primer paso (B04-1 §1, paso 6). Es el mismo momento en que se confirma el permiso, así que en Firebase no se sabría si la capa ya estaba encendida; se mide solo en el servidor para no depender de ese orden | Servidor, sobre cuentas verificadas |
 
-Cómo calcula el servidor esas cifras lo define B25-1 junto con el panel CEO (B25-4).
+Cómo calcula el servidor esas cifras está en `docs/contratos/eventos.md` §6 y §7.1 (B25-1); las muestra el
+panel CEO (B25-4).
 
 Estos sí salen, con la regla de la sección 4:
 
@@ -319,8 +322,8 @@ Firebase («después», «no es así») se quedan solo en la base.
 | `movements_reviewed` | Revisa sus movimientos (abre la lista y la recorre) | `pantalla` | **North Star** | Una vez por día |
 | `monthly_review_completed` | Termina la revisión del mes | — | Hábito mensual | Una vez por mes |
 
-La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed`, que entran con B25-1
-(grupos Deuda y Métodos). Hasta entonces se reporta con los dos eventos de Valor y se dice así.
+La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed` (`docs/contratos/eventos.md`
+§2, §3 y §7.2). Mientras la app no envíe los cuatro, se reporta con los que haya y se dice cuáles son.
 
 ### 5.5 `screen_view`
 
@@ -334,10 +337,10 @@ No está en la tabla de §7; sirve para ver qué pantallas nadie usa. David lo a
 salvo que Nicolás diga lo contrario. Si se cae, `screen()` queda como función vacía y no se envía
 nada.
 
-### 5.6 Lo que queda para B25-1 (S3)
+### 5.6 Métodos, Deuda, Agente y Premium (B25-1)
 
-Métodos, Deuda, Agente y Comercial (§7) los agrega B25-1 en `docs/contratos/eventos.md`, con
-numerador, denominador y ventana de cada meta. Deben respetar las secciones 1 a 4 de este documento.
+Los 34 eventos de esos grupos están en `docs/contratos/eventos.md`, con el numerador, el denominador y la
+ventana de cada meta de la beta. Respetan las secciones 1 a 4 de este documento.
 `premium_demo_completed` sale de la meta «Descubrir Premium», que se mide solo con
 `premium_offer_selected` (sección 8).
 
@@ -391,7 +394,7 @@ de Firebase solo para QA.
 
 | Tema | Estado |
 |---|---|
-| `premium_demo_completed` | **Decidido (11-dic):** sale de la meta «Descubrir Premium», que se mide solo con `premium_offer_selected`. Si algún día hay una demo de Premium, B25-1 lo agrega al grupo Comercial |
+| `premium_demo_completed` | **Decidido (11-dic):** sale de la meta «Descubrir Premium», que se mide solo con `premium_offer_selected`. Si algún día hay una demo de Premium, se agrega en `docs/contratos/eventos.md` |
 | Dónde se guarda el permiso | **Decidido** en E0-15 V1.1: `PUT /api/v1/users/me/data-consent`; la app lo lee de `GET /api/v1/users/me` |
 | Eventos antes del permiso | **Decidido** en E0-15 V1.1 (PD5): no salen ni se guardan en cola; la bienvenida se mide en el servidor (sección 5.1) |
 | `metodo = apple` | **Fuera del allowlist** hasta que la app tenga «Iniciar sesión con Apple». Ese PR lo agrega aquí |
