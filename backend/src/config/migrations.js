@@ -744,7 +744,13 @@ export const MIGRATIONS = [
   {
     id: '041_compromisos_frecuencias',
     statements: [
-      'ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12)',
+      // Solo si hace falta: Postgres no deja cambiar el tipo de una columna que usa una vista (ml.v_compromisos).
+      `DO $$ BEGIN
+         IF (SELECT character_maximum_length FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'compromisos' AND column_name = 'frecuencia') < 12 THEN
+           ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12);
+         END IF;
+       END $$`,
       'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS fecha_inicio DATE NULL',
       'ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS dia_mes_2 SMALLINT NULL CHECK (dia_mes_2 BETWEEN 1 AND 31)',
       'ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check',

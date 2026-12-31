@@ -1,6 +1,6 @@
 -- Ficha de comportamiento (B15-4): una fila por persona, recalculada cada noche.
 -- NULL es «no hay datos para saberlo»; cero y false son «se midió y dio eso».
--- El esquema ml debe existir antes: lo crea B15-2a (en la base local, ver ml/README.md).
+-- El esquema ml debe existir antes: lo crea ml/esquema/00_rol_y_vistas.sql (ver ml/README.md).
 
 CREATE TABLE IF NOT EXISTS ml.comportamiento (
   usuario_id UUID PRIMARY KEY, -- sin FK: el borrado de cuenta no debe depender de ml

@@ -1,6 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { pool } from './config/db.js';
+import { readFile } from 'node:fs/promises';
+import { pool, withTransaction } from './config/db.js';
 import { MIGRATIONS, runMigrations } from './config/migrations.js';
 
 // Usa la base real; sin el esquema de db/init/ se omite con un aviso.
@@ -41,6 +42,18 @@ test(
     assert.ok(await columnExists('compromisos', 'dia_mes_2'), 'parche 041');
   },
 );
+
+test('los parches corren igual con las vistas de ml ya creadas (B15-2a)', options, async () => {
+  const views = await readFile(
+    new URL('../../ml/esquema/00_rol_y_vistas.sql', import.meta.url),
+    'utf8',
+  );
+  await withTransaction((client) => client.query(views));
+  assert.deepEqual(
+    await runMigrations(),
+    MIGRATIONS.map((m) => m.id),
+  );
+});
 
 test('el parche 014 crea tarjetas y es idempotente', options, async () => {
   await runMigrations();
