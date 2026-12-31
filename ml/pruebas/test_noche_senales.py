@@ -7,7 +7,7 @@ import psycopg
 import pytest
 
 from test_comportamiento import RAIZ, SQL, generar, insertar
-from test_esquema import con_base, conn, gasto, persona  # noqa: F401  (conn es la fixture)
+from test_esquema import ESQUEMA, con_base, conn, gasto, persona  # noqa: F401  (conn es la fixture)
 
 pytestmark = con_base
 SENALES = (RAIZ / "sql" / "13_senales.sql").read_text(encoding="utf-8")
@@ -68,13 +68,21 @@ def test_historial_y_etapa_salen_de_la_vista(conn):
         "SELECT dias_historial FROM ml.v_etapas WHERE usuario_id = %s", [uid]).fetchone()
 
 
-def test_kakeibo_pide_8_gastos_propios_en_30_dias(conn):
-    uid = persona(conn, timezone="Pacific/Kiritimati")
+# Zonas a +14 y −11 horas: a cualquier hora, al menos una tiene otra fecha que UTC (la de la base).
+@pytest.mark.parametrize("zona", ["Pacific/Kiritimati", "Pacific/Pago_Pago"])
+def test_kakeibo_pide_8_gastos_propios_en_30_dias(conn, zona):
+    otra = persona(conn, "otra")
+    for _ in range(10):
+        gasto(conn, otra)  # lo de otra persona no se mezcla
+    uid = persona(conn, timezone=zona)
     for atras in (0, 0, 29):
         gasto(conn, uid, atras, kakeibo="deseo", emocion="valio_la_pena")
     for _ in range(4):
         gasto(conn, uid, 1)
     gasto(conn, uid, 30, kakeibo="deseo")  # fuera de la ventana
+    gasto(conn, uid, -1, kakeibo="deseo")  # con fecha de mañana
+    insertar(conn, "cuentas_personales", usuario_id=uid, tipo="por_pagar", persona="X", monto=9000,
+             transaccion_id=gasto(conn, uid, 1, kakeibo="deseo"))  # lo creó la app
     columnas = "n_kakeibo_30d, dias_kakeibo_30d, cobertura_kakeibo_30d"
     noche(conn)
     assert fila(conn, "comportamiento", uid, columnas) == (None, None, None)
@@ -83,6 +91,7 @@ def test_kakeibo_pide_8_gastos_propios_en_30_dias(conn):
     noche(conn)
     n, dias, cobertura = fila(conn, "comportamiento", uid, columnas)
     assert (n, dias, float(cobertura)) == (3, 2, 0.375)
+    assert fila(conn, "comportamiento", otra, columnas) == (0, 0, 0)  # se midió y dio cero
     # Hay emociones anotadas, pero todavía no existe su permiso.
     assert fila(conn, "comportamiento", uid, "n_emocion_30d, dias_emocion_30d, cobertura_emocion_30d") == (None, None, None)
 
@@ -107,13 +116,29 @@ def test_metas_sin_aportes(conn):
     uid = persona(conn)
     senal = lambda: (noche(conn), fila(conn, "senales", uid, "metas_sin_aportes_30d")[0])[1]
     meta(conn, uid, "T1502G", personal=False)
-    assert senal() is None  # una vaca en grupo no es una meta
+    otra_meta = persona(conn, "tercera")
+    meta(conn, otra_meta, "T1502D")
+    assert senal() is None  # ni la vaca en grupo ni la meta de otra persona
     primera = meta(conn, uid, "T1502A")
     aporte(conn, uid, primera, 30)
     aporte(conn, uid, primera, 1, deleted_at="2026-12-01T00:00Z")
+    aporte(conn, uid, primera, -1)  # con fecha de mañana
+    otra = persona(conn, "otra")
+    aporte(conn, otra, meta(conn, otra, "T1502C"), 1)  # el aporte de otra persona no cuenta
     assert senal() is True
     aporte(conn, uid, meta(conn, uid, "T1502B"), 29)
     assert senal() is False
+
+
+def test_la_segunda_noche_actualiza_todo(conn):
+    uid = persona(conn)
+    columnas = "n_deudas_activas, debe_a_persona, ingreso_variable, bienvenida_at IS NOT NULL"
+    noche(conn)
+    assert fila(conn, "senales", uid, columnas) == (0, False, None, False)
+    insertar(conn, "cuentas_personales", usuario_id=uid, tipo="por_pagar", persona="X", monto=9000)
+    insertar(conn, "perfiles_financieros", usuario_id=uid, tipo_ingreso="sin_fecha", bienvenida_at="2026-12-01T12:00Z")
+    noche(conn)
+    assert fila(conn, "senales", uid, columnas) == (1, True, True, True)
 
 
 def test_bienvenida_y_cuenta_borrada(conn):
@@ -140,6 +165,8 @@ def test_la_noche_respeta_el_deficit_de_hoy_y_vacia_el_de_ayer(conn):
 
 @pytest.mark.parametrize("rol, orden", [
     ("ml_lector", "SELECT 1 FROM ml.senales"),
+    ("ml_lector", "INSERT INTO ml.senales (usuario_id) VALUES (gen_random_uuid())"),
+    ("ml_noche", "TRUNCATE ml.senales"),
     ("ml_noche", "ALTER TABLE ml.senales ADD COLUMN x int"),
     ("ml_noche", "DROP TABLE ml.senales"),
     ("ml_noche", "CREATE TRIGGER t BEFORE INSERT ON ml.senales FOR EACH ROW EXECUTE FUNCTION suppress_redundant_updates_trigger()"),
@@ -148,3 +175,13 @@ def test_nadie_mas_cambia_la_tabla_que_escribe_el_servidor(conn, rol, orden):
     conn.execute(f"SET LOCAL ROLE {rol}")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(orden)
+
+
+def test_el_esquema_no_acepta_una_tabla_que_dejo_la_noche(conn):
+    # Con una tabla suya, un disparador de la noche correría con los permisos del servidor.
+    conn.execute("DROP TABLE ml.senales")
+    conn.execute("SET LOCAL ROLE ml_noche")
+    conn.execute("CREATE TABLE ml.senales (usuario_id uuid PRIMARY KEY)")
+    conn.execute("RESET ROLE")
+    with pytest.raises(psycopg.errors.RaiseException, match="es de otro rol"):
+        conn.execute(ESQUEMA)

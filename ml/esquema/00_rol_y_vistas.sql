@@ -220,6 +220,11 @@ SELECT r.etapa, r.personas FROM ml.resumen_etapas() r;
 -- Señales que disparan lecciones, una fila por persona. La crea el dueño y no la noche porque el servidor escribe
 -- `deficit` aquí: sobre una tabla de la noche, un disparador suyo correría con los permisos del servidor.
 -- Señal nueva: ALTER TABLE … ADD COLUMN IF NOT EXISTS aquí abajo; la noche no puede cambiar la tabla.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_class WHERE oid = to_regclass('ml.senales') AND relowner <> current_user::regrole) THEN
+    RAISE EXCEPTION 'ml.senales ya existe y es de otro rol: revisarla y borrarla antes de seguir';
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS ml.senales (
   usuario_id UUID PRIMARY KEY, -- sin FK: el borrado de cuenta no debe depender de ml
   hormiga_n_30d INTEGER NULL, -- S01, la escribe B15-7

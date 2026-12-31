@@ -175,7 +175,8 @@ Notas:
   escribe en `ml.senales.deficit` (`true` si `free < 0`), con la hora en `deficit_at`. Va **antes** de `run.py`:
   `backend/scripts/ml-deficit.js`, con la credencial del servidor, porque `ml_noche` no lee `public`. Si faltan
   datos o el cálculo de alguien falla, queda `NULL`. `13_senales.sql` **nunca calcula esa columna**: solo la vacía si
-  tiene más de 12 horas, para que el valor de ayer no pase por el de hoy.
+  tiene más de 12 horas, para que el valor de ayer no pase por el de hoy. Quien la lea
+  también exige `deficit_at` de menos de 12 horas, por si ese archivo falló.
 - **S10 pago parcial:** en cuentas a cuotas, el calendario es el mismo del servidor (`schedule()` de
   `debt-schedule.js`): en pesos (COP) las cuotas van en pesos enteros y la última absorbe la
   diferencia; la mensual cae el mismo día de cada mes o el último si el mes es más corto. Una cuota

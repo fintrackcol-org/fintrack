@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pool, withTransaction } from './config/db.js';
+import { listUserIds as allUserIds } from './repositories/ml-signals.repository.js';
 import { writeDeficits } from './services/ml-deficit.service.js';
 
 // B15-2a: S14 (déficit) en ml.senales, con el mismo cálculo de GET /liquidity/free.
@@ -65,6 +66,16 @@ test(
     assert.equal((await signal(zero)).deficit, false);
     assert.equal((await signal(unknown)).deficit, null);
 
+    const all = await allUserIds();
+    assert.ok(
+      ids.every((id) => all.includes(id)),
+      'por defecto van todas las cuentas',
+    );
+
+    await pool.query(
+      "UPDATE ml.senales SET deficit_at = now() - interval '1 day' WHERE usuario_id = ANY($1)",
+      [ids],
+    );
     // Al otro día falla el cálculo de una persona: su valor viejo se borra y las demás siguen.
     const free = async (id) => {
       if (id === short) throw new Error('dato privado');
@@ -73,6 +84,6 @@ test(
     assert.deepEqual(await writeDeficits({ listUserIds, free }), { total: 3, failed: 1 });
     assert.equal((await signal(short)).deficit, null);
     assert.equal((await signal(zero)).deficit, true);
-    assert.ok((await signal(short)).deficit_at);
+    assert.ok(Date.now() - (await signal(short)).deficit_at < 3_600_000, 'renueva la hora');
   },
 );
