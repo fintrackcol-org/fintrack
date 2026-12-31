@@ -8,7 +8,13 @@
 -- frecuencia: mensual | anual | dos_al_mes (dia_mes y dia_mes_2) | quincenal (cada 15 días desde
 -- fecha_inicio, igual que en las deudas) | semanal (cada 7 días desde fecha_inicio) | unico (solo
 -- fecha_inicio). En los anclados a fecha_inicio, dia_mes es el día de esa fecha (clientes viejos).
-ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12);
+-- Solo si hace falta: Postgres no deja cambiar el tipo de una columna que usa una vista (ml.v_compromisos).
+DO $$ BEGIN
+  IF (SELECT character_maximum_length FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'compromisos' AND column_name = 'frecuencia') < 12 THEN
+    ALTER TABLE compromisos ALTER COLUMN frecuencia TYPE VARCHAR(12);
+  END IF;
+END $$;
 ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS fecha_inicio DATE NULL;
 ALTER TABLE compromisos ADD COLUMN IF NOT EXISTS dia_mes_2 SMALLINT NULL CHECK (dia_mes_2 BETWEEN 1 AND 31);
 ALTER TABLE compromisos DROP CONSTRAINT IF EXISTS compromisos_frecuencia_check;
