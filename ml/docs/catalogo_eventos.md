@@ -3,11 +3,12 @@
 Tarjeta **E0-8** · Sprint S1 · Dueño: Felipe (Aprendizaje e inteligencia) · Revisan: David y Nicolás
 
 Este documento es **la regla** de la analítica de la app. La capa de analítica (E0-9) solo deja pasar
-lo que esté aquí. Si un evento, un parámetro o un valor no está en este archivo, no se envía.
+lo que esté aquí o en `docs/contratos/eventos.md` (B25-1). Si un evento, un parámetro o un valor no está
+en uno de los dos, no se envía.
 
 Lo usan: E0-9 (capa de analítica), E0-12 (eventos de lecciones), E0-19 y E0-20 (pruebas de
-analítica), B18-2 (señales), PUB-6 (fichas de las tiendas) y B25-1, que amplía este catálogo con
-Métodos, Deuda, Agente y Comercial.
+analítica), B18-2 (señales), PUB-6 (fichas de las tiendas) y B25-1 (`docs/contratos/eventos.md`), que
+amplía este catálogo con Métodos, Deuda, Agente y Premium y dice cómo se cuenta cada meta.
 
 > **Fuentes.** «Contratos y catálogos Rinde 1.0 v3.3 (6-dic-2026)», §7 *Eventos, privacidad y metas
 > de la beta* (Drive › 01 Gestión de sprints › 00 Plan maestro Rinde 1.0): nombres, grupos, dueños y
@@ -32,8 +33,8 @@ Métodos, Deuda, Agente y Comercial.
    quienes dieron permiso. Rechazar la analítica no es abandono: esas personas se cuentan con
    métricas agregadas del servidor. No se mezclan tasas con denominadores distintos, y cada cifra se
    reporta con tamaño de muestra, plataforma y periodo.
-4. **Lista cerrada.** Un evento o un valor nuevo es una fila nueva en este archivo, aprobada en un
-   PR. Nadie llama a Firebase desde una pantalla: todo pasa por
+4. **Lista cerrada.** Un evento o un valor nuevo es una fila nueva en este archivo o en el de B25-1,
+   aprobada en un PR. Nadie llama a Firebase desde una pantalla: todo pasa por
    `rinde-mobile/lib/core/analytics`.
 
 ---
@@ -49,7 +50,7 @@ que la persona escribió.
 |---|---|---|
 | `pantalla` | Uno de la lista de la sección 2.1 | Saber dónde pasó |
 | `leccion_id` | `L01` … `L35` (dos dígitos, siempre con `L` mayúscula) | Qué lección |
-| `metodo` | Los que diga la fila del evento (sección 5). En 1.0: `texto`, `voz`, `rapido`, `google`, `correo` | Cómo lo hizo |
+| `metodo` | Los que diga la fila del evento. En la sección 5: `texto`, `voz`, `rapido`, `google`, `correo`. Los de presupuesto, ahorro, deuda y agente, en `docs/contratos/eventos.md` §1 | Cómo lo hizo |
 | `paso` | Número entero de `1` a `20` | En qué paso de un recorrido va |
 | `resultado` | Exactamente `si` o `no` (en minúscula y sin tilde) | Si acertó, si le sirvió o si confía en la cifra |
 | `version_app` | La versión de la app, p. ej. `1.0.0+12` | Separar versiones |
@@ -65,10 +66,12 @@ de hasta 100 caracteres; máximo 25 parámetros por evento.
 
 ### 2.1 Valores de `pantalla`
 
-Salen de `rinde-mobile/lib/app/routes.dart` (revisado el 11-dic-2026, main en `2fbd52c`). Regla: se
+Salen de `rinde-mobile/lib/app/routes.dart` (revisado el 28-dic-2026, main en `12d0b62` más la ruta de E0-10). Regla: se
 quita `/app/`, los `/` y `-` pasan a `_`, los parámetros de la consulta (`?tipo=…`, `?lado=…`,
 `?mes=…`) se ignoran y **todo id o código se cambia por `detalle`**, para que nunca viaje un id. La
-lista de abajo es la que manda: `track()` la usa como un conjunto cerrado.
+lista de abajo es la que manda: `track()` y `screen()` la usan como un conjunto cerrado. Tres valores
+no siguen la regla y están escritos aparte en la app: `inicio`, `vacas_unirse` y
+`transacciones_editar`.
 
 | Valor | Ruta |
 |---|---|
@@ -108,12 +111,16 @@ lista de abajo es la que manda: `track()` la usa como un conjunto cerrado.
 | `transacciones_exportar` | `/app/transacciones/exportar` |
 | `renta` | `/app/renta` |
 | `liquidez` | `/app/liquidez` |
+| `lecciones_detalle` | `/app/lecciones/{id}` (E0-10; no dice cuál lección) |
 
-Las pantallas sin sesión (`/arranque`, `/bienvenida`, `/login`, `/registro`, `/recuperar`) no
-tienen valor: ahí todavía no hay permiso leído del servidor, así que nada se envía. Cuando una
-tarjeta cree una ruta nueva (p. ej. la pantalla de lección de B11-9), agrega su valor aquí en el
-mismo PR. Mientras no exista, `rin_lesson_*` usa la pantalla donde Rin mostró la lección (por lo
-general `inicio`).
+Las pantallas sin sesión (`/arranque`, `/bienvenida`, `/bienvenida/preguntas`, `/login`, `/registro`,
+`/recuperar`) no
+tienen valor: ahí todavía no hay permiso leído del servidor, así que nada se envía. Tampoco lo tiene
+`/app/guardar` («Guardar en mi cuenta»), que es del invitado y no ha dado permiso. Cuando una tarjeta
+cree una ruta nueva, agrega su valor aquí el mismo día; una prueba de la app
+(`test/core/analytics/screen_observer_test.dart`) falla si una ruta de `/app` no está en la lista de
+la app. En `rin_lesson_offered`, `pantalla` es donde Rin mostró la lección (por lo general `inicio`),
+no `lecciones_detalle`.
 
 ---
 
@@ -134,7 +141,8 @@ evento completo.
 | `perfil` | El perfil interno (estable, por organizar, prioritario) y la etapa (semilla, mixta, comportamiento) |
 | `respuesta` | Las respuestas de la bienvenida y de las preguntas de las lecciones |
 
-Además, la capa rechaza de la misma forma cualquier nombre de evento que no esté en la sección 5 y
+Además, la capa rechaza de la misma forma cualquier nombre de evento que no esté en la sección 5 ni en
+`docs/contratos/eventos.md` y
 cualquier valor que no esté en la lista cerrada de su parámetro (sección 2 y 2.1). Así, un monto
 escondido en `pantalla` tampoco pasa.
 
@@ -251,7 +259,8 @@ se envían a Firebase en 1.0**: su meta se mide en el servidor sobre cuentas ver
 | `onboarding_completed` | Ocurre antes del permiso | Servidor, sobre cuentas verificadas: Finalización de la bienvenida, meta ≥75 % |
 | `first_value_delivered` | La cifra sale justo **después** de crear la cuenta, cuando el servidor devuelve el primer paso (B04-1 §1, paso 6). Es el mismo momento en que se confirma el permiso, así que en Firebase no se sabría si la capa ya estaba encendida; se mide solo en el servidor para no depender de ese orden | Servidor, sobre cuentas verificadas |
 
-Cómo calcula el servidor esas cifras lo define B25-1 junto con el panel CEO (B25-4).
+Cómo calcula el servidor esas cifras está en `docs/contratos/eventos.md` §6 y §7.1 (B25-1); las muestra el
+panel CEO (B25-4).
 
 Estos sí salen, con la regla de la sección 4:
 
@@ -313,20 +322,25 @@ Firebase («después», «no es así») se quedan solo en la base.
 | `movements_reviewed` | Revisa sus movimientos (abre la lista y la recorre) | `pantalla` | **North Star** | Una vez por día |
 | `monthly_review_completed` | Termina la revisión del mes | — | Hábito mensual | Una vez por mes |
 
-La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed`, que entran con B25-1
-(grupos Deuda y Métodos). Hasta entonces se reporta con los dos eventos de Valor y se dice así.
+La North Star de §7 también cuenta `debt_plan_reviewed` y `budget_reviewed` (`docs/contratos/eventos.md`
+§2, §3 y §7.2). Mientras la app no envíe los cuatro, se reporta con los que haya y se dice cuáles son.
 
 ### 5.5 `screen_view`
 
 `screen()` envía el evento estándar `screen_view` solo con `pantalla` (valores de la sección 2.1).
+Lo manda un observador de la navegación (E0-10): uno por cada cambio de pantalla, también al volver
+atrás. Cambiar solo la consulta (`?lado=…`), abrir una hoja o refrescar la sesión no cuenta. La
+pantalla que estaba abierta antes de encenderse la capa no se manda después (sección 1, regla 2).
+Al leer los datos: `inicio` es la ruta `/app`, que también muestra la carga antes de la bienvenida, y
+sale contado de menos, porque suele estar abierta antes de leer el permiso.
 No está en la tabla de §7; sirve para ver qué pantallas nadie usa. David lo aprobó el 11-dic; va
 salvo que Nicolás diga lo contrario. Si se cae, `screen()` queda como función vacía y no se envía
 nada.
 
-### 5.6 Lo que queda para B25-1 (S3)
+### 5.6 Métodos, Deuda, Agente y Premium (B25-1)
 
-Métodos, Deuda, Agente y Comercial (§7) los agrega B25-1 en `docs/contratos/eventos.md`, con
-numerador, denominador y ventana de cada meta. Deben respetar las secciones 1 a 4 de este documento.
+Los 34 eventos de esos grupos están en `docs/contratos/eventos.md`, con el numerador, el denominador y la
+ventana de cada meta de la beta. Respetan las secciones 1 a 4 de este documento.
 `premium_demo_completed` sale de la meta «Descubrir Premium», que se mide solo con
 `premium_offer_selected` (sección 8).
 
@@ -380,7 +394,7 @@ de Firebase solo para QA.
 
 | Tema | Estado |
 |---|---|
-| `premium_demo_completed` | **Decidido (11-dic):** sale de la meta «Descubrir Premium», que se mide solo con `premium_offer_selected`. Si algún día hay una demo de Premium, B25-1 lo agrega al grupo Comercial |
+| `premium_demo_completed` | **Decidido (11-dic):** sale de la meta «Descubrir Premium», que se mide solo con `premium_offer_selected`. Si algún día hay una demo de Premium, se agrega en `docs/contratos/eventos.md` |
 | Dónde se guarda el permiso | **Decidido** en E0-15 V1.1: `PUT /api/v1/users/me/data-consent`; la app lo lee de `GET /api/v1/users/me` |
 | Eventos antes del permiso | **Decidido** en E0-15 V1.1 (PD5): no salen ni se guardan en cola; la bienvenida se mide en el servidor (sección 5.1) |
 | `metodo = apple` | **Fuera del allowlist** hasta que la app tenga «Iniciar sesión con Apple». Ese PR lo agrega aquí |

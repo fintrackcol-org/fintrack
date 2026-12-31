@@ -1,0 +1,104 @@
+{
+  "id": "L02",
+  "version": 1,
+  "idioma": "es",
+  "pilar": "deuda",
+  "titulo": "¿Qué pago primero?",
+  "duracion_s": 90,
+  "senales_requeridas": ["S12", "S14"],
+  "etapa_minima": 0,
+  "exclusiones": [
+    "El orden del ejercicio vale solo para las fechas de ese ejemplo: no es una regla para todos",
+    "«Primero el techo y los servicios» es un consejo aprobado por David el 30-dic-2026, no una norma",
+    "La tasa es opcional («si lo sabes»): la app todavía no la pide"
+  ],
+  "rin": {
+    "emocion": "pensativo",
+    "gesto": "asentir"
+  },
+  "concepto": {
+    "texto": "Cuando no alcanza para todo, primero va lo que más te complica si se atrasa."
+  },
+  "condicion": {
+    "regla": "alguna",
+    "por_que": {
+      "S12": "Tienes dos o más deudas sin saldar, entre lo que anotaste en «Debo» y tus tarjetas con saldo pendiente.",
+      "S14": "Con lo que anotaste, la plata que tienes no alcanza para los pagos que vienen."
+    }
+  },
+  "explicacion": [
+    "Mira dos cosas de cada pago: cuándo vence y qué pasa si te atrasas. Suele ir primero lo que te puede dejar sin techo, sin servicios o sin transporte para trabajar o estudiar.",
+    "Entre deudas, mira cuál vence antes y, si lo sabes, cuál cobra más interés. Si debes lo mismo en dos, en iguales condiciones, la de tasa más alta genera más intereses. Compara tasas del mismo período: las dos al mes o las dos al año.",
+    "Si no vas a alcanzar con un pago, habla antes de la fecha con quien te lo cobra y pregunta si pueden acordar otra forma de pagar. No siempre aceptan, pero así sabes con qué cuentas."
+  ],
+  "ejercicio": {
+    "tipo": "ordenar",
+    "pregunta": "Un ejemplo: hoy entró plata, pero no alcanza para los tres pagos. ¿En qué orden los pones?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Tarjeta de crédito: vence en 20 días"
+      },
+      {
+        "id": "b",
+        "texto": "Arriendo: vence hoy y no te dan más plazo"
+      },
+      {
+        "id": "c",
+        "texto": "Recibo de la luz: vence en 5 días y la pueden cortar"
+      }
+    ],
+    "orden_correcto": ["b", "c", "a"]
+  },
+  "retroalimentacion": {
+    "acierto": "Eso es. El arriendo vence hoy y no da espera, y la luz sigue en pocos días. Para la tarjeta todavía queda tiempo. Con otras fechas, el orden puede cambiar.",
+    "desacierto": "Casi. Aquí va primero el arriendo, que vence hoy y no da espera; luego la luz, que vence en 5 días, y después la tarjeta. Con otras fechas, el orden puede cambiar."
+  },
+  "accion": {
+    "texto": "Ver los pagos por fecha",
+    "ruta": "/app/calendario",
+    "hecha_cuando": "abrir"
+  },
+  "seguimiento": {
+    "dias": 7,
+    "pregunta": "Se te juntan dos pagos y no alcanza para los dos. ¿Qué miras para decidir cuál va primero?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Cuál anoté primero"
+      },
+      {
+        "id": "b",
+        "texto": "Cuándo vence cada uno y qué pasa si me atraso"
+      }
+    ],
+    "correcta": "b"
+  },
+  "comprension": {
+    "pregunta": "No vas a alcanzar a pagar una deuda. ¿Cuándo hablas con quien te prestó?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Antes de la fecha"
+      },
+      {
+        "id": "b",
+        "texto": "Cuando ya se venció"
+      },
+      {
+        "id": "c",
+        "texto": "Cuando me llamen a cobrar"
+      }
+    ],
+    "correcta": "a",
+    "acierto": "Así es. Antes de la fecha todavía puedes proponer otra forma de pagar, aunque no siempre la acepten.",
+    "desacierto": "Mejor antes de la fecha: todavía puedes proponer otra forma de pagar, aunque no siempre la acepten."
+  },
+  "fuentes": [
+    {
+      "titulo": "Función Pública: Ley 820 de 2003, artículo 22",
+      "url": "https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=8738",
+      "revisada": "2026-12-30"
+    }
+  ]
+}

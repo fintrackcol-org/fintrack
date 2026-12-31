@@ -1,0 +1,104 @@
+{
+  "id": "L01",
+  "version": 1,
+  "idioma": "es",
+  "pilar": "deuda",
+  "titulo": "Pagar una parte también cuenta",
+  "duracion_s": 60,
+  "senales_requeridas": ["S10"],
+  "etapa_minima": 0,
+  "exclusiones": ["Pago acordado con el acreedor: es un falso positivo conocido"],
+  "rin": {
+    "emocion": "pensativo",
+    "gesto": "asentir"
+  },
+  "concepto": {
+    "texto": "Lo que queda sin pagar puede seguir sumando intereses."
+  },
+  "condicion": {
+    "regla": "alguna",
+    "por_que": {
+      "S10": "Pagaste una parte de {origen_nombre}: {abonado} de {total}. Faltan {falta}."
+    }
+  },
+  "explicacion": [
+    "Pagar una parte baja lo que debes. Eso ya es un avance.",
+    "Lo que falta sigue pendiente. Si tu deuda cobra intereses, se calculan sobre eso. Y si fue menos del mínimo, también pueden cobrarte mora.",
+    "Cuando se paga solo el mínimo mes a mes, la deuda dura más y termina costando más."
+  ],
+  "ejercicio": {
+    "tipo": "prediccion",
+    "pregunta": "Dos personas deben lo mismo, con la misma tasa de interés y sin compras nuevas. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "La que paga el mínimo"
+      },
+      {
+        "id": "b",
+        "texto": "La que paga más"
+      },
+      {
+        "id": "c",
+        "texto": "Las dos al tiempo"
+      }
+    ],
+    "correcta": "b"
+  },
+  "retroalimentacion": {
+    "acierto": "Eso es. Cada peso de más baja la deuda y los intereses que vienen.",
+    "desacierto": "Termina primero la que paga más: debe menos cada mes y le cobran menos intereses."
+  },
+  "accion": {
+    "texto": "Ver lo que falta",
+    "ruta": "{origen_ruta}",
+    "hecha_cuando": "abrir"
+  },
+  "seguimiento": {
+    "dias": 7,
+    "pregunta": "Si una deuda cobra intereses y pagas solo una parte, ¿sobre qué se calculan?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "Sobre lo que falta por pagar"
+      },
+      {
+        "id": "b",
+        "texto": "Sobre lo que ya pagaste"
+      }
+    ],
+    "correcta": "a"
+  },
+  "comprension": {
+    "pregunta": "¿Qué pasa si pagas solo el mínimo todos los meses?",
+    "opciones": [
+      {
+        "id": "a",
+        "texto": "La deuda se acaba más rápido"
+      },
+      {
+        "id": "b",
+        "texto": "Pagas más intereses en total"
+      },
+      {
+        "id": "c",
+        "texto": "No cambia nada"
+      }
+    ],
+    "correcta": "b",
+    "acierto": "Así es. La deuda dura más y cuesta más.",
+    "desacierto": "Pagas más intereses en total, porque la deuda dura más tiempo."
+  },
+  "fuentes": [
+    {
+      "titulo": "El Espectador: cómo leer la factura de la tarjeta de crédito",
+      "url": "https://www.elespectador.com/economia/como-leer-la-factura-de-la-tarjeta-de-credito-article-753275/",
+      "revisada": "2026-12-30"
+    },
+    {
+      "titulo": "Portafolio: consecuencias de pagar menos del mínimo de la tarjeta de crédito",
+      "url": "https://www.portafolio.co/economia/finanzas/cuidado-pagar-menos-del-minimo-en-su-tarjeta-de-credito-trae-consecuencias-graves-641163",
+      "revisada": "2026-12-30"
+    }
+  ]
+}

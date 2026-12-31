@@ -400,3 +400,247 @@ ordenar sus gastos»). Esta entrega queda pendiente de confirmación legal.
 - `dias_hasta_ingreso` sale de los días de pago del perfil, no de `fuentes_ingreso`.
 - El perfil interno no se muestra en la app, pero se entrega explicado si la persona lo pide por la Ley 1581 (pendiente de confirmación legal).
 - S10 de la beta con cuentas a cuotas y tarjetas (decisión de David, 26-dic-2026); S15 de la beta solo por lo declarado.
+
+---
+
+## 13. Catálogo de señales, parte 1: las 7 prioritarias
+
+Tarjeta **B19-1** · Sprint S4 · Dueño: Julián · Revisa: Felipe
+
+Una ficha por cada señal marcada «P» en el catálogo v3.3 (§2): S01, S02, S04, S10, S12, S14 y S15. Sirve para
+programarlas sin adivinar. **La ventana, el mínimo, la columna y el archivo salen de la sección 4.** Si una
+ficha y la sección 4 no coinciden, manda la sección 4.
+
+**Cómo leer las fichas**
+
+- **Vacía** es `NULL`: no se sabe. Cero y `false` quieren decir que se midió y dio eso. S10 y S12 nunca quedan
+  vacías, porque para ellas «no tiene deudas» es una respuesta.
+- **30 días** son hoy y los 29 anteriores, por `fecha` y en el día local de la persona.
+- **Confianza** es una guía de B19-1 para leer los falsos positivos. No es una columna ni cambia qué sale.
+  *Alta:* lo dijo o lo registró la persona. *Media:* es una cuenta exacta, pero falla si falta un dato.
+  *Baja:* deduce un hábito a partir de un patrón.
+- **Los casos** usan las personas de `ml/simulador/esperado.json` (semilla 42). Las cifras son inventadas.
+- **«Pendiente»** es algo que hoy no tiene tarjeta o decisión. Están reunidos en la sección 13.9.
+
+| Señal | Confianza | Lección o acción | La programa | Estado |
+|---|---|---|---|---|
+| S01 gasto hormiga | Baja | L11 | B15-7 (S5) y B15-7c (S8b) | Lista, con la vista de P1 |
+| S02 cobro recurrente | Baja | L22 | B15-8 (S5) y B15-8c (S8b) | Falta decidir P3 |
+| S04 exceso de presupuesto | Media | Revisar el presupuesto | Ya existe en el servidor | Lista, con una diferencia en el borde (P7) |
+| S10 pago parcial | Media | L01 | B15-2a (S4) | Lista |
+| S12 varias deudas | Alta | L02, L23 y L24 | B15-2a (S4) | Lista |
+| S14 déficit | Media | L08 y L02 | El servidor, en el paso que fije B15-2a (S4) | El cálculo existe; falta fijar el paso (P4) |
+| S15 ingreso variable | Alta | L09 | B15-2a (S4) | Lista por lo declarado |
+
+### 13.1 S01 · Gasto hormiga
+
+| Campo | Definición |
+|---|---|
+| Fuente | `ml.v_hormiga` (`hormiga_n_30d`, `hormiga_acumulado_30d`), que crea B15-2a. Trae el total por persona, ya con el umbral, el mínimo y las exclusiones de esta ficha. No dice cuáles gastos son «Necesidad» (P1) |
+| Fórmula | Gastos propios con `monto` menor o igual al umbral: cuántos son (`hormiga_n_30d`) y cuánto suman (`hormiga_acumulado_30d`). El umbral es una hipótesis: hoy el servidor usa $ 20.000 (`SMALL_EXPENSE_MAX`). El umbral personal del catálogo (p25) lo deciden B15-7 y Felipe |
+| Comparación | El acumulado frente al dinero libre y al presupuesto lo agrega B15-7c. Sin un valor válido para dividir, queda solo el acumulado |
+| Ventana | 30 días |
+| Mínimo | 10 gastos propios en la ventana. Con menos, las dos columnas quedan vacías |
+| Exclusiones | Los marcados «Necesidad» (P1), los del sistema (abonos, aportes a metas y ajustes de tarjeta) y los borrados. Las compras del atajo **sí** cuentan. Si la moneda de la persona no es COP, queda vacía, porque el umbral está en pesos |
+| Confianza | Baja |
+| Falsos positivos | Pasajes y almuerzos que la persona no marcó como «Necesidad». Sin Kakeibo no se sabe: no se da por hecho que sea gusto ni necesidad |
+| Lección | L11, desde la etapa 2 y con `hormiga_n_30d` mayor o igual al mínimo que fije B15-7 (el servidor avisa desde 5) |
+| Caso simulado | Con umbral de $ 20.000: `sim-a1` da 43 compras y $ 386.200. `sim-c1` tiene 40 compras pequeñas y da 34, porque 6 son «Necesidad». `ml.v_hormiga` da lo mismo que contar los datos simulados a mano |
+| Caso vacío | 9 gastos propios en 30 días: las dos columnas en `NULL` |
+| La programa | B15-7 (S5), en `12_detectores.sql`. La prueban B15-9 (S7) y B11-11b en la app |
+
+La tarjeta B15-7 habla del mes calendario y de `n_hormiga_mes`: manda la sección 4 (30 días y `hormiga_n_30d`).
+Para comparar con el servidor, `smallExpenses` recibe la lista de gastos: basta con pasarle los mismos 30 días.
+
+### 13.2 S02 · Cobro recurrente
+
+| Campo | Definición |
+|---|---|
+| Fuente | `ml.v_gastos` (`monto`, `fecha`, `gasto_del_sistema`) y `ml.v_comercios` (`grupo`, `es_compromiso`), que crea B15-2a. Se unen por `id` (P2) |
+| Fórmula | `recurrentes_n`: cuántos cobros del mismo comercio se repiten en 2 meses seguidos con un monto a ±10 %. Contra qué monto se mide el 10 % lo fija B15-8 |
+| Ventana | 2 meses |
+| Mínimo | 2 ciclos. Con menos de 2 meses de historia queda vacía. Con historia y sin cobros repetidos da 0 |
+| Exclusiones | Lo que ya está en `compromisos`, los gastos del sistema (así los abonos a personas no parecen suscripciones) y los borrados. Obligaciones, duplicados y transferencias los separa B15-8c |
+| Confianza | Baja |
+| Falsos positivos | Servicios necesarios y **compras de todos los días** (P3): el bus o el almuerzo también se repiten a un precio parecido. Una misma descripción tampoco asegura que sea el mismo comercio |
+| Lección | L22, desde la etapa 2 y con `recurrentes_n` ≥ 1. Pide confirmar si lo usa. Nunca cancela nada ni sugiere cancelar una obligación |
+| Caso | $ 30.000 en «Plataforma de música» en noviembre y otra vez en diciembre, sin compromiso: da 1. Si ya es un compromiso con ese nombre: da 0. Dos abonos iguales a una deuda: da 0 |
+| Caso vacío | Primer gasto hace 20 días: `NULL` |
+| La programa | B15-8 (S5), en `12_detectores.sql`. La prueban B15-9 (S7) y B11-11b en la app. El simulador todavía no trae un cobro repetido a propósito |
+
+Para saber si ya es un compromiso se usa la regla de hoy de `isPaymentOf`: el nombre y la descripción,
+normalizados, son **iguales**. Ya viene aplicada en `es_compromiso`. La tarjeta B15-8 describe la anterior
+(«aparece dentro»).
+
+### 13.3 S04 · Exceso de presupuesto
+
+| Campo | Definición |
+|---|---|
+| Fuente | `presupuestos` (`categoria_id`, `mes`, `monto_limite`) y los gastos vivos de esa categoría y ese mes en `transacciones` |
+| Dónde existe | `buildBudgetStatus` en `backend/src/services/budgets.service.js`. Sale en `GET /api/v1/budgets` y en el aviso «Te pasaste», que se manda una sola vez por presupuesto y nivel (tabla `alertas`) |
+| Fórmula | Gastado ÷ presupuesto. El catálogo pide «mayor que 1». El servidor redondea el porcentaje a dos decimales y marca `exceeded_100` desde 100 y `warning_80` desde 80. Por eso no son iguales: ver «El borde del 100 %» |
+| Ventana | El mes calendario del presupuesto, no 30 días |
+| Mínimo | 1 presupuesto en ese mes. Sin presupuesto no hay señal: no es 0 % |
+| Exclusiones | Ingresos y borrados. Los gastos del sistema **sí** suman, porque el presupuesto mide todo lo que salió de la categoría |
+| Confianza | Media |
+| Falsos positivos | Presupuesto mal puesto o gasto en la categoría equivocada |
+| Acción | Revisar el presupuesto (el aviso abre `/app/presupuestos`). No tiene lección en la beta |
+| Caso | Presupuesto de $ 1.000.000: con $ 799.949 no avisa; con $ 799.950, `warning_80`; con $ 999.949, `warning_80`; con $ 999.950, $ 1.000.000 y $ 1.000.001, `exceeded_100` |
+| Caso vacío | Categoría sin presupuesto: sin alerta (`null`) |
+| La programa | Ya existe en el servidor. No tiene columna en `ml.senales` ni tarjeta que la cree, y la beta no la necesita: ninguna lección la usa |
+
+**El borde del 100 %.** Por el redondeo, el aviso «Te pasaste» sale desde el 99,995 % real, antes de llegar al
+presupuesto, y también al gastar justo el presupuesto. Según el catálogo, ninguno de los dos es exceso. Con el 80 %
+pasa lo mismo desde el 79,995 %. Aquí solo se documenta: no cambia el servidor ni sus umbrales (P7).
+
+El aviso se calcula al anotar o editar con conexión, por WhatsApp, al confirmar un pago o al ajustar una tarjeta.
+Lo que entra por la sincronización sin conexión y los abonos a deudas suman en el presupuesto, pero no avisan en
+ese momento.
+
+### 13.4 S10 · Pago parcial
+
+| Campo | Definición |
+|---|---|
+| Fuente | Cuentas a cuotas: `ml.v_reglas.pago_parcial`. Tarjetas: `ml.comportamiento.pago_parcial_tarjeta` (B15-4) |
+| Fórmula | `ml.senales.pago_parcial` = `pago_parcial OR COALESCE(pago_parcial_tarjeta, false)` |
+| Ventana | La última cuota vencida o el extracto de tarjeta vigente |
+| Mínimo | Ninguno. Nunca queda vacía: sin cuotas vencidas ni extracto vigente da `false` |
+| Exclusiones | Deudas saldadas, «Me deben», y pagos de tarjeta o tarjetas borrados. No abonar nada es atraso, no pago parcial. La cuota que vence hoy todavía no cuenta |
+| Confianza | Media |
+| Falsos positivos | Pago acordado con el acreedor, o un abono que la persona hizo y no anotó |
+| Lección | L01, desde la etapa 0. El servidor la revisa otra vez antes de entregarla (`lecciones.md` §4.2, V6) |
+| Caso simulado | `sim-c1` y `sim-c2` dan `true`. `sim-b2`, que debe una cuota y no ha abonado, da `false` |
+| Caso límite | Tarjeta con extracto vigente de $ 300.000 y $ 120.000 abonados: `true`. Sin abonos: `false` |
+| La programa | B15-2a (S4), en `13_senales.sql`. Ya la prueban `test_senales.py` (cuotas) y `test_comportamiento.py` (tarjetas) |
+
+### 13.5 S12 · Varias deudas
+
+| Campo | Definición |
+|---|---|
+| Fuente | `ml.v_reglas.n_deudas_activas`, que lee `cuentas_personales`, `tarjetas`, `transacciones` y `pagos_tarjeta` |
+| Fórmula | Cuentas «Debo» sin saldar más tarjetas vivas que deben algo. Hay señal con 2 o más |
+| Ventana | Hoy |
+| Mínimo | Ninguno. Nunca queda vacía: 0 es un valor |
+| Exclusiones | Deudas saldadas, tarjetas borradas o pagadas del todo, «Me deben» y las deudas que solo se mencionaron en la bienvenida |
+| Confianza | Alta |
+| Falsos positivos | Quien usa la tarjeta y la paga completa cada mes: entre la compra y el pago cuenta como deuda |
+| Lección | L02 desde la etapa 0. L23 desde la etapa 1. L24 desde la etapa 1 y solo con tasas |
+| Caso simulado | `sim-c2` y `sim-e2` dan 3 (dos cuentas y una tarjeta). `sim-c1` da 1: no hay señal. `sim-a1` da 0 |
+| La programa | B15-2a (S4), en `13_senales.sql`. Ya la prueba `test_senales.py` |
+
+La sección 4 dice que las tasas no existen todavía. Desde B20-17 las cuentas ya pueden guardarlas
+(`cuentas_personales.tasa_valor` y `tasa_tipo`); las tarjetas no. Cuándo sale L24 lo fija B19-4.
+
+### 13.6 S14 · Déficit
+
+| Campo | Definición |
+|---|---|
+| Fuente | `getFree` en `backend/src/services/free-number.service.js`, el mismo cálculo de `GET /api/v1/liquidity/free`. No se repite en SQL |
+| Fórmula | `ml.senales.deficit` = `true` si `free` es menor que 0, y `false` si es 0 o más |
+| Ventana | Hasta el próximo día de pago. Sin fecha fija, hasta el fin de mes (o el del mes siguiente, si faltan menos de 14 días) |
+| Mínimo | Que el servidor pueda calcular el libre. Con `missing_data` (falta el saldo, cómo le pagan o el día de pago) o con un error, queda vacía |
+| Exclusiones | Metas personales. «Apartar primero» (B17-2) no crea déficit: solo aparta hasta donde alcanza |
+| Confianza | Media |
+| Falsos positivos | Un ingreso o un saldo sin anotar |
+| Lección | L08 y L02. Es una de las tres condiciones de «pago en riesgo» (`lecciones.md` §5) |
+| Caso simulado | `sim-a1` da `true` |
+| Caso vacío | `sim-a2` y `sim-e1`, que no dijeron cómo les pagan: `NULL` |
+| La programa | El cálculo ya existe. Lo escribe el trabajo nocturno de Node, en el paso que fije B15-2a (secciones 4 y 8). `13_senales.sql` nunca toca esa columna |
+
+**Un valor viejo no cuenta como el de hoy.** Si esa noche el servidor da `missing_data` o falla, la columna debe
+quedar en `NULL`, no con lo de ayer.
+
+**El campo `deficit` de `esperado.json` no sirve para probar S14:** dice si gastó más de lo que le entró en 90
+días. Por ejemplo, `sim-e1` tiene `deficit: true` y S14 debe quedar vacía.
+
+### 13.7 S15 · Ingreso variable
+
+| Campo | Definición |
+|---|---|
+| Fuente | `ml.v_reglas.ingreso_variable`, que lee `fuentes_ingreso` (`tipo`, `frecuencia`, `activo`) y `perfiles_financieros.tipo_ingreso` |
+| Fórmula | `true` si una fuente activa es de `comisiones`, `proyectos` o `diario`, o llega de forma `irregular`, o si dijo que no tiene fecha (`sin_fecha`) |
+| Ventana | Lo que tiene declarado hoy. Los 3 meses de la sección 4 son para el cálculo por montos (P5) |
+| Mínimo | Una fuente activa o `tipo_ingreso`. Sin ninguno, queda vacía |
+| Exclusiones | Fuentes inactivas. Las transferencias propias solo importan para el cálculo por montos |
+| Confianza | Alta |
+| Falsos positivos | Alguien que cobra por proyectos, pero siempre lo mismo. Dos montos distintos no bastan para decir que varía |
+| Lección | L09, desde la etapa 0 |
+| Caso simulado | `sim-a1`, `sim-c2` y `sim-d2` dan `true`. `sim-b1` da `false` |
+| Caso vacío | `sim-a2` y `sim-e1`, que no dijeron cómo les pagan: `NULL` |
+| La programa | B15-2a (S4), en `13_senales.sql`. Ya la prueba `test_senales.py` |
+
+### 13.8 Pruebas comunes
+
+Cada tarjeta que programa una señal prueba, además de los casos de su ficha:
+
+1. **Pocos datos:** queda en `NULL`, nunca en 0 ni en `false`. S10 y S12 son la excepción de la sección 4.
+2. **Exclusiones en S01 y S02:** cinco abonos de $ 10.000, un aporte a una meta, un ajuste de tarjeta y un gasto
+   borrado no cambian el resultado. Una compra del atajo sí.
+3. **Transferencias:** `transacciones.tipo` solo tiene ingreso y gasto, así que hoy no se pueden reconocer ni
+   excluir. Las trata B15-8c.
+4. **Zona horaria:** el corte de la ventana usa el día local, con una persona a cada lado de la medianoche UTC.
+5. **Repetir la noche** no duplica filas ni cambia los valores.
+
+**«No es así» en la beta.** Se propone contar, por lección, las ofertas con `no_es_asi` ÷ las ofertas
+(`eventos-lecciones.md` §3). **Mide cuántas personas rechazan la recomendación, no los falsos positivos de la
+señal.** Alguien puede rechazar una señal cierta, y quien no responde no la está confirmando.
+
+- Se reporta solo en totales y con el número de ofertas al lado. Sin ofertas es «sin dato», no 0 %.
+- Los eventos no guardan la señal. Solo se separa por señal si se puede saber cuál originó esa oferta en su
+  momento (`ml.leccion_sugerida.senal`, `lecciones.md` §4.1). No se deduce del ID: L02 sale por S12 o por S14.
+- S04 no tiene lección, así que no se mide así.
+
+**Falsos positivos de verdad.** Se miden contra casos con respuesta conocida: los simulados y los que prueba cada
+tarjeta. Qué se hace con personas reales es P6.
+
+### 13.9 Pendientes de decidir
+
+**P1 y P2 ya están decididas:** David las aprobó el 30-dic-2026 como se proponen aquí, y B15-2a crea las dos vistas.
+Sus alternativas quedan debajo de la tabla, como registro. P3 a P7 son propuestas, no decisiones. Esta sección no
+cambia B18-2: lo que sea una excepción a ese contrato necesita que Felipe y David la aprueben.
+
+| # | Qué falta | Por qué importa | Propuesta | Decide | Antes de |
+|---|---|---|---|---|---|
+| P1 | S01 excluye «Necesidad», pero B18-2 deja el valor de Kakeibo fuera de `ml.v_gastos` y dice que ninguna señal de la beta lo necesita | B15-7 no puede cumplir su criterio. Sin la exclusión, `sim-c1` pasa de 34 a 40 | Un filtro solo para S01 que entregue el total por persona, no gasto por gasto: `ml.v_hormiga` | **Aprobada** (David, 30-dic) | B15-2a (S4) |
+| P2 | La vista no trae nada para reconocer el mismo comercio | S02 no se puede calcular | Agrupar dentro de la vista, por persona, sin sacar el texto ni una huella: `ml.v_comercios` | **Aprobada** (David, 30-dic) | B15-2a (S4) |
+| P3 | La regla de S02 no separa un cobro recurrente de una compra frecuente | Tal como está, marca de 9 a 11 candidatos en 8 de las 10 personas simuladas (corrida del 29-dic): bus, almuerzo, tinto. El simulador usa solo 11 descripciones, así que no es una tasa de error real | Evaluar en B15-8 la **regularidad**: si los cobros llegan cada cierto tiempo parecido. Si no es claro, no marcar. La regla de la sección 4 sigue igual mientras tanto | Felipe | B15-8 (S5) |
+| P4 | B18-2 ya dice que B15-2a fija el paso nocturno que escribe `deficit`. La ficha de B15-2a todavía no lo menciona | Si se pasa por alto, S14 queda vacía, y de ella dependen L02, L08 y L19 | Incluir el paso en B15-2a, antes de `15_seleccion.sql`, y probar que un fallo deja `NULL` | Felipe | B15-2a (S4) |
+| P5 | El cálculo de S15 por montos (coeficiente mayor que 0,3 en 3 meses con 3 ingresos) no está en la tarjeta de B15-6 | La sección 4 se lo asigna y la sección 12 deja la beta solo con lo declarado | Dejarlo fuera de la beta. Mientras se decide, vale lo declarado | Felipe | B15-6 (S4) |
+| P6 | El catálogo manda contar los falsos positivos en B18-10a, pero esa tarjeta mide otra cosa: si la gente anota menos | Nadie los mediría | Sumar el rechazo de 13.8 a las métricas de la beta, con ese nombre, y decidir si se hace una revisión voluntaria de casos | Felipe con César | La beta (5-mar) |
+| P7 | S04 no avisa en el mismo punto que pide el catálogo | El aviso puede decir «Te pasaste» sin haberse pasado | Decidir si S04 usa la alerta del servidor tal como está o la regla del catálogo | Felipe y David | Antes de usar S04 en una lección |
+
+**Alternativas de P1**
+
+| Opción | Qué deja ver | Comentario |
+|---|---|---|
+| **Total por persona (aprobada).** La vista filtra adentro y entrega solo cuántos gastos y cuánto suman | Lo mismo que S01 ya guarda en `ml.senales` | No muestra el grupo de ningún gasto. El umbral queda dentro de la vista. Quien lea también `ml.v_gastos` a veces lo podría deducir restando: por eso solo la lee el trabajo nocturno |
+| Una vista aparte con los gastos que entran en S01 | Comparada con `ml.v_gastos`, deja saber cuáles son «Necesidad» | Protege menos de lo que parece |
+| Una columna `es_necesidad` en `ml.v_gastos` | Si cada gasto es «Necesidad» | Es un dato sensible por gasto y una excepción clara al contrato |
+| Dejar S01 sin esa exclusión | Nada nuevo | Se aparta del catálogo y cuenta necesidades como gasto hormiga |
+
+Con cualquiera, un gasto sin Kakeibo se trata como «no se sabe», y el dato no se usa para entrenar ni se muestra al
+equipo.
+
+**Alternativas de P2**
+
+| Opción | Qué deja ver | Comentario |
+|---|---|---|
+| **Número de grupo por persona (aprobada).** La vista normaliza la descripción adentro y entrega un número que solo sirve para esa persona | Qué gastos de una persona se parecen entre sí | No sale el texto y no se puede cruzar entre personas. Sigue siendo un dato personal |
+| Huella con clave (HMAC), distinta por persona | Lo mismo, y se mantiene de un día a otro | Hay que guardar la clave fuera del alcance de quien lee `ml` |
+| Huella simple (`md5` de la descripción) | El texto, para quien pruebe palabras comunes, y qué personas compran en el mismo sitio | **No es anonimizar.** No se recomienda |
+| Un identificador de comercio | El comercio | Hoy no existe en `transacciones`. Solo las compras del atajo traen el nombre (`pagos_por_confirmar.comercio`) |
+
+Ninguna resuelve los alias: el mismo comercio con dos nombres queda en dos grupos.
+
+**Casos para decidir P3.** Cobro mensual, quincenal y semanal; precio que cambia; cobro duplicado o devuelto; cobro
+que llega tarde; dos cobros legítimos el mismo mes; bus o almuerzo frecuentes; y el mismo comercio con otro nombre.
+Exigir exactamente un cobro al mes deja por fuera varios de ellos.
+
+### 13.10 Las otras 13 señales
+
+Parte 2: B19-1b (S8d). S03 gasto acelerado, S05 concentración poscobro, S06 patrón semanal, S07 compras poco
+satisfactorias declaradas, S08 imprevistos, S09 gastos futuros sin reserva, S11 dependencia del crédito, S13
+intereses y comisiones, S16 ingreso extraordinario, S17 inflación del estilo de vida, S18 metas sin aportes, S19
+diferencia entre estimación y registro, y S20 gasto de alto valor personal.
+
+S18 ya tiene ventana, mínimo y columna en la sección 4, porque la usa L19. Su ficha también va en la parte 2.

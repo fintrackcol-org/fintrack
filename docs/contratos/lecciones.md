@@ -211,7 +211,7 @@ puede llamar «Prioritaria» a su tarjeta.
   ],
   "ejercicio": {
     "tipo": "prediccion",
-    "pregunta": "Dos personas deben lo mismo, con intereses. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
+    "pregunta": "Dos personas deben lo mismo, con la misma tasa de interés y sin compras nuevas. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
     "opciones": [
       { "id": "a", "texto": "La que paga el mínimo" },
       { "id": "b", "texto": "La que paga más" },
@@ -252,12 +252,12 @@ puede llamar «Prioritaria» a su tarjeta.
     {
       "titulo": "El Espectador: cómo leer la factura de la tarjeta de crédito",
       "url": "https://www.elespectador.com/economia/como-leer-la-factura-de-la-tarjeta-de-credito-article-753275/",
-      "revisada": "2026-12-28"
+      "revisada": "2026-12-30"
     },
     {
-      "titulo": "Bancolombia: qué es el pago mínimo de la tarjeta de crédito",
-      "url": "https://www.bancolombia.com/centro-de-ayuda/preguntas-frecuentes/pago-minimo-tarjeta-credito",
-      "revisada": "2026-12-28"
+      "titulo": "Portafolio: consecuencias de pagar menos del mínimo de la tarjeta de crédito",
+      "url": "https://www.portafolio.co/economia/finanzas/cuidado-pagar-menos-del-minimo-en-su-tarjeta-de-credito-trae-consecuencias-graves-641163",
+      "revisada": "2026-12-30"
     }
   ]
 }
@@ -305,7 +305,7 @@ Persona simulada. **Las cifras y el nombre son inventados.**
     ],
     "ejercicio": {
       "tipo": "prediccion",
-      "pregunta": "Dos personas deben lo mismo, con intereses. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
+      "pregunta": "Dos personas deben lo mismo, con la misma tasa de interés y sin compras nuevas. Una paga siempre el mínimo y la otra paga más. ¿Quién termina primero?",
       "opciones": [
         { "id": "a", "texto": "La que paga el mínimo" },
         { "id": "b", "texto": "La que paga más" },
@@ -337,12 +337,12 @@ Persona simulada. **Las cifras y el nombre son inventados.**
       {
         "titulo": "El Espectador: cómo leer la factura de la tarjeta de crédito",
         "url": "https://www.elespectador.com/economia/como-leer-la-factura-de-la-tarjeta-de-credito-article-753275/",
-        "revisada": "2026-12-28"
+        "revisada": "2026-12-30"
       },
       {
-        "titulo": "Bancolombia: qué es el pago mínimo de la tarjeta de crédito",
-        "url": "https://www.bancolombia.com/centro-de-ayuda/preguntas-frecuentes/pago-minimo-tarjeta-credito",
-        "revisada": "2026-12-28"
+        "titulo": "Portafolio: consecuencias de pagar menos del mínimo de la tarjeta de crédito",
+        "url": "https://www.portafolio.co/economia/finanzas/cuidado-pagar-menos-del-minimo-en-su-tarjeta-de-credito-trae-consecuencias-graves-641163",
+        "revisada": "2026-12-30"
       }
     ]
   }
