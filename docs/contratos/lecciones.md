@@ -6,7 +6,8 @@
 | **Escriben contenido** | Julián: B11-2a (L01, L02 y L05), B11-2b (L08, L09 y L19), B11-3 (L11 y L22), B22-1 (L25) y B19-3 (L23 y L24) |
 | **Lo programan** | B11-5, B11-6a y B11-6b (servidor, Felipe) · B11-8a en adelante (pantallas, César) · B10-4c (tarjeta de Rin, Julián) |
 | **Aprueban** | David, Nicolás y César |
-| **Estado** | V1.0 · Propuesta. Queda vigente cuando los tres aprueban y se fusiona su PR |
+| **Estado** | V1.1 · Propuesta. Queda vigente cuando los tres aprueban y se fusiona su PR |
+| **Qué cambió en la V1.1** | Sección 6, con la revisión de Nicolás: el aviso de la próxima tarjeta (`cardNext`) ya no calla a Rin, y Rin espera a que el Inicio termine de cargar |
 
 Una **lección** es una explicación de 30 a 90 segundos que Rin ofrece cuando algo pasa con la plata de la
 persona. Este contrato fija cómo es por dentro (un archivo JSON), cómo la entrega el servidor y cuándo sale
@@ -403,7 +404,7 @@ de planificación, pero responde justo a que la plata no alcanza (`senales.md` �
   lección y decide el Inicio (sección 6).
 - **Es la única definición para elegir la lección.** Suma el saldo bajo cero a la de `senales.md` §6, y la
   noche también lo mira, solo para filtrar: `deficit` se sigue escribiendo igual. La R1 de `estados-rin.md`
-  solo decide la cara de Rin; su versión 0.8 ya dice lo mismo que esta sección.
+  solo decide la cara de Rin; desde su versión 0.8 dice lo mismo que esta sección.
 - **La app vuelve a pedir la lección** cuando cambian los datos del Inicio o el día. Así no queda en pantalla
   una que ya no toca. Antes de pedirla, envía los eventos que tenga en cola.
 
@@ -411,17 +412,36 @@ de planificación, pero responde justo a que la plata no alcanza (`senales.md` �
 
 ## 6. Prioridad en el Inicio
 
-**Aviso, después invitación y después Rin.** Sale una cosa a la vez, con una excepción: el acceso a Mi plata.
+**Aviso, después invitación y después Rin.** Sale una cosa a la vez, con dos excepciones: el aviso de la próxima
+tarjeta y el acceso a Mi plata. Con esas dos, Rin sale debajo. Gana la
+primera fila que se cumple.
 
 | # | Lo que hay en el Inicio | Qué se ve | ¿Sale Rin? |
 |---|---|---|---|
-| 1 | Un aviso (`HomeNoticeCard`) | El aviso | No |
-| 2 | La invitación (`MoneyInviteCard`) | La invitación | No. B10-4c agrega esta condición: hoy `RinCard` solo mira el aviso |
-| 3 | El acceso a Mi plata (`MoneySetupLink`) | El acceso y, **debajo**, la tarjeta de Rin | Sí |
-| 4 | Nada de lo anterior | La tarjeta de Rin | Sí |
+| 1 | Un aviso que calla a Rin: `cardLate`, `budgetExceeded`, `cardSoon` o `budgetWarning` | El aviso | No |
+| 2 | El aviso de la próxima tarjeta (`cardNext`) | El aviso y, **debajo**, la tarjeta de Rin | Sí |
+| 3 | La invitación (`MoneyInviteCard`) | La invitación | No. B10-4c agrega esta condición: hoy `RinCard` solo mira el aviso |
+| 4 | El acceso a Mi plata (`MoneySetupLink`) | El acceso y, **debajo**, la tarjeta de Rin | Sí |
+| 5 | Nada de lo anterior | La tarjeta de Rin | Sí |
+
+**Por qué `cardNext` no calla a Rin.** Sale siempre que alguien debe en una tarjeta, no ha cubierto el pago y
+faltan más de 3 días, aunque ya haya abonado una parte. Es justo el caso de L01: si callara a Rin, esa lección
+nunca saldría por una tarjeta. Los otros cuatro sí lo callan, porque piden atención ya. Por eso, L01 de una
+tarjeta sale mientras falten más de 3 días y ningún presupuesto avise.
 
 El acceso a Mi plata es un enlace pequeño y puede quedarse muchos días. Si callara a Rin, quien no ha
 completado su plata nunca vería una lección, y a esa persona le sirven.
+
+**Rin espera a que el Inicio termine de cargar.** No sale hasta que hayan llegado bien los datos que deciden si le
+toca: el perfil, el plan, la cifra libre (si la hay), los totales del mes, **las tarjetas y los presupuestos**.
+
+- Si uno está cargando por primera vez o su último intento falló, Rin no sale.
+- Al recargar el Inicio con todo ya cargado, Rin no parpadea: valen los últimos datos buenos hasta que lleguen
+  los nuevos.
+- `ofrecida` se manda cuando la tarjeta de Rin se ve, nunca durante la espera. Si no, Rin podría aparecer un
+  segundo, taparse con un aviso y descansar 30 días (T3) sin que nadie lo leyera.
+- Hoy la app no distingue «no hay aviso» de «las tarjetas o los presupuestos no han llegado, o fallaron»: en los
+  dos casos `notice` es `null`. B10-4c agrega ese dato a `HomeView`.
 
 **Rin tampoco sale** si está silenciado, sin conexión, con datos viejos o con error, con la cuenta sin
 movimientos, o si **falta el saldo**. La cara y el texto de cada caso están en `estados-rin.md` §2.
@@ -461,6 +481,10 @@ el evento siga en cola y el servidor todavía mande una. Se borra con la cuenta,
 - La respuesta no trae `senales_requeridas`, `etapa_minima`, `exclusiones`, `condicion` ni `seguimiento`, y
   todos los marcadores entregados tienen valor.
 - 401 sin token. Una persona nunca recibe cifras de otra.
+- En la app, los cinco avisos: solo con `cardNext` sale Rin, debajo. Con una tarjeta a 4 días y un abono parcial
+  sale L01; a 3 días, no.
+- En la app, con las tarjetas o los presupuestos cargando o con error, Rin no sale ni se manda `ofrecida`. Si
+  después llega un aviso que lo calla, tampoco. Al recargar con todo ya cargado, no parpadea.
 - En la app: cada fila de la tabla del Inicio, un campo y un `tipo` de ejercicio desconocidos, y «Después» sin
   conexión: la tarjeta no reaparece al recargar.
 
@@ -475,5 +499,7 @@ el evento siga en cola y el servidor todavía mande una. Se borra con la cuenta,
 | El servidor llena las cifras y filtra | La app no calcula plata, y la regla queda en un solo lugar | Mandar las señales a la app |
 | Se entrega la misma lección todo el día | Recargar no debe hacerla desaparecer | Vacío desde la segunda llamada |
 | Rin sale debajo del acceso a Mi plata | El acceso puede quedarse semanas | Tratarlo como un aviso |
+| `cardNext` no calla a Rin | Sale casi todo el mes a quien debe en una tarjeta, y taparía L01 | Que todo aviso calle a Rin |
+| Rin espera a que cargue el Inicio | Verse un segundo contaría como `ofrecida` y lo haría descansar 30 días | Mostrarlo apenas llegue la lección |
 | `asentir` en L02 por ahora | `senalar` está en la lista de gestos, pero todavía no hace nada | Portar el gesto antes de la beta |
 | Las 9 partes con nombre propio | La prueba puede revisar que no falte ninguna | Una lista libre de pantallas |
