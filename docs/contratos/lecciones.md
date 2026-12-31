@@ -436,16 +436,17 @@ toca: el perfil, el plan, la cifra libre (si la hay), los totales del mes, **las
 
 - Si uno está cargando por primera vez, Rin no sale. Al cambiar el día o la sesión se espera igual, porque la app
   suelta los datos anteriores.
-- Si el último intento de uno falló, Rin no sale hasta que uno salga bien.
+- Si el último intento de uno falló, Rin no sale hasta que ese dato cargue bien.
 - Al recargar el Inicio con todo ya cargado, Rin sigue si ya se veía. Si no se veía, espera a que termine.
 - `ofrecida` se manda cuando la tarjeta de Rin se ve, nunca durante la espera. Si no, Rin podría aparecer un
   segundo, taparse con un aviso y descansar 30 días (T3) sin que nadie lo leyera.
 - Hoy la app no distingue «no hay aviso» de «las tarjetas o los presupuestos no han llegado, o fallaron»: en los
-  dos casos `notice` es `null`. B10-4c lo revisa en `rinHomeOfferProvider`, donde ya van las otras condiciones.
+  dos casos `notice` es `null`. B10-4c lo revisa en `rinHomeOfferProvider`, donde irán las otras condiciones de esa tarjeta.
 
-**Lo que ya está hecho y cambia:** solo la línea de `RinCard` en `home_screen.dart` (B10-4b) y la fila E4 de
-`rinStateFor` (B10-3), que hoy callan a Rin con cualquier aviso. Lo hace B10-4c, con el visto bueno de Nicolás, y
-pone al día `RIN_EN_MOBILE.md` (B10-6). El saludo de la cuenta vacía queda como está.
+**Lo que ya está programado y cambia por el aviso:** la línea de `RinCard` en `home_screen.dart` (B10-4b) y la fila
+E4 de `rinStateFor` (B10-3), que hoy callan a Rin con cualquier aviso. Aparte va lo de `HeroMissing`, más abajo.
+Todo lo hace B10-4c, con el visto bueno de Nicolás, y pone al día `RIN_EN_MOBILE.md` (B10-6). El saludo de la cuenta
+vacía queda como está.
 
 **Rin tampoco sale** si está silenciado, sin conexión, con datos viejos o con error, con la cuenta sin
 movimientos, o si **falta el saldo**. La cara y el texto de cada caso están en `estados-rin.md` §2.

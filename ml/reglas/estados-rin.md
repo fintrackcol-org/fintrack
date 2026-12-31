@@ -4,8 +4,9 @@ Tarjeta **B10-2** · Sprint S1 · Dueño: Julián
 
 **Versión:** 0.9, para aprobar · **Fecha:** 30-dic-2026 · **Aprueba: Felipe**
 
-**Qué cambió en la 0.9:** el aviso de la próxima tarjeta (`cardNext`) ya no calla a Rin (E4, C3, C17 a C19), y Rin
-no ofrece nada hasta que el Inicio termine de cargar, con tarjetas y presupuestos (O1). Igual que B11-1 §6.
+**Qué cambió en la 0.9:** el aviso de la próxima tarjeta (`cardNext`) ya no calla a Rin, salvo con la cuenta vacía (E4, C3,
+C17 a C19). Rin no ofrece nada hasta que el Inicio termine de cargar, con tarjetas y presupuestos (O1). Igual que
+B11-1 §6.
 
 **Qué cambió en la 0.8:** quedó igual que el contrato B11-1. Con un pago en riesgo también sale L08, el servidor
 usa la definición de B11-1 §5, y si falta un dato pero se sabe el saldo, Rin ya no calla.
