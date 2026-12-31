@@ -312,6 +312,7 @@ def test_atajo_y_cuentas_en_la_vista_de_gastos(base):
 def test_dias_sin_anotar_sale_igual_con_la_vista_de_gastos(base):
     # 11_comportamiento.sql repite la regla de ml.v_gastos hasta que B15-4b lea la vista: tienen que dar lo mismo.
     conn, esperado = base
+    conn.execute((RAIZ / "esquema" / "00_rol_y_vistas.sql").read_text(encoding="utf-8"))  # también lee ml.v_usuarios
     conn.execute((RAIZ / "sql" / "11_comportamiento.sql").read_text(encoding="utf-8"))
     filas = conn.execute(
         "SELECT c.dias_sin_anotar, (now() AT TIME ZONE u.timezone)::date - max((g.registrado_at AT TIME ZONE u.timezone)::date)"

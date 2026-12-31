@@ -52,7 +52,14 @@ docker compose exec db psql -U fintrack -d fintrack -v ON_ERROR_STOP=1 -1 -f /tm
 
 | Archivo | Qué deja |
 |---|---|
-| `11_comportamiento.sql` (B15-4) | `ml.comportamiento`: una fila por persona con `dias_sin_anotar`, `dias_hasta_ingreso` y `pago_parcial_tarjeta`. `NULL` es «no hay datos», nunca cero |
+| `11_comportamiento.sql` (B15-4) | `ml.comportamiento`: una fila por persona con `dias_sin_anotar`, `dias_hasta_ingreso` y `pago_parcial_tarjeta`; más historial, etapa y Kakeibo (B15-2a). `NULL` es «no hay datos», nunca cero |
+| `13_senales.sql` (B15-2a) | `ml.senales`: una fila por persona con las señales que disparan lecciones |
+
+El déficit no sale de aquí: lo escribe el servidor en `ml.senales`, antes de `run.py`, con el mismo cálculo de la app (desde `backend/`, con `npm ci` hecho y la misma `DATABASE_URL`):
+
+```bash
+node scripts/ml-deficit.js
+```
 
 Usa `127.0.0.1` y no `localhost`: en Windows, `localhost` tarda unos 20 segundos en cada conexión.
 

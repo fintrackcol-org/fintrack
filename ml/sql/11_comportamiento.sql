@@ -80,3 +80,36 @@ ON CONFLICT (usuario_id) DO UPDATE SET
   dias_sin_anotar = EXCLUDED.dias_sin_anotar,
   dias_hasta_ingreso = EXCLUDED.dias_hasta_ingreso,
   pago_parcial_tarjeta = EXCLUDED.pago_parcial_tarjeta;
+
+-- Historial, etapa y Kakeibo (B15-2a). La tabla ya existía: las columnas se suman, y las filas ya las dejó lo de arriba.
+ALTER TABLE ml.comportamiento
+  ADD COLUMN IF NOT EXISTS dias_historial INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS n_gastos INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS etapa INTEGER NULL, -- 0 semilla, 1 mixta, 2 comportamiento
+  ADD COLUMN IF NOT EXISTS n_kakeibo_30d INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS dias_kakeibo_30d INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS cobertura_kakeibo_30d NUMERIC(5, 4) NULL, -- marcados ÷ gastos propios, de 0 a 1
+  -- Emoción: vacías hasta que exista su permiso (nivel 3, después de la beta).
+  ADD COLUMN IF NOT EXISTS n_emocion_30d INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS dias_emocion_30d INTEGER NULL,
+  ADD COLUMN IF NOT EXISTS cobertura_emocion_30d NUMERIC(5, 4) NULL;
+
+UPDATE ml.comportamiento c SET
+  dias_historial = e.dias_historial,
+  n_gastos = e.n_gastos,
+  etapa = e.etapa,
+  n_kakeibo_30d = k.marcados,
+  dias_kakeibo_30d = k.dias,
+  cobertura_kakeibo_30d = k.marcados::numeric / k.propios
+FROM ml.v_etapas e
+LEFT JOIN (
+  SELECT g.usuario_id, count(*) AS propios, count(*) FILTER (WHERE g.tiene_kakeibo) AS marcados,
+         count(DISTINCT g.fecha) FILTER (WHERE g.tiene_kakeibo) AS dias
+  FROM ml.v_gastos g
+  JOIN ml.v_usuarios u ON u.usuario_id = g.usuario_id
+  WHERE NOT g.gasto_del_sistema
+    AND g.fecha BETWEEN (now() AT TIME ZONE u.timezone)::date - 29 AND (now() AT TIME ZONE u.timezone)::date
+  GROUP BY g.usuario_id
+  HAVING count(*) >= 8 -- con menos no se mide: NULL
+) k ON k.usuario_id = e.usuario_id
+WHERE c.usuario_id = e.usuario_id;

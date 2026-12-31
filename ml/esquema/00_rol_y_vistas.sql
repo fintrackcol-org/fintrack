@@ -217,11 +217,30 @@ REVOKE ALL ON FUNCTION ml.resumen_etapas() FROM PUBLIC;
 CREATE OR REPLACE VIEW ml.v_resumen_etapas WITH (security_barrier) AS
 SELECT r.etapa, r.personas FROM ml.resumen_etapas() r;
 
+-- Señales que disparan lecciones, una fila por persona. La crea el dueño y no la noche porque el servidor escribe
+-- `deficit` aquí: sobre una tabla de la noche, un disparador suyo correría con los permisos del servidor.
+-- Señal nueva: ALTER TABLE … ADD COLUMN IF NOT EXISTS aquí abajo; la noche no puede cambiar la tabla.
+CREATE TABLE IF NOT EXISTS ml.senales (
+  usuario_id UUID PRIMARY KEY, -- sin FK: el borrado de cuenta no debe depender de ml
+  hormiga_n_30d INTEGER NULL, -- S01, la escribe B15-7
+  hormiga_acumulado_30d NUMERIC(14, 2) NULL,
+  recurrentes_n INTEGER NULL, -- S02, la escribe B15-8
+  pago_parcial BOOLEAN NULL, -- S10
+  n_deudas_activas INTEGER NULL, -- S12
+  deficit BOOLEAN NULL, -- S14, lo escribe el servidor (backend/scripts/ml-deficit.js)
+  deficit_at TIMESTAMPTZ NULL, -- cuándo lo calculó
+  ingreso_variable BOOLEAN NULL, -- S15
+  metas_sin_aportes_30d BOOLEAN NULL, -- S18
+  debe_a_persona BOOLEAN NULL, -- L05
+  bienvenida_at TIMESTAMPTZ NULL
+);
+
 -- La noche crea sus tablas en ml (CREATE) y solo lee estas vistas. Vista nueva: agregarla aquí a mano.
 GRANT USAGE, CREATE ON SCHEMA ml TO ml_noche;
 GRANT SELECT ON ml.v_gastos, ml.v_etapas, ml.v_reglas, ml.v_hormiga, ml.v_comercios, ml.v_usuarios, ml.v_perfiles,
   ml.v_fuentes_ingreso, ml.v_compromisos, ml.v_cuentas, ml.v_abonos, ml.v_tarjetas, ml.v_pagos_tarjeta, ml.v_metas,
   ml.v_aportes, ml.v_permiso_mejorar, ml.v_retiros_permiso TO ml_noche;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ml.senales TO ml_noche;
 
 GRANT USAGE ON SCHEMA ml TO ml_lector;
 GRANT SELECT ON ml.v_resumen_etapas TO ml_lector;

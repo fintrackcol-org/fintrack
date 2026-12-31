@@ -131,8 +131,8 @@ FROM base;
 
 Tablas destino: `ml.comportamiento` (una fila por persona con datos de uso; la crea B15-4 y B15-2a le
 agrega sus columnas) y `ml.senales` (una fila por persona con las señales que disparan lecciones; la
-crea B15-2a). Archivos de `ml/sql/` en el
-orden de la sección 8.
+crea B15-2a en `ml/esquema/00_rol_y_vistas.sql`, porque el servidor también escribe en ella). Archivos de `ml/sql/`
+en el orden de la sección 8.
 
 | Señal | Columna | Tabla | Archivo | Ventana | Mínimo para no ser `NULL` | `NULL` significa | Lección |
 |---|---|---|---|---|---|---|---|
@@ -172,9 +172,10 @@ Notas:
   agrega nada: B15-2a suma las suyas con `ALTER TABLE … ADD COLUMN IF NOT EXISTS`.
 - **S14 déficit:** el dinero libre lo calcula el servidor en JavaScript (B03-2, `GET
   /api/v1/liquidity/free`), no el SQL. Para no tener dos fórmulas, el trabajo nocturno de Node lo
-  escribe en `ml.senales.deficit` (`true` si `free < 0`). `13_senales.sql` **nunca reescribe esa
-  columna** (actualiza o inserta las demás), para no borrar lo que puso el servidor. B15-2a fija
-  en qué paso de la noche se escribe.
+  escribe en `ml.senales.deficit` (`true` si `free < 0`), con la hora en `deficit_at`. Va **antes** de `run.py`:
+  `backend/scripts/ml-deficit.js`, con la credencial del servidor, porque `ml_noche` no lee `public`. Si faltan
+  datos o el cálculo de alguien falla, queda `NULL`. `13_senales.sql` **nunca calcula esa columna**: solo la vacía si
+  tiene más de 12 horas, para que el valor de ayer no pase por el de hoy.
 - **S10 pago parcial:** en cuentas a cuotas, el calendario es el mismo del servidor (`schedule()` de
   `debt-schedule.js`): en pesos (COP) las cuotas van en pesos enteros y la última absorbe la
   diferencia; la mensual cae el mismo día de cada mes o el último si el mes es más corto. Una cuota
@@ -187,7 +188,8 @@ Notas:
   sin repetir la regla de la tarjeta. En la tarjeta cuenta desde que abona una parte, aunque no haya
   llegado la fecha límite: todavía está a tiempo de completar el pago.
 - **S18 meta sin aportes:** una meta es una vaca de una sola persona (`vacas.personal`, parche 021).
-  `true` si tiene una meta y ningún aporte suyo en `vaca_aportes` en 30 días. Lo escribe B15-2a.
+  `true` si tiene una meta y ningún aporte suyo en `vaca_aportes` en 30 días. Un aporte a cualquiera de sus
+  metas ya da `false`. Lo escribe B15-2a.
 - **S15 ingreso variable:** `true` si tiene una fuente activa de tipo `comisiones`, `proyectos` o
   `diario`, o con `frecuencia = 'irregular'`, o si `perfiles_financieros.tipo_ingreso = 'sin_fecha'`.
   El coeficiente de variación > 0,3 en 3 meses con 3 ingresos (v3.3) lo suma B15-6 en la etapa 2:
@@ -340,10 +342,10 @@ y las señales, porque los usa. Las vistas **no** corren en la noche: las crea e
 | 3 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
 | 4 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
 | 5 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
-| 6 | `16_historia.sql` | foto del día para comparar después | B15-2a |
+| 6 | `16_historia.sql` | foto del día para comparar después, y su borrado (E0-15 §6.3) | B18-7 |
 
-S14 (déficit) lo escribe el servidor, en el paso que fije B15-2a. Como `13_senales.sql` no toca esa
-columna, el orden no la borra.
+S14 (déficit) lo escribe el servidor en el paso 0, antes de `run.py` (`backend/scripts/ml-deficit.js`; lo programa
+B15-14a). Si ese paso falla, la noche sigue y `13_senales.sql` deja la señal vacía.
 
 ---
 
@@ -352,7 +354,7 @@ columna, el orden no la borra.
 | Quién | Qué puede leer | Dónde |
 |---|---|---|
 | `ml_lector` | Solo vistas agregadas sin `usuario_id` (hoy `ml.v_resumen_etapas`, con grupos de 5 o más), como pide E0-15 §6.1 | Producción |
-| `ml_noche` (trabajo nocturno) | Las demás vistas de `ml` y las tablas que crea ahí; nada de `public` | Todos |
+| `ml_noche` (trabajo nocturno) | Las demás vistas de `ml`, `ml.senales` y las tablas que crea ahí; nada de `public` | Todos |
 | Credencial nocturna de QA | Lo mismo que `ml_noche`. La base de QA solo tiene personas simuladas (B15-3); nunca se copia producción ahí | QA |
 | Servidor (`GET /api/v1/lessons/next`, B11-5) | Solo `ml.leccion_sugerida` (B15-10) | Todos |
 | Personas del equipo | Agregados, nunca una persona | Producción |
@@ -429,7 +431,7 @@ ficha y la sección 4 no coinciden, manda la sección 4.
 | S04 exceso de presupuesto | Media | Revisar el presupuesto | Ya existe en el servidor | Lista, con una diferencia en el borde (P7) |
 | S10 pago parcial | Media | L01 | B15-2a (S4) | Lista |
 | S12 varias deudas | Alta | L02, L23 y L24 | B15-2a (S4) | Lista |
-| S14 déficit | Media | L08 y L02 | El servidor, en el paso que fije B15-2a (S4) | El cálculo existe; falta fijar el paso (P4) |
+| S14 déficit | Media | L08 y L02 | El servidor, antes de la noche (B15-2a, S4) | Lista |
 | S15 ingreso variable | Alta | L09 | B15-2a (S4) | Lista por lo declarado |
 
 ### 13.1 S01 · Gasto hormiga
@@ -545,7 +547,7 @@ La sección 4 dice que las tasas no existen todavía. Desde B20-17 las cuentas y
 | Lección | L08 y L02. Es una de las tres condiciones de «pago en riesgo» (`lecciones.md` §5) |
 | Caso simulado | `sim-a1` da `true` |
 | Caso vacío | `sim-a2` y `sim-e1`, que no dijeron cómo les pagan: `NULL` |
-| La programa | El cálculo ya existe. Lo escribe el trabajo nocturno de Node, en el paso que fije B15-2a (secciones 4 y 8). `13_senales.sql` nunca toca esa columna |
+| La programa | B15-2a (S4): `backend/scripts/ml-deficit.js`, antes de `run.py` (secciones 4 y 8). `13_senales.sql` solo la vacía si es vieja |
 
 **Un valor viejo no cuenta como el de hoy.** Si esa noche el servidor da `missing_data` o falla, la columna debe
 quedar en `NULL`, no con lo de ayer.
@@ -604,7 +606,7 @@ cambia B18-2: lo que sea una excepción a ese contrato necesita que Felipe y Dav
 | P1 | S01 excluye «Necesidad», pero B18-2 deja el valor de Kakeibo fuera de `ml.v_gastos` y dice que ninguna señal de la beta lo necesita | B15-7 no puede cumplir su criterio. Sin la exclusión, `sim-c1` pasa de 34 a 40 | Un filtro solo para S01 que entregue el total por persona, no gasto por gasto: `ml.v_hormiga` | **Aprobada** (David, 30-dic) | B15-2a (S4) |
 | P2 | La vista no trae nada para reconocer el mismo comercio | S02 no se puede calcular | Agrupar dentro de la vista, por persona, sin sacar el texto ni una huella: `ml.v_comercios` | **Aprobada** (David, 30-dic) | B15-2a (S4) |
 | P3 | La regla de S02 no separa un cobro recurrente de una compra frecuente | Tal como está, marca de 9 a 11 candidatos en 8 de las 10 personas simuladas (corrida del 29-dic): bus, almuerzo, tinto. El simulador usa solo 11 descripciones, así que no es una tasa de error real | Evaluar en B15-8 la **regularidad**: si los cobros llegan cada cierto tiempo parecido. Si no es claro, no marcar. La regla de la sección 4 sigue igual mientras tanto | Felipe | B15-8 (S5) |
-| P4 | B18-2 ya dice que B15-2a fija el paso nocturno que escribe `deficit`. La ficha de B15-2a todavía no lo menciona | Si se pasa por alto, S14 queda vacía, y de ella dependen L02, L08 y L19 | Incluir el paso en B15-2a, antes de `15_seleccion.sql`, y probar que un fallo deja `NULL` | Felipe | B15-2a (S4) |
+| P4 | B18-2 ya dice que B15-2a fija el paso nocturno que escribe `deficit`. La ficha de B15-2a todavía no lo menciona | Si se pasa por alto, S14 queda vacía, y de ella dependen L02, L08 y L19 | Incluir el paso en B15-2a, antes de `15_seleccion.sql`, y probar que un fallo deja `NULL` | **Resuelta** en B15-2a: paso 0, antes de `run.py` | B15-2a (S4) |
 | P5 | El cálculo de S15 por montos (coeficiente mayor que 0,3 en 3 meses con 3 ingresos) no está en la tarjeta de B15-6 | La sección 4 se lo asigna y la sección 12 deja la beta solo con lo declarado | Dejarlo fuera de la beta. Mientras se decide, vale lo declarado | Felipe | B15-6 (S4) |
 | P6 | El catálogo manda contar los falsos positivos en B18-10a, pero esa tarjeta mide otra cosa: si la gente anota menos | Nadie los mediría | Sumar el rechazo de 13.8 a las métricas de la beta, con ese nombre, y decidir si se hace una revisión voluntaria de casos | Felipe con César | La beta (5-mar) |
 | P7 | S04 no avisa en el mismo punto que pide el catálogo | El aviso puede decir «Te pasaste» sin haberse pasado | Decidir si S04 usa la alerta del servidor tal como está o la regla del catálogo | Felipe y David | Antes de usar S04 en una lección |
