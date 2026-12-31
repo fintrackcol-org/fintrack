@@ -80,7 +80,8 @@ def test_kakeibo_pide_8_gastos_propios_en_30_dias(conn, zona):
     for _ in range(4):
         gasto(conn, uid, 1)
     gasto(conn, uid, 30, kakeibo="deseo")  # fuera de la ventana
-    gasto(conn, uid, -1, kakeibo="deseo")  # con fecha de mañana
+    for _ in range(2):
+        gasto(conn, uid, -1, kakeibo="deseo")  # con fecha de mañana
     insertar(conn, "cuentas_personales", usuario_id=uid, tipo="por_pagar", persona="X", monto=9000,
              transaccion_id=gasto(conn, uid, 1, kakeibo="deseo"))  # lo creó la app
     columnas = "n_kakeibo_30d, dias_kakeibo_30d, cobertura_kakeibo_30d"
