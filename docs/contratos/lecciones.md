@@ -413,8 +413,7 @@ de planificación, pero responde justo a que la plata no alcanza (`senales.md` �
 ## 6. Prioridad en el Inicio
 
 **Aviso, después invitación y después Rin.** Sale una cosa a la vez, con dos excepciones: el aviso de la próxima
-tarjeta y el acceso a Mi plata. Con esas dos, Rin sale debajo. Gana la
-primera fila que se cumple.
+tarjeta y el acceso a Mi plata. Con esas dos, Rin sale debajo. Gana la primera fila que se cumple.
 
 | # | Lo que hay en el Inicio | Qué se ve | ¿Sale Rin? |
 |---|---|---|---|
@@ -424,10 +423,10 @@ primera fila que se cumple.
 | 4 | El acceso a Mi plata (`MoneySetupLink`) | El acceso y, **debajo**, la tarjeta de Rin | Sí |
 | 5 | Nada de lo anterior | La tarjeta de Rin | Sí |
 
-**Por qué `cardNext` no calla a Rin.** Sale siempre que alguien debe en una tarjeta, no ha cubierto el pago y
+**Por qué `cardNext` no calla a Rin.** Sale cuando alguien debe en una tarjeta que no figura como pagada y
 faltan más de 3 días, aunque ya haya abonado una parte. Es justo el caso de L01: si callara a Rin, esa lección
 nunca saldría por una tarjeta. Los otros cuatro sí lo callan, porque piden atención ya. Por eso, L01 de una
-tarjeta sale mientras falten más de 3 días y ningún presupuesto avise.
+tarjeta sale mientras ninguna tarjeta por pagar esté atrasada o a 3 días o menos, y ningún presupuesto avise.
 
 El acceso a Mi plata es un enlace pequeño y puede quedarse muchos días. Si callara a Rin, quien no ha
 completado su plata nunca vería una lección, y a esa persona le sirven.
@@ -435,13 +434,18 @@ completado su plata nunca vería una lección, y a esa persona le sirven.
 **Rin espera a que el Inicio termine de cargar.** No sale hasta que hayan llegado bien los datos que deciden si le
 toca: el perfil, el plan, la cifra libre (si la hay), los totales del mes, **las tarjetas y los presupuestos**.
 
-- Si uno está cargando por primera vez o su último intento falló, Rin no sale.
-- Al recargar el Inicio con todo ya cargado, Rin no parpadea: valen los últimos datos buenos hasta que lleguen
-  los nuevos.
+- Si uno está cargando por primera vez, Rin no sale. Al cambiar el día o la sesión se espera igual, porque la app
+  suelta los datos anteriores.
+- Si el último intento de uno falló, Rin no sale hasta que uno salga bien.
+- Al recargar el Inicio con todo ya cargado, Rin sigue si ya se veía. Si no se veía, espera a que termine.
 - `ofrecida` se manda cuando la tarjeta de Rin se ve, nunca durante la espera. Si no, Rin podría aparecer un
   segundo, taparse con un aviso y descansar 30 días (T3) sin que nadie lo leyera.
 - Hoy la app no distingue «no hay aviso» de «las tarjetas o los presupuestos no han llegado, o fallaron»: en los
-  dos casos `notice` es `null`. B10-4c agrega ese dato a `HomeView`.
+  dos casos `notice` es `null`. B10-4c lo revisa en `rinHomeOfferProvider`, donde ya van las otras condiciones.
+
+**Lo que ya está hecho y cambia:** solo la línea de `RinCard` en `home_screen.dart` (B10-4b) y la fila E4 de
+`rinStateFor` (B10-3), que hoy callan a Rin con cualquier aviso. Lo hace B10-4c, con el visto bueno de Nicolás, y
+pone al día `RIN_EN_MOBILE.md` (B10-6). El saludo de la cuenta vacía queda como está.
 
 **Rin tampoco sale** si está silenciado, sin conexión, con datos viejos o con error, con la cuenta sin
 movimientos, o si **falta el saldo**. La cara y el texto de cada caso están en `estados-rin.md` §2.
@@ -481,10 +485,11 @@ el evento siga en cola y el servidor todavía mande una. Se borra con la cuenta,
 - La respuesta no trae `senales_requeridas`, `etapa_minima`, `exclusiones`, `condicion` ni `seguimiento`, y
   todos los marcadores entregados tienen valor.
 - 401 sin token. Una persona nunca recibe cifras de otra.
-- En la app, los cinco avisos: solo con `cardNext` sale Rin, debajo. Con una tarjeta a 4 días y un abono parcial
-  sale L01; a 3 días, no.
-- En la app, con las tarjetas o los presupuestos cargando o con error, Rin no sale ni se manda `ofrecida`. Si
-  después llega un aviso que lo calla, tampoco. Al recargar con todo ya cargado, no parpadea.
+- En la app, los cinco avisos: solo con `cardNext` sale Rin, debajo, aunque falte la bienvenida. Con una sola
+  tarjeta, a 4 días y con un abono parcial, sale L01; a 3 días, no. Con otra tarjeta a 2 días, tampoco.
+- En la app, con cualquiera de los seis datos de la sección 6 cargando o con error, Rin no sale ni se manda
+  `ofrecida`. Si después llega un aviso que lo calla, tampoco. Al recargar, sigue solo si ya se veía. Al cambiar
+  el día, espera.
 - En la app: cada fila de la tabla del Inicio, un campo y un `tipo` de ejercicio desconocidos, y «Después» sin
   conexión: la tarjeta no reaparece al recargar.
 

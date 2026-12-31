@@ -30,8 +30,7 @@ también el saludo de la cuenta vacía, en B10-3. El servidor filtra las leccion
    a la vez; el orden decide. Siempre queda una respuesta.
 2. Solo se usan datos que ya trae `HomeView` (`hero`, `notice`, `empty`, `offline`, `stale`,
    `loadError`) y dos entradas: `hasOffer` (hay una lección que se puede ofrecer **ahora**) y `muted`
-   (Rin silenciado). El diagnóstico interno no entra. Para calcular `hasOffer`, B10-4c le agrega a `HomeView`
-   si ya cargó todo lo que decide a Rin (O1).
+   (Rin silenciado). El diagnóstico interno no entra.
 3. **Pago en riesgo** tiene tres respuestas: sí, no y no se sabe (tabla de abajo). Cuando este documento
    dice «con un pago en riesgo», habla de R1. Solo O4 y O5 usan la definición del servidor (B11-1 §5).
 4. **La tabla de la sección 2 manda en la tarjeta de Rin.** «Calla» quiere decir que la tarjeta no sale.
@@ -63,7 +62,7 @@ la primera fila que se cumple.
 
 | Id | Situación | `hasOffer` | Quién lo cumple |
 |---|---|---|---|
-| O1 | No se sabe si hay un pago en riesgo (R3), hay datos viejos o un error de carga (`stale` o `loadError`), o el Inicio no ha terminado de cargar bien: perfil, plan, cifra libre, totales, tarjetas y presupuestos (B11-1 §6) | falso | La app. **Propuesta técnica** |
+| O1 | No se sabe si hay un pago en riesgo (R3), o hay datos viejos o un error de carga (`stale` o `loadError`), o falta que carguen bien las tarjetas, los presupuestos u otro dato de B11-1 §6 | falso | La app, en `rinHomeOfferProvider` (B10-4c). **Propuesta técnica** |
 | O2 | No hay lección, o la persona ya dijo «Después» o «No me interesa» hoy | falso | El servidor no la manda y la tarjeta no la muestra (B10-4c) |
 | O3 | Hay lección y se sabe que no hay un pago en riesgo (R2) | verdadero | El servidor |
 | O4 | Hay un pago en riesgo y la lección es del pilar Deuda o es L08 | verdadero | El servidor |
@@ -73,7 +72,7 @@ la primera fila que se cumple.
   decide la cara de Rin.
 - **Por qué O1 espera a las tarjetas y los presupuestos:** de ellos sale el aviso. Mientras cargan, o si fallan,
   `notice` es `null` aunque haya uno. Rin se vería un segundo, contaría como `ofrecida` y descansaría 30 días.
-  Al recargar con todo ya cargado valen los últimos datos buenos: Rin no parpadea.
+  Qué pasa al recargar, al fallar o al cambiar el día está en B11-1 §6.
 - **Lecciones de la beta que pasan O4:** L01, L02, L05, L23, L24 y L08. L08 es de Planificación, pero responde
   justo a que la plata no alcanza.
 
@@ -87,7 +86,7 @@ el pago quedara en riesgo, la app la vuelve a pedir cuando cambian los datos del
 | E1 | La persona silenció a Rin | `muted` | `dormido` | sin gesto | Calla |
 | E2 | El Inicio está cargando | `hero` es `HeroLoading` | `tranquilo` | sin gesto | Calla |
 | E3 | Sin conexión, haya o no lección | `offline` | `tranquilo` | sin gesto | Calla |
-| E4 | El Inicio ya muestra un aviso, que no es el de la próxima tarjeta | `notice` no es `null` y su `kind` no es `cardNext` | `tranquilo` | sin gesto | Calla |
+| E4 | El Inicio ya muestra un aviso. El de la próxima tarjeta solo cuenta con la cuenta vacía | `notice` no es `null`, salvo `cardNext` con `empty` falso | `tranquilo` | sin gesto | Calla |
 | E5 | Cuenta sin movimientos y pago en riesgo | `empty` y pago en riesgo | `empatico` | sin gesto | Calla |
 | E6 | Cuenta sin movimientos y datos al día: Rin recibe | `empty`, sin `stale` ni `loadError` | `feliz` | `saludar` | Calla; quedan los textos que ya tiene `HomeEmpty` |
 | E6b | Cuenta sin movimientos, con datos viejos o error de carga | `empty` con `stale` o `loadError` | `tranquilo` | sin gesto | Calla; quedan los textos que ya tiene `HomeEmpty` |
@@ -101,9 +100,10 @@ el pago quedara en riesgo, la app la vuelve a pedir cuando cambian los datos del
 | E14 | Todo va según el plan: Rin reposa | `HeroPlan` con `free` o `HeroFree` sin `negative`, y no `hasOffer` | `tranquilo` | sin gesto | Calla |
 | E15 | Hay saldo, sin plan ni lección | `HeroMoney` o `HeroMissing` con saldo, y no `hasOffer` | `tranquilo` | sin gesto | Calla |
 
-**Con el aviso de la próxima tarjeta (`cardNext`) se sigue bajando por la tabla**, como si no hubiera aviso. Si gana
-una fila que ofrece, la tarjeta de Rin sale debajo del aviso (B11-1 §6). Hoy `rinStateFor` y `home_screen.dart`
-callan a Rin con cualquier aviso: lo cambia B10-4c.
+**Con el aviso de la próxima tarjeta (`cardNext`) y movimientos, se sigue bajando por la tabla**, como si no hubiera
+aviso. Si gana una fila que ofrece, la tarjeta de Rin sale debajo del aviso (B11-1 §6). Hoy `rinStateFor` y
+`home_screen.dart` callan a Rin con cualquier aviso: lo cambia B10-4c. Con la cuenta vacía no cambia nada: ahí la
+tarjeta no sale y Rin queda quieto, como lo programó B10-3.
 
 Los botones de la tarjeta no cambian: «Ver ahora», «Después» y «No me interesa».
 
@@ -128,7 +128,7 @@ y la tarjeta no sale.
 |---|---|---|
 | H1 | Pago en riesgo (R1), gane la fila que gane en la tabla del Inicio | Quieto: sin gesto y con `animate` en falso |
 | H2 | La tabla del Inicio da E6 | Saluda: `feliz` con el gesto `saludar`, una vez por sesión. Después queda quieto |
-| H3 | Cualquier otro caso: silenciado, cargando, sin conexión, con un aviso que calla (E4), o datos viejos o error (E1 a E4 y E6b) | Quieto |
+| H3 | Cualquier otro caso: silenciado, cargando, sin conexión, con aviso, o datos viejos o error (E1 a E4 y E6b) | Quieto |
 
 - En H1 y H3 la cara es la de la fila que gana: nunca `feliz`.
 - H1 está decidido. H3 es una propuesta técnica y cubre un caso real: la cuenta vacía se dibuja mientras el
@@ -166,7 +166,7 @@ dar lo mismo. C8 y C9 se prueban en el servidor. C14 a C16 se prueban en la pant
 | C16 | Lección abierta, plan con `free` y datos al día | X2 |
 | C17 | Aviso `cardNext`, plan con `free` y con lección | E12 |
 | C18 | Aviso `cardNext`, no alcanza para los pagos y con lección | E8 |
-| C19 | Cuenta vacía, aviso `cardNext` y datos al día, sin pago en riesgo | E6 |
+| C19 | Cuenta vacía, aviso `cardNext` y datos al día, sin pago en riesgo | E4 |
 
 ### De los cinco estados de «Sistema de Rin» a `RinEmotion`
 
