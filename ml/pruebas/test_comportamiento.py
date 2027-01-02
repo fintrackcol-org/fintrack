@@ -30,7 +30,7 @@ AHORA = "2026-12-18T09:00-05:00"
 def conn():
     generar.url_permitida()  # mismo freno que el simulador: solo la base local
     with psycopg.connect(URL) as c:
-        c.execute(VISTAS)  # crea ml y ml.v_gastos, que 11_comportamiento.sql lee desde B15-4b
+        c.execute(VISTAS)  # crea ml y las vistas que lee 11_comportamiento.sql
         c.execute("CREATE SCHEMA prueba_b154")
         yield c
         c.rollback()

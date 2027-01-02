@@ -63,7 +63,7 @@ Reglas para los archivos:
 - Nombres con dos dígitos al inicio (`01_`, `02_`, … `10_`): el orden es alfabético, así que `10_` va antes de `2_`. Se saltan los que empiezan con `.` o `~` (ocultos y temporales de editores).
 - Guardados en UTF-8 (con o sin BOM).
 - Sin `BEGIN`, `COMMIT` ni `ROLLBACK` adentro: el ejecutor ya abre y cierra la transacción, y un `COMMIT` en el archivo la cerraría antes de tiempo.
-- Que lean solo las vistas de `ml`, nunca las tablas de `public`: la noche corre con el rol `ml_noche`, que no tiene permiso allá.
+- Que lean solo objetos de `ml` (las vistas y las tablas de la noche), nunca tablas de `public`: la noche corre con el rol `ml_noche`, que no tiene permiso allá. Para probarlo en local, pon `PGOPTIONS="-c role=ml_noche"` antes de correr `run.py`. Si `ml.comportamiento` ya la creó otro usuario, bórrala primero (`DROP TABLE ml.comportamiento`): se recalcula sola.
 - Que escriban en tablas (`CREATE TABLE … AS`, `INSERT`) y no terminen en un `SELECT` que devuelva muchas filas: esas filas se cargan en memoria aunque no se muestren. `COPY … TO STDOUT` no funciona aquí.
 - Cada archivo debe valer solo: comparten conexión, así que un `SET` sin `LOCAL` o una tabla `TEMP` siguen vivos en el siguiente.
 - Solo contra la base local: el ejecutor escribe en la base que diga `DATABASE_URL`, sea cual sea.
