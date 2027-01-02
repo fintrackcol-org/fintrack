@@ -89,6 +89,37 @@ const DATE_PATTERNS = [
 /** "un millón 200 mil" o "1 millón 200 mil": millones y miles dichos por separado. */
 const MILLIONS_AND_THOUSANDS = /(?<!\p{L})(un|\d+)\s+mill[oó]n(?:es)?\s+(?:y\s+)?(\d{1,3})\s+mil(?!\p{L})/iu;
 
+/** Números en palabras: "doce mil", "ciento treinta y cinco mil". El valor es la suma de las palabras. */
+const NUMBER_WORDS = {
+  un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11,
+  doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20,
+  veintiun: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27,
+  veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80,
+  noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500,
+  seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900,
+};
+const UNIT_WORD = 'dos|tres|cuatro|cinco|seis|siete|ocho|nueve';
+const TENS_WORDS =
+  `(?:(?:treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?:\\s+y\\s+(?:un|uno|${UNIT_WORD}))?|` +
+  `diez|once|doce|trece|catorce|quince|dieci(?:s[eé]is|siete|ocho|nueve)|veinte|` +
+  `veinti(?:[uú]n|d[oó]s|tr[eé]s|cuatro|cinco|s[eé]is|siete|ocho|nueve)|${UNIT_WORD})`;
+const HUNDREDS_WORDS = `(?:cien(?:to)?|(?:dos|tres|cuatro|seis|ocho)cientos|quinientos|setecientos|novecientos)(?:\\s+${TENS_WORDS})?`;
+
+/** "doce" en "doce mil" o "dos" en "dos millones". Sin esto, de "doce mil pesos" se tomaba "mil pesos". */
+const WORDS_BEFORE_UNIT = new RegExp(`(?<!\\p{L})(?:${HUNDREDS_WORDS}|${TENS_WORDS})(?=\\s+(?:mil|mill[oó]n(?:es)?)(?!\\p{L}))`, 'giu');
+
+/** "12 mil quinientos" o "12 mil 500": lo que falta después de los miles. "12 mil 500 gramos" no: son dos números. */
+const HUNDREDS_AFTER_THOUSANDS = new RegExp(`(?<![\\p{L}\\d.,])(\\d{1,3})\\s+mil\\s+(${HUNDREDS_WORDS}|[1-9]\\d\\d(?=\\s*(?:$|[.,;](?!\\d)|(?:pesos?|en|de|por|para)(?!\\p{L}))))(?!\\p{L})`, 'giu');
+
+/**
+ * @param {string} words "ciento treinta y cinco"
+ * @returns {number} 135
+ */
+function wordsValue(words) {
+  const plain = words.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  return plain.split(/\s+/).reduce((sum, word) => sum + (NUMBER_WORDS[word] ?? 0), 0);
+}
+
 /** Puntuación y comillas que el dictado deja al principio o al final ("Almuerzo."). */
 const EDGE_PUNCTUATION = /^[\s.,;:!?¡¿"“”']+|[\s.,;:!?¡¿"“”']+$/g;
 
@@ -129,9 +160,12 @@ export function parseSpokenTransaction(text, now = new Date(), settings = {}) {
   const { smallMeansThousands = true, receivedLabel = 'Pago recibido' } = settings;
   // La fecha se quita primero para que su número ("el 12 de octubre") no se tome como monto.
   const { date, rest } = extractDate(String(text ?? '').trim(), now);
-  const said = rest.replace(MILLIONS_AND_THOUSANDS, (_, millions, thousands) =>
-    String((millions.toLowerCase() === 'un' ? 1 : Number(millions)) * 1e6 + Number(thousands) * 1e3),
-  );
+  const said = rest
+    .replace(WORDS_BEFORE_UNIT, (words) => String(wordsValue(words)))
+    .replace(HUNDREDS_AFTER_THOUSANDS, (_, thousands, hundreds) => String(Number(thousands) * 1e3 + (Number(hundreds) || wordsValue(hundreds))))
+    .replace(MILLIONS_AND_THOUSANDS, (_, millions, thousands) =>
+      String((millions.toLowerCase() === 'un' ? 1 : Number(millions)) * 1e6 + Number(thousands) * 1e3),
+    );
   const lower = said.toLowerCase();
   const workIncome = WORK_INCOME.test(lower);
   const type = workIncome || INCOME_WORDS.test(lower) ? 'ingreso' : 'gasto';
@@ -173,7 +207,8 @@ export function parseSpokenTransaction(text, now = new Date(), settings = {}) {
 
   // Solo se quita el número usado como monto: "2 almuerzos de 12 mil" → "2 almuerzos".
   let description = workIncome ? said.replace(WORK_INCOME, ' ') : said;
-  if (biggest) description = description.replace(new RegExp(escapeRegExp(biggest.text), 'i'), ' ');
+  // Con el monto en medio se van también su "de" y su moneda: "almuerzo de 18 mil pesos en la u".
+  if (biggest) description = description.replace(new RegExp(`(?:(?<!\\p{L})(?:de|por|for)\\s+)?${escapeRegExp(biggest.text)}(?:\\s+(?:pesos?|dollars?|bucks|reais)(?!\\p{L}))?`, 'iu'), ' ');
   description = trimFiller(description.replace(/\s+/g, ' ').replace(EDGE_PUNCTUATION, '')).slice(0, 200);
   if (description) description = description[0].toUpperCase() + description.slice(1);
   else if (type === 'ingreso') description = receivedLabel;
