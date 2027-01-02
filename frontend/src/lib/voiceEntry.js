@@ -8,7 +8,11 @@ import { MAX_AMOUNT } from '@/lib/money';
 
 /** Palabras que indican que entró plata; todo lo demás se toma como gasto. */
 const INCOME_WORDS =
-  /(?<!\p{L})(me pagaron|pagaron|recib[ií]|me consignaron|me dieron|me entr[oó]|me entraron|me transfirieron|me depositaron|me giraron|me abonaron|me devolvieron|gan[eé]|cobr[eé]|vend[ií]|salario|sueldo|prima|ingreso|got paid|paid me|received|earned|salary|paycheck|income|refund|me pagaram|pagaram|recebi|ganhei|sal[aá]rio|renda)(?!\p{L})/u;
+  /(?<!\p{L})(me pag(?:[oó]|aron)|pagaron|recib[ií]|me consign(?:[oó]|aron)|me dieron|me entr[oó]|me entraron|me transfiri(?:[oó]|eron)|me deposit(?:[oó]|aron)|me gir(?:[oó]|aron)|me abon(?:[oó]|aron)|me devolvi(?:[oó]|eron)|gan[eé]|cobr[eé]|vend[ií]|salario|sueldo|prima|ingreso|(?<=^(?:(?:la|mi)\s+)?)mesada|got paid|paid me|received|earned|salary|paycheck|income|refund|me pagou|me pagaram|pagaram|recebi|ganhei|sal[aá]rio|renda)(?!\p{L})/u;
+
+/** "Me llegó", "me dio" o "me pasó" solo son un ingreso si lo que llegó es plata: "me llegó la factura de 80 mil" es un gasto. */
+const GOT_MONEY =
+  /(?<!\p{L})me (?:di[oó]|(?:mand|envi|pas)(?:[oó]|aron)|lleg(?:[oó]|aron)(?!.*\sdel?\s+(?:la\s+|el\s+)?(?:luz|agua|gas|energ[ií]a|internet|celular|tarjeta|recibo|factura|servicios|multa|arriendo)(?!\p{L})))(?=\s+(?:mi (?:mam[aá]|pap[aá]|t[ií][oa]|abuel[oa]|herman[oa]|novi[oa]|jef[ea])\s+)?(?:(?:la|el|mi|una?|los|las|unos|como)\s+)?(?:(?:mesada|quincena|plata|platica|dinero|pago|giro|beca|subsidio|transferencia|consignaci[oó]n|n[oó]mina|sueldo|salario|prima|(?:un|medio) palo|un mill[oó]n)(?!\p{L})|\$?\s?\d(?:[\d.,]{3,}|[\d.,]*\s*(?:(?:mil|k|lucas?|palos?|mill[oó]n(?:es)?|pesos)(?!\p{L})|$))))/u;
 
 /**
  * "Hice 38 mil", "hoy me hice 40.000": así cuenta lo que ganó quien trabaja por días (FT-0038). Solo
@@ -125,7 +129,7 @@ const EDGE_PUNCTUATION = /^[\s.,;:!?¡¿"“”']+|[\s.,;:!?¡¿"“”']+$/g;
 
 /** Palabras que sobran en la descripción, al principio o al final ("pagué el arriendo", "taxi de"). */
 const FILLER =
-  /(?<!\p{L})(me pagaron|me consignaron|me dieron|me entr[oó]|me entraron|me transfirieron|me depositaron|me giraron|me abonaron|me devolvieron|gan[eé]|cobr[eé]|recib[ií]|gast[eé]|pagu[eé]|compr[eé]|y cada un[oa]|cada un[oa]|me cost[oó]|cost[oó]|me sali[oó]|de|en|por|a|el|la|los|las|pesos?|got paid|paid me|received|earned|me pagaram|recebi|ganhei|i spent|spent|i paid|paid|i bought|bought|for|on|at|the|dollars?|bucks|gastei|paguei|comprei|em|no|na|o|os|as|reais)(?!\p{L})/giu;
+  /(?<!\p{L})(me pag(?:[oó]|aron)|me consign(?:[oó]|aron)|me dieron|me di[oó]|me (?:lleg|mand|envi|pas)(?:[oó]|aron)|me entr[oó]|me entraron|me transfiri(?:[oó]|eron)|me deposit(?:[oó]|aron)|me gir(?:[oó]|aron)|me abon(?:[oó]|aron)|me devolvi(?:[oó]|eron)|gan[eé]|cobr[eé]|recib[ií]|gast[eé]|pagu[eé]|compr[eé]|y cada un[oa]|cada un[oa]|me cost[oó]|cost[oó]|me sali[oó]|de|en|por|a|el|la|los|las|pesos?|got paid|paid me|received|earned|me pagou|me pagaram|recebi|ganhei|i spent|spent|i paid|paid|i bought|bought|for|on|at|the|dollars?|bucks|gastei|paguei|comprei|em|no|na|o|os|as|reais)(?!\p{L})/giu;
 
 const FILLER_AT_START = new RegExp(`^(?:${FILLER.source})\\s*`, 'iu');
 const FILLER_AT_END = new RegExp(`\\s*(?:${FILLER.source})$`, 'iu');
@@ -168,7 +172,7 @@ export function parseSpokenTransaction(text, now = new Date(), settings = {}) {
     );
   const lower = said.toLowerCase();
   const workIncome = WORK_INCOME.test(lower);
-  const type = workIncome || INCOME_WORDS.test(lower) ? 'ingreso' : 'gasto';
+  const type = workIncome || INCOME_WORDS.test(lower) || GOT_MONEY.test(lower) ? 'ingreso' : 'gasto';
 
   const found = [...lower.matchAll(NUMBER)].map((match) => ({
     text: match[0].trim(),
