@@ -60,6 +60,36 @@ describe('parseSpokenTransaction', () => {
     expect(parseSpokenTransaction('me llegó la factura de 80 mil').type).toBe('gasto');
   });
 
+  it('lo que le dio una sola persona y la mesada son ingresos, pero no todo lo que llega es plata', () => {
+    for (const [text, amount, description] of [
+      ['me llegó la mesada 400 mil', 400000, 'Mesada'],
+      ['mesada 400 mil', 400000, 'Mesada'],
+      ['juan me pagó los 50 mil', 50000, 'Juan'],
+      ['mi jefe me pago 300 mil', 300000, 'Mi jefe'],
+      ['mi papá me consignó 200 mil', 200000, 'Mi papá'],
+      ['me mandó mi mamá 100 mil', 100000, 'Mi mamá'],
+      ['me dio 50 mil', 50000, 'Pago recibido'],
+      ['me llegaron 200.000', 200000, 'Pago recibido'],
+      ['mi tía me dio un millón', 1000000, 'Mi tía'],
+    ]) {
+      expect(parseSpokenTransaction(text), text).toMatchObject({ type: 'ingreso', amount, description });
+    }
+    for (const text of [
+      'me llegó la factura de 80 mil',
+      'me llegó el recibo de la luz 80 mil',
+      'me llegó 80 mil de luz',
+      'me llegó el pago de la tarjeta 300 mil',
+      'me llegaron 3 camisas 80 mil',
+      'me mandó a comprar pan 5 mil',
+      'me dio hambre, empanada 5 mil',
+      'me pasé, pizza 40 mil',
+      'le di la mesada a mi hermano 50 mil',
+      'almuerzo con la mesada 15 mil',
+    ]) {
+      expect(parseSpokenTransaction(text).type, text).toBe('gasto');
+    }
+  });
+
   it('reconoce las palabras con tilde ("recibí")', () => {
     expect(parseSpokenTransaction('recibí 300 mil de mi mamá')).toMatchObject({
       type: 'ingreso',

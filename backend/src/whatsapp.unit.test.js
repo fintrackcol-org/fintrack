@@ -186,6 +186,14 @@ test('el analizador toma "me entraron" como ingreso', () => {
   assert.equal(parsed.description, 'Un trabajo');
 });
 
+test('la mesada y lo que paga una sola persona se guardan como ingreso', async () => {
+  for (const [text, amount, description] of [['me llegó la mesada 400 mil', 400000, 'Mesada'], ['juan me pagó los 50 mil', 50000, 'Juan']]) {
+    const { service, saved } = setup();
+    await service.handleMessage(message(text));
+    assert.deepEqual([saved[0].type, saved[0].amount, saved[0].description], ['ingreso', amount, description]);
+  }
+});
+
 test('el analizador entiende un gasto y un ingreso', () => {
   const now = new Date('2026-11-02T12:00:00');
   assert.deepEqual(
