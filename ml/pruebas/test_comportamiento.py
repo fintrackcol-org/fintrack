@@ -227,10 +227,14 @@ def base_nocturna():
 
 
 def noche(conn, url):
-    """Corre ml/run.py con todo ml/sql y devuelve lo mismo que correr(). Pasar de un minuto es fallar."""
+    """Corre ml/run.py con todo ml/sql y devuelve lo mismo que correr(). Pasar de un minuto es fallar.
+    Va con el rol ml_noche, que no puede leer public: si un archivo nombra una tabla de allá, falla."""
+    url = psycopg.conninfo.make_conninfo(url, options="-c role=ml_noche")
     r = subprocess.run([sys.executable, str(RAIZ / "run.py")], env=os.environ | {"DATABASE_URL": url},
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
+    dueno = conn.execute("SELECT relowner::regrole::text FROM pg_class WHERE oid = 'ml.comportamiento'::regclass").fetchone()[0]
+    assert dueno == "ml_noche"  # de verdad corrió con ese rol
     filas = conn.execute("SELECT usuario_id, dias_sin_anotar, dias_hasta_ingreso, pago_parcial_tarjeta"
                          " FROM ml.comportamiento").fetchall()
     ficha = {f[0]: f[1:] for f in filas}
