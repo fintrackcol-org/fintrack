@@ -938,6 +938,24 @@ export const MIGRATIONS = [
          ON eventos_lecciones(usuario_id, ocurrido_at DESC)`,
     ],
   },
+  {
+    id: '051_whatsapp_fotos',
+    statements: [
+      `ALTER TABLE whatsapp_mensajes
+         DROP CONSTRAINT IF EXISTS whatsapp_mensajes_tipo_check,
+         ADD CONSTRAINT whatsapp_mensajes_tipo_check CHECK (tipo IN ('texto', 'voz', 'foto', 'otro'))`,
+    ],
+  },
+  {
+    id: '052_pagos_por_confirmar_tipo',
+    statements: [
+      `ALTER TABLE pagos_por_confirmar
+         ADD COLUMN IF NOT EXISTS tipo VARCHAR(7) NOT NULL DEFAULT 'gasto'
+           CHECK (tipo IN ('gasto', 'ingreso')),
+         ADD COLUMN IF NOT EXISTS duda VARCHAR(12) NULL
+           CHECK (duda IN ('propia', 'quiza_propia', 'en_que'))`,
+    ],
+  },
 ];
 
 /**

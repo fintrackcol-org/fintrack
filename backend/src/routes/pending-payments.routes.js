@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import {
   deleteToken,
+  getBankNotices,
   getPending,
   getToken,
+  postBankNotice,
   postConfirm,
   postDiscard,
   postShortcutPayment,
@@ -20,6 +22,8 @@ router.use(requireAuth);
 router.get('/token', getToken);
 router.post('/token', postToken);
 router.delete('/token', deleteToken);
+router.get('/bank-notices', getBankNotices);
+router.post('/bank-notices', postBankNotice);
 router.get('/', getPending);
 router.post('/:id/confirm', postConfirm);
 router.post('/:id/discard', postDiscard);

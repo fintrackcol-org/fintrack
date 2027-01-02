@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createApp } from './app.js';
 import { pool } from './config/db.js';
+import { env } from './config/env.js';
 import {
   createPendingPaymentsService,
   foreignPaymentPayload,
@@ -13,6 +14,7 @@ import { withRegion } from './i18n/index.js';
 import {
   isForeignAmount,
   parseAmountText,
+  parseBankNotice,
   parseConfirm,
   parseIncomingPayment,
   parsePaymentDate,
@@ -148,6 +150,39 @@ test('isEnabledFor: en producción solo la lista; fuera, vacío es para todos', 
   assert.equal(svc('production', []).isEnabledFor('a@b.co'), false);
   assert.equal(svc('production', ['a@b.co']).isEnabledFor('A@B.co'), true);
   assert.equal(svc('production', ['*']).isEnabledFor('x@y.co'), true);
+});
+
+const NOTICE = { app: 'nequi', type: 'ingreso', merchant: 'Transferencia recibida', amount: 120000, date: '2026-11-03T10:00:00-05:00', id: 'huella-1' };
+
+test('parseBankNotice pide banco, tipo, fecha y huella', () => {
+  const notice = parseBankNotice({ ...NOTICE, doubt: 'maybe_own_account' });
+  assert.deepEqual(
+    [notice.app, notice.type, notice.card, notice.doubt, notice.externalId, notice.date],
+    ['nequi', 'ingreso', 'Nequi', 'maybe_own_account', 'huella-1', '2026-11-03'],
+  );
+  for (const [field, value] of [
+    ['app', 'mercadopago'],
+    ['app', 'toString'],
+    ['type', 'retiro'],
+    ['doubt', 'otra'],
+    ['id', ''],
+    ['date', undefined],
+    ['merchant', ''],
+    ['amount', 0],
+  ]) {
+    assert.throws(
+      () => parseBankNotice({ ...NOTICE, [field]: value }),
+      (err) => err.statusCode === 422 && err.details.some((d) => d.field === field),
+      `${field}: ${value}`,
+    );
+  }
+});
+
+test('bankNoticeApps: vacío apaga todo y solo sirve a quien lleva sus cuentas en pesos', () => {
+  const svc = (bankNoticesApps) => createPendingPaymentsService({ repository: {}, config: { bankNoticesApps } });
+  assert.deepEqual(svc([]).bankNoticeApps(), []);
+  assert.deepEqual(svc(['nequi', 'nu']).bankNoticeApps(), ['nequi', 'nu']);
+  withRegion({ currency: 'USD', country: 'US' }, () => assert.deepEqual(svc(['nequi']).bankNoticeApps(), []));
 });
 
 /* ---------- Con la base real ---------- */
@@ -489,5 +524,63 @@ test('confirmar un pago avisa del presupuesto que llegó al 80 %, una sola vez',
     const budget = inbox.filter((n) => n.url === '/app/presupuestos');
     assert.equal(budget.length, 1);
     assert.match(budget[0].body, /Ya llevas el 84 %/);
+  });
+});
+
+test('avisos de bancos: un ingreso se confirma como ingreso, sin repetirse y sin otro aviso', options, async (t) => {
+  const before = env.bankNoticesApps;
+  env.bankNoticesApps = ['nequi'];
+  t.after(() => {
+    env.bankNoticesApps = before;
+  });
+  await withApi(async (api) => {
+    const me = await newUser();
+    const send = (extra) =>
+      api('/pending-payments/bank-notices', { method: 'POST', token: me.token, body: { ...NOTICE, ...extra } });
+    assert.equal((await api('/pending-payments/bank-notices')).status, 401);
+    assert.deepEqual((await api('/pending-payments/bank-notices', { token: me.token })).body, { apps: ['nequi'] });
+    const off = await send({ app: 'nu' });
+    assert.deepEqual([off.status, off.body.error.code], [403, 'FEATURE_DISABLED']);
+
+    const first = await send({ doubt: 'maybe_own_account' });
+    assert.equal(first.status, 201);
+    const { id, type, doubt, card, amount } = first.body.payment;
+    assert.deepEqual([type, doubt, card, amount], ['ingreso', 'maybe_own_account', 'Nequi', 120000]);
+    const again = await send();
+    assert.deepEqual([again.status, again.body.duplicate, again.body.payment.id], [200, true, id]);
+    // Dos movimientos iguales con otra huella son dos (contrato B26-1, C21).
+    assert.equal((await send({ id: 'huella-2' })).status, 201);
+    // El celular ya avisó: el servidor no manda otro aviso.
+    const notices = await pool.query('SELECT 1 FROM notificaciones WHERE usuario_id = $1', [me.id]);
+    assert.equal(notices.rowCount, 0);
+
+    const confirm = (body) => api(`/pending-payments/${id}/confirm`, { method: 'POST', token: me.token, body });
+    const asExpense = await confirm({ category: 'alimentacion' });
+    assert.deepEqual([asExpense.status, asExpense.body.error.details[0].field], [422, 'category']);
+    const onCard = await confirm({ card: randomUUID() });
+    assert.deepEqual([onCard.status, onCard.body.error.details[0].problem], [422, 'Solo un gasto puede ir a una tarjeta']);
+    const ok = await confirm({ category: 'salario' });
+    assert.equal(ok.status, 200);
+    assert.deepEqual([ok.body.transaction.type, ok.body.transaction.amount, ok.body.transaction.category], ['ingreso', 120000, 'salario']);
+  });
+});
+
+test('avisos de bancos: el posible duplicado compara gasto con gasto e ingreso con ingreso', options, async (t) => {
+  const before = env.bankNoticesApps;
+  env.bankNoticesApps = ['nequi'];
+  t.after(() => {
+    env.bankNoticesApps = before;
+  });
+  await withApi(async (api) => {
+    const me = await newUser();
+    await api('/transactions', {
+      method: 'POST',
+      token: me.token,
+      body: { amount: 120000, description: 'Zapatos', type: 'gasto', date: '2026-11-03', category: 'alimentacion' },
+    });
+    const send = (body) =>
+      api('/pending-payments/bank-notices', { method: 'POST', token: me.token, body: { ...NOTICE, ...body } });
+    assert.equal((await send()).body.payment.possibleDuplicate, false);
+    assert.equal((await send({ type: 'gasto', id: 'huella-2' })).body.payment.possibleDuplicate, true);
   });
 });

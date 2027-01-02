@@ -53,9 +53,28 @@ const shortcutsAllowedEmails = (process.env.SHORTCUTS_ALLOWED_EMAILS || '')
   .map((email) => email.trim().toLowerCase())
   .filter(Boolean);
 
+/**
+ * Bancos cuyos avisos puede leer la app de Android (B26-3), separados por coma: `nequi`, `bancolombia`,
+ * `nu` y `daviplata`. Vacío: apagado para todos. Quitar uno lo apaga sin publicar otra versión de la app.
+ * En producción no se enciende antes de publicar la política que nombre estos avisos.
+ */
+const bankNoticesApps = (process.env.BANK_NOTICES_APPS || '')
+  .split(',')
+  .map((app) => app.trim().toLowerCase())
+  .filter(Boolean);
+
 /** Modelo económico por defecto de cada proveedor (se puede cambiar con `AI_MODEL`). */
 const DEFAULT_MODELS = {
   gemini: 'gemini-flash-lite-latest',
+  anthropic: 'claude-haiku-4-5-20251001',
+};
+
+/**
+ * Modelo que lee las fotos de recibos y comprobantes (se puede cambiar con `RECEIPTS_MODEL`). En la prueba del
+ * 2/1/2027 leyó igual de bien que gemini-3.5-flash-lite y respondió en 1 a 5 s, no en 6.
+ */
+const DEFAULT_RECEIPTS_MODELS = {
+  gemini: 'gemini-3.1-flash-lite',
   anthropic: 'claude-haiku-4-5-20251001',
 };
 
@@ -114,6 +133,7 @@ if (nodeEnv === 'production' && !process.env.JWT_SECRET) {
  * @property {string|undefined} groqApiKey Clave de Groq para convertir voz en texto (`GROQ_API_KEY`); sin ella, el registro por voz usa el dictado del navegador.
  * @property {string} sttModel Modelo de Whisper en Groq (`STT_MODEL`, por defecto whisper-large-v3-turbo).
  * @property {string} assistantModel Modelo del asistente financiero (`ASSISTANT_MODEL`).
+ * @property {string} receiptsModel Modelo que lee las fotos de recibos y comprobantes (`RECEIPTS_MODEL`).
  * @property {number} assistantDailyMax Preguntas al asistente por usuario y día (`ASSISTANT_DAILY_MAX`, por defecto 20).
  * @property {string|undefined} whatsappAccessToken Token de la Cloud API de Meta (`WHATSAPP_ACCESS_TOKEN`).
  * @property {string|undefined} whatsappPhoneNumberId Id del número del bot (`WHATSAPP_PHONE_NUMBER_ID`).
@@ -123,8 +143,11 @@ if (nodeEnv === 'production' && !process.env.JWT_SECRET) {
  * @property {string[]} whatsappAllowedEmails Correos con acceso directo al bot; `*` deja pedir acceso a cualquiera (`WHATSAPP_ALLOWED_EMAILS`).
  * @property {number} whatsappDailyMax Mensajes al bot por usuario y día (`WHATSAPP_DAILY_MAX`, por defecto 30).
  * @property {boolean} whatsappVoiceEnabled Si el bot lee notas de voz (`WHATSAPP_VOICE_ENABLED`, solo con "true"). En producción espera la política que nombra a Groq para WhatsApp (PUB-14).
+ * @property {boolean} whatsappPhotosEnabled Si el bot lee fotos de recibos y comprobantes (`WHATSAPP_PHOTOS_ENABLED`, solo con "true"). En producción espera la misma política que la voz (PUB-14).
+ * @property {number} whatsappPhotoDailyMax Fotos que el bot lee por usuario y día (`WHATSAPP_PHOTO_DAILY_MAX`, por defecto 1: lo decidido el 14-dic-2026 para el plan Gratis).
  * @property {number} whatsappMonthlyMax Respuestas del bot por mes entre todos; al llegar, deja de responder (`WHATSAPP_MONTHLY_MAX`, por defecto 900).
  * @property {string[]} attachmentsAllowedEmails Quién puede adjuntar soportes (`ATTACHMENTS_ALLOWED_EMAILS`; `*` para todos).
+ * @property {string[]} bankNoticesApps Bancos cuyos avisos lee la app de Android (`BANK_NOTICES_APPS`; vacío, ninguno).
  * @property {string[]} shortcutsAllowedEmails Quién puede mandar pagos desde Atajos del iPhone (`SHORTCUTS_ALLOWED_EMAILS`; `*` para todos).
  * @property {string|undefined} supabaseUrl URL del proyecto de Supabase para guardar los soportes (`SUPABASE_URL`).
  * @property {string|undefined} supabaseServiceKey Clave `service_role` de Supabase; solo vive en el backend (`SUPABASE_SERVICE_KEY`).
@@ -138,6 +161,7 @@ export const env = {
   aiApiUrl: process.env.AI_API_URL || undefined,
   aiModel: process.env.AI_MODEL || DEFAULT_MODELS[aiProvider],
   assistantModel: process.env.ASSISTANT_MODEL || DEFAULT_ASSISTANT_MODELS[aiProvider],
+  receiptsModel: process.env.RECEIPTS_MODEL || DEFAULT_RECEIPTS_MODELS[aiProvider],
   assistantDailyMax: Number(process.env.ASSISTANT_DAILY_MAX) || 20,
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 8000,
   port: Number(process.env.PORT) || 3000,
@@ -175,9 +199,12 @@ export const env = {
   whatsappAllowedEmails,
   whatsappDailyMax: Number(process.env.WHATSAPP_DAILY_MAX) || 30,
   whatsappVoiceEnabled: process.env.WHATSAPP_VOICE_ENABLED === 'true',
+  whatsappPhotosEnabled: process.env.WHATSAPP_PHOTOS_ENABLED === 'true',
+  whatsappPhotoDailyMax: Number(process.env.WHATSAPP_PHOTO_DAILY_MAX) || 1,
   whatsappMonthlyMax: Number(process.env.WHATSAPP_MONTHLY_MAX) || 900,
   attachmentsAllowedEmails,
   shortcutsAllowedEmails,
+  bankNoticesApps,
   supabaseUrl: process.env.SUPABASE_URL?.trim().replace(/\/$/, '') || undefined,
   supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY?.trim() || undefined,
   attachmentsBucket: process.env.ATTACHMENTS_BUCKET?.trim() || 'soportes',

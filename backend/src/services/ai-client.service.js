@@ -11,6 +11,7 @@ function aiUnavailable() {
  * @typedef {object} ChatTurn
  * @property {'user'|'assistant'} role Quién habló.
  * @property {string} text Lo que dijo.
+ * @property {{ mimeType: string, data: string }} [image] Imagen que acompaña el texto, en base64.
  */
 
 /**
@@ -20,6 +21,7 @@ function aiUnavailable() {
  * @property {number} maxTokens Tope de la respuesta.
  * @property {number} temperature 0 para respuestas estables; más alto suena más natural.
  * @property {string} model Modelo del proveedor.
+ * @property {boolean} [json] Pide la respuesta en JSON (Gemini; con Anthropic basta el prompt).
  */
 
 /**
@@ -28,10 +30,14 @@ function aiUnavailable() {
  * @param {AiRequest} request
  * @returns {{ url: string, headers: Record<string, string>, body: object, readText: (data: object) => unknown }}
  */
-function buildGeminiRequest({ system, messages, maxTokens, temperature, model }) {
+function buildGeminiRequest({ system, messages, maxTokens, temperature, model, json }) {
   // Margen de sobra para modelos que razonan antes de responder. No se envía `thinkingConfig`:
   // los modelos "lite" lo rechazan con 400 y su formato cambia entre versiones.
-  const generationConfig = { maxOutputTokens: Math.max(maxTokens, 256), temperature };
+  const generationConfig = {
+    maxOutputTokens: Math.max(maxTokens, 256),
+    temperature,
+    ...(json && { responseMimeType: 'application/json' }),
+  };
   return {
     url:
       env.aiApiUrl ??
@@ -42,7 +48,7 @@ function buildGeminiRequest({ system, messages, maxTokens, temperature, model })
       // Gemini llama "model" a los turnos de la IA.
       contents: messages.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.text }],
+        parts: [...(m.image ? [{ inlineData: m.image }] : []), { text: m.text }],
       })),
       generationConfig,
     },
@@ -64,7 +70,15 @@ function buildAnthropicRequest({ system, messages, maxTokens, temperature, model
       max_tokens: maxTokens,
       temperature,
       system,
-      messages: messages.map((m) => ({ role: m.role, content: m.text })),
+      messages: messages.map(({ role, text, image }) => ({
+        role,
+        content: image
+          ? [
+              { type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.data } },
+              { type: 'text', text },
+            ]
+          : text,
+      })),
     },
     readText: (data) => data.content?.find((block) => block.type === 'text')?.text,
   };
@@ -91,6 +105,23 @@ export function completeText({ system, prompt, maxTokens = 64 }) {
     maxTokens,
     temperature: 0,
     model: env.aiModel,
+  });
+}
+
+/**
+ * Como `completeText`, pero lee una imagen y responde en JSON. Usa su propio modelo (`RECEIPTS_MODEL`).
+ * @param {{ system: string, prompt: string, image: { mimeType: string, data: string }, maxTokens?: number }} request
+ * @returns {Promise<string>} Lo que respondió el modelo; quien llama lo valida.
+ * @throws {AppError} 503 `AI_UNAVAILABLE`.
+ */
+export function readImage({ system, prompt, image, maxTokens = 1024 }) {
+  return generate({
+    system,
+    messages: [{ role: 'user', text: prompt, image }],
+    maxTokens,
+    temperature: 0,
+    model: env.receiptsModel,
+    json: true,
   });
 }
 

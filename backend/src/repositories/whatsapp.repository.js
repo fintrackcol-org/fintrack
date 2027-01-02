@@ -90,7 +90,7 @@ export async function removeLink(userId) {
 /**
  * Reserva un mensaje para procesarlo, como `pendiente`, y borra los de más de 62 días. El bot
  * descarta los que llegan con más de 30: todo reenvío que acepta encuentra aquí su id (B07-3 R10b).
- * @param {{ messageId: string, userId: string, type: 'texto'|'voz'|'otro' }} data
+ * @param {{ messageId: string, userId: string, type: 'texto'|'voz'|'foto'|'otro' }} data
  * @returns {Promise<boolean>} `false` si ya se había procesado.
  */
 export async function claimMessage({ messageId, userId, type }) {
@@ -125,6 +125,21 @@ export async function countRecentMessages(userId) {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM whatsapp_mensajes
      WHERE usuario_id = $1 AND created_at > now() - interval '1 day'`,
+    [userId],
+  );
+  return rows[0].n;
+}
+
+/**
+ * Fotos de un usuario que el bot leyó en las últimas 24 horas. No cuenta las que no se pudieron leer.
+ * @param {string} userId
+ * @returns {Promise<number>}
+ */
+export async function countRecentPhotos(userId) {
+  const { rows } = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM whatsapp_mensajes
+     WHERE usuario_id = $1 AND created_at > now() - interval '1 day'
+       AND tipo = 'foto' AND estado IN ('pendiente', 'atendido')`,
     [userId],
   );
   return rows[0].n;
