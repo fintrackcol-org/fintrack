@@ -1,6 +1,6 @@
 import { withTransaction } from '../config/db.js';
 import { isAdminEmail } from '../config/env.js';
-import { LEGAL_VERSION } from '../config/legal.js';
+import { ACCEPTED_LEGAL_VERSIONS } from '../config/legal.js';
 import { AppError } from '../errors/app-error.js';
 import { findCurrentConsentVersion, findDataConsent, insertDataConsent } from '../repositories/data-consent.repository.js';
 import { deleteInsights } from '../repositories/insights.repository.js';
@@ -51,7 +51,7 @@ async function toProfile(user, db) {
     name: user.name,
     timezone: user.timezone,
     isAdmin: isAdminEmail(user.email),
-    termsAccepted: user.termsVersion === LEGAL_VERSION,
+    termsAccepted: ACCEPTED_LEGAL_VERSIONS.includes(user.termsVersion),
     country: user.country,
     currency: user.currency,
     language: user.language,
@@ -114,16 +114,17 @@ export async function updateProfile(userId, changes) {
 }
 
 /**
- * Guarda que el usuario aceptó los términos y la política de privacidad (FT-0017). Solo vale la
- * versión vigente: si la app trae una vieja (su service worker sigue sirviendo el código de antes
- * de publicarse otra), responde 409 `TERMS_OUTDATED`. La app se actualiza sola al recibirlo y la persona ve el texto nuevo antes de aceptar. El
- * `problem` lo muestran tal cual las apps viejas, que no saben actualizarse: les dice cómo salir.
+ * Guarda que el usuario aceptó los términos y la política de privacidad (FT-0017), con la versión que
+ * leyó. Solo valen la vigente y, mientras dure el cambio, la anterior (PUB-14): con otra más vieja (su
+ * service worker sigue sirviendo el código de antes) responde 409 `TERMS_OUTDATED`. La app se actualiza
+ * sola al recibirlo y la persona ve el texto nuevo antes de aceptar. El `problem` lo muestran tal cual las
+ * apps viejas, que no saben actualizarse: les dice cómo salir.
  * @param {string} userId
  * @param {string} version Ya validada como texto.
  * @returns {Promise<Profile>}
  */
 export async function acceptCurrentTerms(userId, version) {
-  if (version !== LEGAL_VERSION) {
+  if (!ACCEPTED_LEGAL_VERSIONS.includes(version)) {
     throw new AppError(409, 'TERMS_OUTDATED', t('Hay una versión más reciente de los términos'), [
       {
         field: 'version',
