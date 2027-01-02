@@ -105,7 +105,9 @@ describe('parseSpokenTransaction', () => {
     });
     expect(parseSpokenTransaction('dos empanadas a 2 mil').options).toEqual([2000, 4000]);
     // "dos mil" es parte del monto, no una cantidad.
-    expect(parseSpokenTransaction('pasaje dos mil 500').options).toEqual([500]);
+    expect(parseSpokenTransaction('pasaje dos mil 500').options).toEqual([2500]);
+    // Dos números sueltos: se pregunta, no se suman.
+    expect(parseSpokenTransaction('arroz 12 mil 500 gramos')).toMatchObject({ amount: 12000, ambiguous: true });
   });
 
   it('no multiplica el "mil" repetido ("30.000mil") ni cuenta "mil pesos" como otro monto', () => {
@@ -231,5 +233,26 @@ describe('parseSpokenTransaction en inglés y portugués', () => {
     expect(usd('I spent 20 on the groceries')).toMatchObject({ type: 'gasto', amount: 20, description: 'Groceries' });
     expect(usd('made 40')).toMatchObject({ type: 'ingreso', amount: 40 });
     expect(parseSpokenTransaction('recebi 3 mil ontem', new Date(2026, 10, 17))).toMatchObject({ type: 'ingreso', amount: 3000, date: '2026-11-16' });
+  });
+});
+
+describe('montos en palabras', () => {
+  it.each([
+    ['taxi doce mil', 12000, 'Taxi'],
+    ['taxi de doce mil pesos', 12000, 'Taxi'],
+    ['arriendo ochocientos cincuenta mil pesos', 850000, 'Arriendo'],
+    ['bus veintitrés mil', 23000, 'Bus'],
+    ['mercado ciento treinta y cinco mil pesos', 135000, 'Mercado'],
+    ['pan doce mil quinientos', 12500, 'Pan'],
+    ['gaseosa 2 mil quinientos pesos', 2500, 'Gaseosa'],
+    ['me pagaron dos millones quinientos mil', 2500000, 'Pago recibido'],
+    ['almuerzo de 18 mil pesos en un restaurante', 18000, 'Almuerzo en un restaurante'],
+    ['pan mil pesos', 1000, 'Pan'],
+  ])('%s', (text, amount, description) => {
+    expect(parseSpokenTransaction(text)).toMatchObject({ amount, description, ambiguous: false });
+  });
+
+  it('la cantidad en palabras sigue dando el precio y el total', () => {
+    expect(parseSpokenTransaction('dos cafés de cinco mil').options).toEqual([5000, 10000]);
   });
 });

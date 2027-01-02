@@ -197,6 +197,12 @@ test('el analizador entiende un gasto y un ingreso', () => {
   assert.equal(parseSpokenTransaction('me pagaron 1,2 millones', now).type, 'ingreso');
 });
 
+test('el analizador no confunde "doce mil pesos" con mil pesos', () => {
+  for (const [text, amount] of [['taxi de doce mil pesos', 12000], ['arriendo doscientos mil pesos', 200000], ['pan mil pesos', 1000]]) {
+    assert.equal(parseSpokenTransaction(text).amount, amount, text);
+  }
+});
+
 test('la firma solo es válida con la clave y el cuerpo correctos', () => {
   const body = Buffer.from('{"a":1}');
   const good = `sha256=${createHmac('sha256', 'secreto').update(body).digest('hex')}`;
