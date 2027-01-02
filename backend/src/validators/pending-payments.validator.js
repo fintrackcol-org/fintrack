@@ -134,6 +134,30 @@ export function parseIncomingPayment(body) {
   return { merchant, amount: cents(amount), foreign: isForeignAmount(body.amount), ...when, card, externalId };
 }
 
+/** Bancos con reglas (contrato B26-1 §1.1) y cómo se muestran. */
+export const BANKS = { bancolombia: 'Bancolombia', daviplata: 'DaviPlata', nequi: 'Nequi', nu: 'Nu' };
+const DOUBTS = ['own_account', 'maybe_own_account', 'what_for'];
+
+/**
+ * Valida `POST /pending-payments/bank-notices`: un movimiento que el celular leyó de un aviso. El texto del
+ * aviso y los nombres de personas nunca llegan (contrato B26-1 §8).
+ * @param {unknown} body
+ * @returns {ReturnType<typeof parseIncomingPayment> & { app: string, type: 'gasto'|'ingreso', doubt: string|null }}
+ */
+export function parseBankNotice(body) {
+  requireObject(body);
+  const details = [];
+  if (!Object.hasOwn(BANKS, body.app)) details.push({ field: 'app', problem: t('No es un banco de la lista') });
+  if (!['gasto', 'ingreso'].includes(body.type)) details.push({ field: 'type', problem: t('Debe ser "gasto" o "ingreso"') });
+  const doubt = body.doubt ?? null;
+  if (doubt !== null && !DOUBTS.includes(doubt)) details.push({ field: 'doubt', problem: t('No es una duda válida') });
+  // Sin la huella y la hora del aviso, una subida repetida se guardaría dos veces.
+  for (const field of ['id', 'date']) if (!body[field]) details.push({ field, problem: t('Es obligatorio') });
+  throwIfInvalid(details);
+  const payment = parseIncomingPayment({ ...body, card: BANKS[body.app] });
+  return { ...payment, app: body.app, type: body.type, doubt };
+}
+
 /**
  * Valida `POST /pending-payments/:id/confirm`. Todo es opcional: sin categoría la elige la IA,
  * sin descripción se usa el comercio y sin tarjeta (`card`, id de una tarjeta propia) el gasto

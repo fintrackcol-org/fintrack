@@ -225,3 +225,25 @@ test('chatWithTools corta el bucle: en la última vuelta ya no ofrece herramient
     globalThis.fetch = original;
   }
 });
+
+test('readImage manda la imagen antes del texto, pide JSON y usa el modelo de los recibos', async () => {
+  const { readImage } = await import('./services/ai-client.service.js');
+  const { env } = await import('./config/env.js');
+  const original = globalThis.fetch;
+  let sent;
+  globalThis.fetch = async (url, init) => {
+    sent = { url, body: JSON.parse(init.body) };
+    return gemini('{}');
+  };
+  try {
+    await readImage({ system: 'reglas', prompt: 'lee', image: { mimeType: 'image/png', data: 'Zm90bw==' } });
+    assert.match(sent.url, new RegExp(`/models/${env.receiptsModel}:generateContent$`));
+    assert.deepEqual(sent.body.contents[0].parts, [
+      { inlineData: { mimeType: 'image/png', data: 'Zm90bw==' } },
+      { text: 'lee' },
+    ]);
+    assert.equal(sent.body.generationConfig.responseMimeType, 'application/json');
+  } finally {
+    globalThis.fetch = original;
+  }
+});

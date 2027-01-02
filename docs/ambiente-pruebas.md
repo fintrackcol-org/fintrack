@@ -15,7 +15,10 @@ datos, así que lo que se haga aquí no toca a los usuarios reales. Es gratis.
 | URL | https://rinde-api-qa.onrender.com (prueba rápida: `/health`) |
 | Base de datos | Supabase, proyecto gratis `rinde-qa` en la organización Fintrack (región `us-west-2`) |
 | Soportes de pago | En el disco del servidor. Se pierden cada vez que Render reinicia o publica; para pruebas está bien |
-| Avisos y WhatsApp | Apagados: `REMINDERS_ENABLED=false` y sin llaves de WhatsApp ni de avisos |
+| Recordatorios | Apagados: `REMINDERS_ENABLED=false` y sin llaves de avisos |
+| Bot de WhatsApp | App de Meta «Rinde QA», con su propio número de prueba: nunca el número de producción. Solo responde a los celulares agregados como destinatarios en Meta (máximo 5). Si faltan las llaves `WHATSAPP_*` en Render, queda apagado |
+| Fotos y voz por WhatsApp | `WHATSAPP_PHOTOS_ENABLED=true`, `WHATSAPP_PHOTO_DAILY_MAX=20` y `WHATSAPP_VOICE_ENABLED=true` (la voz necesita `GROQ_API_KEY`); en producción siguen apagadas |
+| Avisos de bancos en Android | `BANK_NOTICES_APPS=bancolombia,daviplata,nequi,nu`; en producción vacía, o sea apagados |
 | Número libre del invitado | Encendido en QA desde el 17-dic-2026 (`GUEST_FREE_ENABLED=true`, `TRUST_PROXY=3`, contrato B04-1 §5.6); en producción sigue apagado |
 | Pagos con Apple Pay (Atajos) | Encendidos para todas las cuentas de QA (`SHORTCUTS_ALLOWED_EMAILS=*`, [guía](apple-pay-atajo.md)); en producción siguen cerrados |
 

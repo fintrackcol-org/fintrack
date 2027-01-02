@@ -5,7 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { env } from './config/env.js';
 import { parseSpokenTransaction } from './services/entry-parser.js';
 import { MAX_AUDIO_BYTES } from './services/transcription.service.js';
-import { downloadMedia, sendText } from './services/whatsapp-client.service.js';
+import { MAX_PHOTO_BYTES, parseReceipt } from './services/receipt-reader.service.js';
+import { downloadMedia, sendButtons, sendText } from './services/whatsapp-client.service.js';
 import {
   REPLIES,
   STRANGER_DAILY_MAX,
@@ -18,12 +19,18 @@ import {
 
 const PHONE = '573001112233';
 const message = (text, id = 'wamid.1') => ({ id, from: PHONE, text });
+const photo = (extra = {}, id = 'wamid.1') => ({
+  ...message(null, id),
+  photo: { id: 'media-1', mimeType: 'image/jpeg', caption: '', forwarded: false, ...extra },
+});
+const tap = (button, id = 'wamid.2') => ({ ...message(null, id), button });
 const voice = (id = 'wamid.1', mimeType = 'audio/ogg') => ({ ...message(null, id), audio: { id: 'media-1', mimeType } });
 
 /**
  * Servicio con repositorio en memoria.
  * @param {{ linked?: boolean, recent?: number, save?: (userId: string, input: object) => Promise<object>, income?: number, expense?: number, savings?: number, byCategory?: object[], summary?: (userId: string, query: object) => Promise<object>, plan?: object|(() => Promise<object>) }} [options]
  *   `plan`: lo que devuelve Mi plata; por defecto, sin configurar. `last`: el último movimiento del bot.
+ *   `receipt`: enciende las fotos; es lo que lee el modelo (un `Error` si falla). `known`: movimientos por `localId`.
  *   `said`: enciende la voz; es lo que se oye en la nota (un `Error` si Groq falla). `media`: lo que entrega Meta.
  * @returns {{ service: ReturnType<typeof createWhatsappService>, sent: string[], saved: object[], queries: object[], statuses: Array<[string, string]>, changes: object[] }}
  */
@@ -52,6 +59,9 @@ function setup(options = {}) {
   const changes = [];
   // Antes de qué hora se buscó el último movimiento.
   const asked = [];
+  // Botones de cada propuesta y movimientos ya guardados, por `localId`.
+  const offers = [];
+  const known = options.known ?? {};
   // Audios pedidos a Meta y enviados a transcribir.
   const heard = [];
   let sends = options.monthSends ?? 0;
@@ -63,6 +73,7 @@ function setup(options = {}) {
         return 'linked';
       },
       countRecentMessages: async () => recent,
+      countRecentPhotos: async () => options.recentPhotos ?? 0,
       findContact: async () => ({ phone: PHONE }),
       findAccess: async () => options.access ?? 'aprobado',
       countStrangerSends: async () => options.strangerSends ?? 0,
@@ -95,8 +106,24 @@ function setup(options = {}) {
       save ??
       (async (_userId, input) => {
         saved.push(input);
-        return { ...input, category: 'alimentacion' };
+        known[input.localId] = { ...input, category: 'alimentacion' };
+        return known[input.localId];
       }),
+    photosEnabled: options.receipt !== undefined,
+    photoDailyMax: 1,
+    readReceipt: async (file, mimeType, today) => {
+      heard.push(['ver', String(file), mimeType]);
+      if (options.receipt instanceof Error) throw options.receipt;
+      return parseReceipt(JSON.stringify(options.receipt), today);
+    },
+    findByLocalId: async (_userId, localId) => known[localId] ?? null,
+    findSimilar: async () => options.similar ?? null,
+    listPending: async () => options.pending ?? [],
+    sendButtons: async (to, body, buttons) => {
+      recipients.push(to);
+      sent.push(body);
+      offers.push(buttons);
+    },
     // Aviso del presupuesto: aquí solo se anota con qué movimiento se pidió.
     getTransactionAlert:
       options.budgetAlert ??
@@ -139,7 +166,7 @@ function setup(options = {}) {
     now: () => new Date('2026-11-02T15:00:00Z'),
     dailyMax: 3,
   });
-  return { service, sent, saved, queries, mails, links, recipients, alerts, statuses, changes, asked, heard, sends: () => sends };
+  return { service, sent, saved, queries, mails, links, recipients, alerts, statuses, changes, asked, heard, offers, sends: () => sends };
 }
 
 test('la copia del analizador es igual a la del frontend', async () => {
@@ -453,7 +480,7 @@ test('un monto muy alto pide confirmar con "sí" antes de guardarse', async () =
 
 test('pregunta en vez de adivinar', async () => {
   const cases = [
-    ['hola', REPLIES.noAmount],
+    ['almuerzo', REPLIES.noAmount],
     ['2 almuerzos de 12 mil', REPLIES.severalAmounts],
     ['15 mil', REPLIES.noDescription],
   ];
@@ -949,9 +976,10 @@ test('la voz no se escucha si está apagada, sin cupo, sin conectar o sin acceso
     assert.deepEqual([bot.sent, bot.heard, bot.saved], [sent, [], []]);
   }
 
-  const photo = setup({ said });
-  await photo.service.handleMessage(message(null));
-  assert.deepEqual([photo.sent, photo.statuses], [[REPLIES.textAndVoice], [['otro', 'atendido']]]);
+  // Las fotos están apagadas: no se bajan ni se leen.
+  const picture = setup({ said });
+  await picture.service.handleMessage(photo());
+  assert.deepEqual([picture.sent, picture.statuses, picture.heard], [[REPLIES.textAndVoice], [['otro', 'atendido']], []]);
 });
 
 test('una nota de voz muy hablada repite solo el comienzo y la respuesta cabe en WhatsApp', async () => {
@@ -959,4 +987,218 @@ test('una nota de voz muy hablada repite solo el comienzo y la respuesta cabe en
   await bot.service.handleMessage(voice());
   assert.match(bot.sent[0], /^Entendí: "carro 50 millones [bla ]+…"\n¿Seguro que son/);
   assert.ok(bot.sent[0].length < 4096, String(bot.sent[0].length));
+});
+
+/* ---------- Preguntas frecuentes ---------- */
+
+test('las preguntas frecuentes tienen una respuesta escrita por el equipo', async () => {
+  for (const [text, reply] of [
+    ['¿Qué es Rinde?', /la app que te dice cuánto puedes gastar/],
+    ['es seguro?', /nunca te pide claves.*\/privacidad$/],
+    ['¿me van a pedir la clave del banco?', /nunca te pide claves/],
+    ['cuánto cuesta', /Hoy no se cobra nada/],
+    ['cómo anoto un gasto?', /almuerzo 15 mil/],
+    ['como corrijo algo', /corregir almuerzo 18 mil/],
+    ['cómo elimino mi cuenta?', /Eliminar cuenta/],
+    ['¿cómo conecto mi Nequi?', /no se conecta a tu banco/],
+    ['quiero hablar con una persona', /rindeoficial@gmail\.com/],
+    ['cuánto debo?', /\/app\/cuentas$/],
+    ['gracias', /Con gusto/],
+    ['how much does it cost?', /Hoy no se cobra nada/],
+    ['Hola', /Esto es lo que puedo hacer/],
+    ['ayuda', /Esto es lo que puedo hacer/],
+  ]) {
+    const { service, sent, saved, changes } = setup();
+    await service.handleMessage(message(text));
+    assert.match(sent[0], reply, text);
+    assert.deepEqual([saved, changes], [[], []], text);
+  }
+});
+
+test('una pregunta frecuente no le quita el paso a un movimiento ni a una consulta', async () => {
+  const expense = setup();
+  await expense.service.handleMessage(message('seguro del carro 300 mil'));
+  assert.equal(expense.saved[0].description, 'Seguro del carro');
+  const balance = setup({ income: 10 });
+  await balance.service.handleMessage(message('hola, cuánto tengo?'));
+  assert.match(balance.sent[0], /Balance/);
+});
+
+test('la ayuda solo ofrece voz y fotos si están encendidas', async () => {
+  const off = setup();
+  await off.service.handleMessage(message('ayuda'));
+  assert.doesNotMatch(off.sent[0], /voz|foto/);
+  const on = setup({ said: 'x', receipt: {} });
+  await on.service.handleMessage(message('ayuda'));
+  assert.match(on.sent[0], /notas de voz[^]*foto de un recibo/);
+});
+
+/* ---------- Fotos de recibos y comprobantes (B07-2) ---------- */
+
+const PAPER = { clase: 'recibo', monto: '$45.000', fecha: '2026-11-02', comercio: 'Éxito', referencia: 'F-10' };
+const VOUCHER = { clase: 'comprobante', frase: 'Envío realizado', monto: '$ 20.000,00', fecha: '2026-11-01', banco: 'Nequi', para: 'Ana Ruiz', referencia: 'M123' };
+
+test('un recibo de papel se propone como gasto y solo se guarda con el «sí»', async () => {
+  const bot = setup({ receipt: PAPER });
+  await bot.service.handleMessage(photo());
+  assert.match(bot.sent[0], /^Leí un gasto de \$\s45\.000 en Éxito\. ¿Lo guardo\?$/);
+  assert.deepEqual(bot.heard, [['bajar', 'media-1', MAX_PHOTO_BYTES], ['ver', 'audio', 'image/jpeg']]);
+  assert.deepEqual([bot.saved, bot.statuses], [[], [['foto', 'atendido']]]);
+  assert.deepEqual(bot.offers[0].map((b) => b.title), ['Sí', 'Es ingreso', 'Corregir']);
+  assert.ok(bot.offers[0].every((b) => b.id.length <= 256 && b.title.length <= 20));
+
+  await bot.service.handleMessage(tap(bot.offers[0][0].id));
+  const [{ amount, type, date, description, category, localId }] = bot.saved;
+  assert.deepEqual([amount, type, date, description, category], [45000, 'gasto', '2026-11-02', 'Éxito', null]);
+  // «corregir» y «borrar» buscan por «wa-».
+  assert.match(localId, /^wa-foto-[0-9a-f]{24}$/);
+  assert.match(bot.sent[1], /^Guardé un gasto de \$\s45\.000 en Alimentación\./);
+
+  // Otro toque en el mismo botón, o la misma referencia en otra foto, no lo anotan dos veces.
+  await bot.service.handleMessage(tap(bot.offers[0][0].id, 'wamid.3'));
+  await bot.service.handleMessage(photo({}, 'wamid.4'));
+  assert.equal(bot.saved.length, 1);
+  for (const reply of bot.sent.slice(2)) assert.match(reply, /^Ese ya lo tenías anotado: un gasto de \$\s45\.000 \("Éxito"\)\.$/);
+});
+
+test('un envío a una persona se guarda como transferencia y pregunta para qué fue', async () => {
+  const bot = setup({ receipt: VOUCHER });
+  await bot.service.handleMessage(photo());
+  assert.match(bot.sent[0], /^Leí un gasto de \$\s20\.000 a Ana Ruiz del 2026-11-01\. ¿Lo guardo\?$/);
+  // El nombre de la otra persona no va en lo que se guarda.
+  assert.doesNotMatch(bot.offers[0].map((b) => b.id).join(), /Ana/);
+  await bot.service.handleMessage(tap(bot.offers[0][0].id));
+  assert.equal(bot.saved[0].description, 'Transferencia');
+  const order = /¿Para qué fue\? .*"(corregir almuerzo .*)"\.$/.exec(bot.sent[1])[1];
+  assert.equal(parseSpokenTransaction(order.replace('corregir ', '')).amount, 20000);
+
+  // Con una nota en la foto ya se sabe para qué fue.
+  const noted = setup({ receipt: VOUCHER });
+  await noted.service.handleMessage(photo({ caption: 'almuerzo' }));
+  await noted.service.handleMessage(tap(noted.offers[0][0].id));
+  assert.equal(noted.saved[0].description, 'Almuerzo');
+  assert.doesNotMatch(noted.sent[1], /Para qué fue/);
+});
+
+test('reenviado, «Envío realizado» es plata que llegó; si no se sabe, pregunta', async () => {
+  const forwarded = setup({ receipt: VOUCHER });
+  await forwarded.service.handleMessage(photo({ forwarded: true }));
+  assert.match(forwarded.sent[0], /^Leí un ingreso de/);
+  await forwarded.service.handleMessage(tap(forwarded.offers[0][0].id));
+  assert.deepEqual([forwarded.saved[0].type, forwarded.saved[0].description], ['ingreso', 'Pago recibido']);
+
+  for (const options of [
+    { receipt: { ...VOUCHER, frase: null } },
+    // Dice que salió, pero quien recibe es la dueña de la cuenta.
+    { receipt: VOUCHER, user: { name: 'Ana María Ruiz' } },
+  ]) {
+    const bot = setup(options);
+    await bot.service.handleMessage(photo());
+    assert.match(bot.sent[0], /¿Fue un gasto o un ingreso\?$/);
+    assert.deepEqual(bot.offers[0].map((b) => b.title), ['Gasto', 'Ingreso', 'Corregir']);
+    await bot.service.handleMessage(tap(bot.offers[0][1].id));
+    assert.equal(bot.saved[0].type, 'ingreso');
+  }
+});
+
+test('«Corregir» y un botón que no es del bot no guardan nada', async () => {
+  const bot = setup({ receipt: PAPER });
+  await bot.service.handleMessage(photo());
+  await bot.service.handleMessage(tap(bot.offers[0][2].id));
+  await bot.service.handleMessage(tap('foto|gasto|-5|2026-11-02|x|Éxito', 'wamid.3'));
+  assert.deepEqual([bot.sent.slice(1), bot.saved], [[REPLIES.rewrite, REPLIES.rewrite], []]);
+});
+
+test('avisa si puede estar repetido, si no vio la fecha o si el monto es muy alto', async () => {
+  const similar = { type: 'gasto', amount: 45000, description: 'Mercado', date: '2026-11-02' };
+  const bot = setup({ receipt: PAPER, similar });
+  await bot.service.handleMessage(photo());
+  assert.match(bot.sent[0], /\nOjo: ya tienes anotado un gasto de \$\s45\.000 \("Mercado"\)\./);
+
+  const waiting = setup({ receipt: PAPER, pending: [{ amount: 45000, date: '2026-11-01' }] });
+  await waiting.service.handleMessage(photo());
+  assert.match(waiting.sent[0], /\nOjo: hay uno igual en Por confirmar\./);
+
+  const big = setup({ receipt: { ...PAPER, monto: '$5.000.000', fecha: null } });
+  await big.service.handleMessage(photo());
+  assert.match(big.sent[0], /\nNo vi la fecha.*\nEs un monto muy alto/);
+});
+
+test('borrar uno y mandar la foto otra vez lo deja anotar de nuevo', async () => {
+  const known = {};
+  const bot = setup({ receipt: PAPER, known });
+  await bot.service.handleMessage(photo());
+  await bot.service.handleMessage(tap(bot.offers[0][0].id));
+  known[bot.saved[0].localId].deletedAt = new Date();
+  await bot.service.handleMessage(tap(bot.offers[0][0].id, 'wamid.3'));
+  assert.deepEqual([bot.sent[2], bot.saved.length], [REPLIES.photoDeleted, 1]);
+  await bot.service.handleMessage(photo({}, 'wamid.4'));
+  await bot.service.handleMessage(tap(bot.offers[1][0].id, 'wamid.5'));
+  assert.equal(bot.saved.length, 2);
+});
+
+test('una foto que no se pudo leer responde claro, no guarda nada y no gasta la del día', async () => {
+  for (const [options, picture, reply, steps] of [
+    [{ receipt: { clase: 'otro' } }, photo(), REPLIES.photoNotReceipt, 2],
+    [{ receipt: { ...PAPER, monto: null } }, photo(), REPLIES.photoUnclear, 2],
+    [{ receipt: PAPER }, photo({ mimeType: 'image/gif' }), REPLIES.photoUnclear, 0],
+    [{ receipt: PAPER, media: null }, photo(), REPLIES.photoUnclear, 1],
+    [{ receipt: PAPER, media: new Error('Meta respondió 404') }, photo(), REPLIES.photoFailed, 1],
+    [{ receipt: new Error('sin IA') }, photo(), REPLIES.photoFailed, 2],
+  ]) {
+    const bot = setup(options);
+    await logged('error', () => bot.service.handleMessage(picture));
+    assert.deepEqual([bot.sent, bot.statuses, bot.saved], [[reply], [['foto', 'falla']], []]);
+    assert.equal(bot.heard.length, steps);
+  }
+});
+
+test('el tope de fotos del día no deja leer otra, y en otra moneda manda a la app', async () => {
+  const full = setup({ receipt: PAPER, recentPhotos: 1 });
+  await full.service.handleMessage(photo());
+  assert.deepEqual([full.sent, full.statuses, full.heard], [[REPLIES.photoLimit], [['foto', 'aviso_tope']], []]);
+  const foreign = setup({ receipt: { ...PAPER, monto: 'US$ 5.99' } });
+  await foreign.service.handleMessage(photo());
+  assert.deepEqual([foreign.sent, foreign.saved], [[REPLIES.photoForeign], []]);
+  // El último mensaje del día: el botón ya no serviría.
+  const last = setup({ receipt: PAPER, recent: 2 });
+  await last.service.handleMessage(photo());
+  assert.match(last.sent[0], /Ya no te quedan registros por hoy/);
+  assert.deepEqual(last.offers, []);
+});
+
+test('extractMessages trae la foto, si venía reenviada y el botón que se tocó', () => {
+  const payload = (...messages) => ({ entry: [{ changes: [{ value: { metadata: { phone_number_id: '1' }, messages } }] }] });
+  const base = { id: 'wamid.1', from: PHONE, timestamp: '1793631600' };
+  const [plain, forwarded, button, list] = extractMessages(
+    payload(
+      { ...base, type: 'image', image: { id: 'm1', mime_type: 'image/jpeg', caption: ' mercado ' } },
+      { ...base, type: 'image', context: { frequently_forwarded: true }, image: { id: 'm2', mime_type: 'image/png' } },
+      { ...base, type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'foto|corregir', title: 'Corregir' } } },
+      { ...base, type: 'interactive', interactive: { type: 'list_reply' } },
+    ),
+    '1',
+  );
+  assert.deepEqual(plain.photo, { id: 'm1', mimeType: 'image/jpeg', caption: 'mercado', forwarded: false });
+  assert.deepEqual(forwarded.photo, { id: 'm2', mimeType: 'image/png', caption: '', forwarded: true });
+  assert.deepEqual([button.button, button.text], ['foto|corregir', null]);
+  assert.equal('button' in list, false);
+});
+
+test('sendButtons manda el texto con sus botones, como los pide Meta', async () => {
+  let body;
+  await sendButtons(PHONE, '¿Lo guardo?', [{ id: 'a', title: 'Sí' }], async (_url, init) => {
+    body = JSON.parse(init.body);
+    return new Response('{}');
+  });
+  assert.deepEqual(body, {
+    messaging_product: 'whatsapp',
+    to: PHONE,
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text: '¿Lo guardo?' },
+      action: { buttons: [{ type: 'reply', reply: { id: 'a', title: 'Sí' } }] },
+    },
+  });
 });

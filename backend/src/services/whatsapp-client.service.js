@@ -18,14 +18,14 @@ async function metaError(response) {
 }
 
 /**
- * Envía un texto por WhatsApp. No registra el número ni el contenido si falla.
+ * Envía un mensaje por WhatsApp. No registra el número ni el contenido si falla.
  * @param {string} to Número con indicativo (solo dígitos) o BSUID (lleva punto, p. ej. `CO.123`).
- * @param {string} body
- * @param {typeof fetch} [http]
+ * @param {object} content `type` y su contenido, como los pide Meta.
+ * @param {typeof fetch} http
  * @returns {Promise<void>}
  * @throws {Error} Si Meta no acepta el mensaje.
  */
-export async function sendText(to, body, http = fetch) {
+async function sendMessage(to, content, http) {
   // A quien Meta solo identifica por BSUID se le escribe con `recipient` en vez de `to`.
   const target = to.includes('.') ? { recipient_type: 'individual', recipient: to } : { to };
   const response = await http(`${GRAPH_URL}/${env.whatsappPhoneNumberId}/messages`, {
@@ -37,13 +37,43 @@ export async function sendText(to, body, http = fetch) {
     body: JSON.stringify({
       messaging_product: 'whatsapp',
       ...target,
-      type: 'text',
-      text: { body },
+      ...content,
     }),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
   if (!response.ok) throw await metaError(response);
 }
+
+/**
+ * Envía un texto.
+ * @param {string} to
+ * @param {string} body
+ * @param {typeof fetch} [http]
+ * @returns {Promise<void>}
+ */
+export const sendText = (to, body, http = fetch) => sendMessage(to, { type: 'text', text: { body } }, http);
+
+/**
+ * Envía un texto con botones para responder de un toque.
+ * @param {string} to
+ * @param {string} body Hasta 1024 caracteres.
+ * @param {Array<{ id: string, title: string }>} buttons Hasta 3; `id` de hasta 256 caracteres y `title` de hasta 20.
+ * @param {typeof fetch} [http]
+ * @returns {Promise<void>}
+ */
+export const sendButtons = (to, body, buttons, http = fetch) =>
+  sendMessage(
+    to,
+    {
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: body },
+        action: { buttons: buttons.map((reply) => ({ type: 'reply', reply })) },
+      },
+    },
+    http,
+  );
 
 /**
  * Baja un archivo que alguien le envió al bot. Meta da primero una dirección, que dura 5 minutos y solo abre

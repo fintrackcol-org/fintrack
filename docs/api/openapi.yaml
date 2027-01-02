@@ -2382,6 +2382,13 @@ paths:
 
         Con `WHATSAPP_VOICE_ENABLED=true` también lee notas de voz de hasta 2 MB: las pasa a texto con Groq y
         siguen el mismo camino. La respuesta empieza con lo que entendió. El audio y el texto no se guardan (B07-1).
+
+        Con `WHATSAPP_PHOTOS_ENABLED=true` también lee la foto de un recibo o de un comprobante de pago. Propone el
+        movimiento con botones y no guarda nada hasta que la persona toca uno. Si no es claro si la plata salió o
+        llegó, lo pregunta. La foto no se guarda. Hay un tope de fotos al día, `WHATSAPP_PHOTO_DAILY_MAX` (B07-2).
+
+        A las preguntas frecuentes (qué es Rinde, si es seguro, cuánto cuesta, cómo anotar o corregir) responde con
+        textos fijos escritos por el equipo, sin IA.
       security: []
       responses:
         '200':
@@ -2902,8 +2909,8 @@ paths:
       tags: [PendingPayments]
       summary: Pagos que esperan confirmación
       description: >
-        Del más nuevo al más viejo. `possibleDuplicate` es true si ya hay un gasto con el mismo
-        monto entre un día antes y uno después.
+        Del más nuevo al más viejo. `possibleDuplicate` es true si ya hay un movimiento del mismo tipo
+        y monto entre un día antes y uno después.
       responses:
         "200":
           description: Pagos pendientes
@@ -2918,17 +2925,68 @@ paths:
                     items: { $ref: "#/components/schemas/PendingPayment" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /pending-payments/bank-notices:
+    get:
+      tags: [PendingPayments]
+      summary: Bancos cuyos avisos puede leer la app de Android
+      description: >
+        Sale de `BANK_NOTICES_APPS`. Una lista vacía quiere decir que está apagado, o que la moneda
+        principal de la persona no es el peso colombiano.
+      responses:
+        "200":
+          description: Bancos encendidos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apps]
+                properties:
+                  apps: { type: array, items: { type: string, enum: [bancolombia, daviplata, nequi, nu] } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [PendingPayments]
+      summary: Un movimiento que el celular leyó del aviso de un banco
+      description: >
+        El celular lee el aviso y manda solo esto: nunca el texto del aviso ni nombres de personas
+        (contrato B26-1 §8). Queda en «por confirmar»; nada se anota solo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, type, merchant, amount, date, id]
+              properties:
+                app: { type: string, enum: [bancolombia, daviplata, nequi, nu] }
+                type: { type: string, enum: [gasto, ingreso] }
+                merchant: { type: string, minLength: 1, maxLength: 80, description: "El comercio; en una transferencia, un texto general sin nombres" }
+                amount: { type: number, minimum: 0.01 }
+                date: { type: string, description: "AAAA-MM-DD o fecha y hora ISO 8601, hora local del celular" }
+                id: { type: string, maxLength: 100, description: "Huella del aviso: la misma huella no se guarda dos veces" }
+                doubt: { $ref: "#/components/schemas/PaymentDoubt" }
+      responses:
+        "200":
+          description: Ya había llegado
+          content: { application/json: { schema: { $ref: "#/components/schemas/ShortcutPaymentResult" } } }
+        "201":
+          description: Guardado en «por confirmar»
+          content: { application/json: { schema: { $ref: "#/components/schemas/ShortcutPaymentResult" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "FEATURE_DISABLED: los avisos de ese banco están apagados" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "TOO_MANY_PENDING: ya hay 200 sin revisar" }
+
   /pending-payments/{id}/confirm:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       tags: [PendingPayments]
-      summary: Confirma el pago y crea el gasto
+      summary: Confirma el pago y crea el gasto o el ingreso
       description: >
-        Crea el gasto con el monto y la fecha del pago, en la misma transacción SQL que lo marca
+        Crea el movimiento con el tipo, el monto y la fecha del pago, en la misma transacción SQL que lo marca
         como confirmado. Sin `category` la elige la IA; sin `description` se usa el comercio. Con
         `card` el gasto va a esa tarjeta (una cuota) y no resta de Mi plata: resta cuando se paga la
-        tarjeta. Una tarjeta de otro usuario o borrada da 422 en `card`.
+        tarjeta. Una tarjeta de otro usuario o borrada da 422 en `card`, igual que una tarjeta en un ingreso.
       requestBody:
         required: false
         content:
@@ -2936,7 +2994,7 @@ paths:
             schema:
               type: object
               properties:
-                category: { type: string, description: Clave de una categoría de gasto }
+                category: { type: string, description: Clave de una categoría del mismo tipo que el pago }
                 description: { type: string, minLength: 1, maxLength: 200 }
                 card: { type: string, format: uuid, nullable: true, description: "Id de una tarjeta propia; sin ella, efectivo o débito" }
       responses:
@@ -4632,17 +4690,26 @@ components:
               pending: { type: number }
     PendingPayment:
       type: object
-      required: [id, merchant, amount, date, card, status, transactionId, possibleDuplicate, createdAt]
+      required: [id, type, doubt, merchant, amount, date, card, status, transactionId, possibleDuplicate, createdAt]
       properties:
         id: { type: string, format: uuid }
+        type: { type: string, enum: [gasto, ingreso] }
+        doubt: { $ref: "#/components/schemas/PaymentDoubt" }
         merchant: { type: string }
         amount: { type: number }
         date: { type: string, format: date }
-        card: { type: string, nullable: true }
+        card: { type: string, nullable: true, description: La tarjeta de Wallet o el banco que avisó }
         status: { type: string, enum: [pending, confirmed, discarded] }
         transactionId: { type: string, format: uuid, nullable: true }
-        possibleDuplicate: { type: boolean, description: Ya hay un gasto con el mismo monto entre un día antes y uno después }
+        possibleDuplicate: { type: boolean, description: Ya hay un movimiento del mismo tipo y monto entre un día antes y uno después }
         createdAt: { type: string, format: date-time }
+    PaymentDoubt:
+      type: string
+      nullable: true
+      enum: [own_account, maybe_own_account, what_for, null]
+      description: >
+        Lo que el aviso no dice y hay que preguntar. `own_account`: parece un paso entre sus propias cuentas;
+        `maybe_own_account`: no dice de quién o a quién; `what_for`: no dice en qué fue el gasto.
     ShortcutPaymentResult:
       type: object
       required: [payment, duplicate]

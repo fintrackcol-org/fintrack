@@ -298,7 +298,7 @@ CREATE TABLE whatsapp_mensajes (
   mensaje_id VARCHAR(128) PRIMARY KEY,
   usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  tipo VARCHAR(5) NULL CHECK (tipo IN ('texto', 'voz', 'otro')),
+  tipo VARCHAR(5) NULL CHECK (tipo IN ('texto', 'voz', 'foto', 'otro')),
   estado VARCHAR(10) NULL
     CHECK (estado IN ('pendiente', 'atendido', 'falla', 'aviso_tope', 'ignorado'))
 );
@@ -463,6 +463,8 @@ CREATE TABLE IF NOT EXISTS pagos_por_confirmar (
   monto NUMERIC(12,2) NOT NULL CHECK (monto > 0),
   fecha DATE NOT NULL,
   tarjeta VARCHAR(40) NULL,
+  tipo VARCHAR(7) NOT NULL DEFAULT 'gasto' CHECK (tipo IN ('gasto', 'ingreso')),
+  duda VARCHAR(12) NULL CHECK (duda IN ('propia', 'quiza_propia', 'en_que')), -- qué hay que preguntar
   llave CHAR(64) NOT NULL,
   estado VARCHAR(11) NOT NULL DEFAULT 'pendiente'
     CHECK (estado IN ('pendiente', 'confirmado', 'descartado')),

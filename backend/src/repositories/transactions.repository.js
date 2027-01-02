@@ -149,6 +149,25 @@ export async function findLastFromBot(userId, before) {
 }
 
 /**
+ * Un movimiento con el mismo monto entre un día antes y uno después: puede ser el mismo, anotado por
+ * otro lado (la misma regla de «posible duplicado» de los pagos por confirmar).
+ * @param {string} userId
+ * @param {number} amount
+ * @param {string} date AAAA-MM-DD.
+ * @returns {Promise<TransactionRecord|null>}
+ */
+export async function findSimilar(userId, amount, date) {
+  const { rows } = await pool.query(
+    `SELECT ${COLUMNS} FROM transacciones t ${JOIN}
+     WHERE t.usuario_id = $1 AND t.deleted_at IS NULL AND t.monto = $2
+       AND t.fecha BETWEEN $3::date - 1 AND $3::date + 1
+     ORDER BY abs(t.fecha - $3::date), t.created_at DESC LIMIT 1`,
+    [userId, amount, date],
+  );
+  return rows[0] ?? null;
+}
+
+/**
  * Lista las transacciones de un usuario, de la más reciente a la más antigua.
  * @param {{ userId: string, type?: string, category?: string, q?: string, from?: string, to?: string, limit: number, offset: number }} filters
  * @returns {Promise<{ rows: TransactionRecord[], total: number }>}

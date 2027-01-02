@@ -1,6 +1,6 @@
 import { pendingPayments } from '../services/pending-payments.service.js';
 import { asUser } from '../services/users.service.js';
-import { parseConfirm, parseIncomingPayment } from '../validators/pending-payments.validator.js';
+import { parseBankNotice, parseConfirm, parseIncomingPayment } from '../validators/pending-payments.validator.js';
 
 /**
  * `GET /api/v1/pending-payments/token`: si la función está activa y si ya hay token (sin mostrarlo).
@@ -44,7 +44,29 @@ export async function getPending(req, res) {
 }
 
 /**
- * `POST /api/v1/pending-payments/:id/confirm`: crea el gasto.
+ * `GET /api/v1/pending-payments/bank-notices`: de qué bancos puede leer avisos la app de Android.
+ * @param {import('express').Request} _req
+ * @param {import('express').Response} res
+ * @returns {void}
+ */
+export function getBankNotices(_req, res) {
+  res.json({ apps: pendingPayments.bankNoticeApps() });
+}
+
+/**
+ * `POST /api/v1/pending-payments/bank-notices`: un movimiento que el celular leyó de un aviso.
+ * Responde 201 si es nuevo y 200 si ya había llegado.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {Promise<void>}
+ */
+export async function postBankNotice(req, res) {
+  const result = await pendingPayments.receiveBankNotice(req.userId, parseBankNotice(req.body));
+  res.status(result.duplicate ? 200 : 201).json(result);
+}
+
+/**
+ * `POST /api/v1/pending-payments/:id/confirm`: crea el gasto o el ingreso.
  * @param {import('express').Request} req
  * @param {import('express').Response} res
  * @returns {Promise<void>}

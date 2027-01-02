@@ -11,11 +11,12 @@ import { getTransactionAlert } from './budgets.service.js';
 import { resolveCategory } from './categorization.service.js';
 import { todayIso } from './insights.service.js';
 import { pushService } from './push.service.js';
-import { t } from '../i18n/index.js';
+import { currentRegion, t } from '../i18n/index.js';
 
 // Pagos con Apple Pay que llegan desde Atajos del iPhone (FT-0047). El iPhone no deja que otras
 // apps lean Wallet, pero una automatización de Atajos sí puede mandar el comercio y el monto de
-// cada pago. Llegan a "Por confirmar": nada entra a los movimientos sin que el usuario lo apruebe.
+// cada pago. En Android la app lee los avisos de los bancos (B26-3) y manda lo que entendió. Todo llega
+// a "Por confirmar": nada entra a los movimientos sin que el usuario lo apruebe.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Prefijo para reconocer el token si alguien lo pega donde no es. */
@@ -79,7 +80,7 @@ export function foreignPaymentPayload({ merchant }) {
  * @param {typeof defaultRepo} [deps.repository]
  * @param {typeof env} [deps.config]
  * @param {(userId: string, payload: object) => Promise<unknown>} [deps.notify]
- * @returns {object} `isEnabledFor`, `getToken`, `createToken`, `revokeToken`, `authenticate`, `receive`, `list`, `confirm` y `discard`.
+ * @returns {object} `isEnabledFor`, `getToken`, `createToken`, `revokeToken`, `authenticate`, `receive`, `bankNoticeApps`, `receiveBankNotice`, `list`, `confirm` y `discard`.
  */
 export function createPendingPaymentsService(deps = {}) {
   const repo = deps.repository ?? defaultRepo;
@@ -119,8 +120,54 @@ export function createPendingPaymentsService(deps = {}) {
     return payment;
   }
 
+  /**
+   * Bancos cuyos avisos se leen hoy. Los avisos vienen en pesos: con otra moneda principal no se lee ninguno.
+   * @returns {string[]}
+   */
+  const bankNoticeApps = () => (currentRegion().currency === 'COP' ? config.bankNoticesApps : []);
+
+  /**
+   * Guarda un pago una sola vez, si caben más pendientes.
+   * @param {string} userId
+   * @param {object} input Lo que devuelve el validador, con `date`.
+   * @returns {Promise<{ payment: object, duplicate: boolean }>}
+   */
+  async function store(userId, input) {
+    const key = paymentKey(input);
+    const existing = await repo.findPaymentByKey(userId, key);
+    if (existing) return { payment: existing, duplicate: true };
+    if ((await repo.countPending(userId)) >= MAX_PENDING) {
+      throw new AppError(
+        429,
+        'TOO_MANY_PENDING',
+        t('Tienes {MAX_PENDING} pagos sin revisar. Confirma o descarta algunos primero.', { MAX_PENDING }),
+      );
+    }
+    const { merchant, amount, date, card, type, doubt } = input;
+    const payment = await repo.insertPayment({ userId, merchant, amount, date, card, key, type, doubt });
+    // Llegó otra petición igual al mismo tiempo: se devuelve la que ganó.
+    if (!payment) return { payment: await repo.findPaymentByKey(userId, key), duplicate: true };
+    return { payment, duplicate: false };
+  }
+
   return {
     isEnabledFor,
+    bankNoticeApps,
+
+    /**
+     * Guarda un movimiento que el celular leyó del aviso de un banco (B26-3). No manda aviso: el celular ya
+     * avisó al leerlo.
+     * @param {string} userId
+     * @param {ReturnType<import('../validators/pending-payments.validator.js').parseBankNotice>} input
+     * @returns {Promise<{ payment: object, duplicate: boolean }>}
+     * @throws {AppError} 403 si ese banco está apagado.
+     */
+    async receiveBankNotice(userId, input) {
+      if (!bankNoticeApps().includes(input.app)) {
+        throw new AppError(403, 'FEATURE_DISABLED', t('Los avisos de este banco no se leen por ahora'));
+      }
+      return store(userId, input);
+    },
 
     /**
      * Si la función está activa para el usuario y si ya tiene token (nunca devuelve el token).
@@ -185,29 +232,9 @@ export function createPendingPaymentsService(deps = {}) {
         throw new AppError(422, 'CURRENCY_MISMATCH', t('El pago es en otra moneda. Anótalo a mano en Rinde.'));
       }
       const date = input.date ?? todayIso(new Date(), owner.timezone);
-      const key = paymentKey({ ...input, date });
-      const existing = await repo.findPaymentByKey(owner.userId, key);
-      if (existing) return { payment: existing, duplicate: true };
-      if ((await repo.countPending(owner.userId)) >= MAX_PENDING) {
-        throw new AppError(
-          429,
-          'TOO_MANY_PENDING',
-          t('Tienes {MAX_PENDING} pagos sin revisar. Confirma o descarta algunos primero.', { MAX_PENDING }),
-        );
-      }
-      const payment = await repo.insertPayment({
-        userId: owner.userId,
-        merchant: input.merchant,
-        amount: input.amount,
-        date,
-        card: input.card,
-        key,
-      });
-      // Llegó otra petición igual al mismo tiempo: se devuelve la que ganó.
-      if (!payment)
-        return { payment: await repo.findPaymentByKey(owner.userId, key), duplicate: true };
-      await tell(pendingPaymentPayload(payment));
-      return { payment, duplicate: false };
+      const result = await store(owner.userId, { ...input, date });
+      if (!result.duplicate) await tell(pendingPaymentPayload(result.payment));
+      return result;
     },
 
     /**
@@ -219,7 +246,7 @@ export function createPendingPaymentsService(deps = {}) {
     },
 
     /**
-     * Confirma el pago: crea el gasto y lo deja enlazado, todo en una transacción SQL. Sin
+     * Confirma el pago: crea el movimiento y lo deja enlazado, todo en una transacción SQL. Sin
      * categoría, la elige la IA con la descripción (si falla, queda sin clasificar). Con `card` el
      * gasto va a esa tarjeta (una cuota) y no resta de Mi plata hasta que se pague la tarjeta.
      * @param {string} userId
@@ -232,11 +259,18 @@ export function createPendingPaymentsService(deps = {}) {
       const description = input.description ?? payment.merchant;
       if (input.category) {
         const match = (await listCategories(userId)).find((c) => c.key === input.category);
-        if (!match || match.type !== 'gasto') {
-          throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
-            { field: 'category', problem: t('No es una categoría de gasto del catálogo') },
-          ]);
+        if (!match || match.type !== payment.type) {
+          const problem =
+            payment.type === 'gasto'
+              ? t('No es una categoría de gasto del catálogo')
+              : t('No es una categoría de ingreso del catálogo');
+          throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [{ field: 'category', problem }]);
         }
+      }
+      if (input.card && payment.type === 'ingreso') {
+        throw new AppError(422, 'VALIDATION_ERROR', t('Datos inválidos'), [
+          { field: 'card', problem: t('Solo un gasto puede ir a una tarjeta') },
+        ]);
       }
       // Lo mismo que al anotar un gasto con tarjeta: propia y sin borrar.
       if (input.card && !(await findCard(input.card, userId))) {
@@ -247,7 +281,7 @@ export function createPendingPaymentsService(deps = {}) {
       const { category, source } = await resolveCategory({
         category: input.category,
         description,
-        type: 'gasto',
+        type: payment.type,
         userId,
       });
 
@@ -261,7 +295,7 @@ export function createPendingPaymentsService(deps = {}) {
             userId,
             amount: payment.amount,
             description,
-            type: 'gasto',
+            type: payment.type,
             date: payment.date,
             category,
             source,

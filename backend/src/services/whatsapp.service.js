@@ -2,16 +2,19 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { env, isAdminEmail } from '../config/env.js';
 import { AppError } from '../errors/app-error.js';
 import { listCategories } from '../repositories/categories.repository.js';
-import { findLastFromBot } from '../repositories/transactions.repository.js';
+import { listPending } from '../repositories/pending-payments.repository.js';
+import { findByLocalId } from '../repositories/sync.repository.js';
+import { findLastFromBot, findSimilar } from '../repositories/transactions.repository.js';
 import { getTransactionAlert } from './budgets.service.js';
 import { findUserById } from '../repositories/users.repository.js';
 import * as repo from '../repositories/whatsapp.repository.js';
 import { parseSpokenTransaction } from './entry-parser.js';
-import { todayIso } from './insights.service.js';
+import { addDays, todayIso } from './insights.service.js';
 import { liquidityLine } from './liquidity.logic.js';
 import { sendEmail } from './mail.service.js';
 import { getLiquidity } from './liquidity.service.js';
 import { getPlan } from './money-plan.service.js';
+import { MAX_PHOTO_BYTES, PHOTO_TYPES, readReceipt, receiptDirection } from './receipt-reader.service.js';
 import { AUDIO_TYPES, MAX_AUDIO_BYTES, transcribeAudio } from './transcription.service.js';
 import {
   create as createTransaction,
@@ -19,7 +22,8 @@ import {
   summary as summarizePeriod,
   update as updateTransaction,
 } from './transactions.service.js';
-import { downloadMedia, sendText } from './whatsapp-client.service.js';
+import { downloadMedia, sendButtons, sendText } from './whatsapp-client.service.js';
+import { faqAnswer, isGreeting } from './whatsapp-faq.js';
 import { categoryText, currentRegion, dateLocale, formatMoney, t, withRegion } from '../i18n/index.js';
 
 /** Minutos que dura el código para vincular; la pantalla de Cuenta dice lo mismo. */
@@ -64,6 +68,14 @@ const CONFIRM_PREFIX = /^\s*(s[ií]|yes|sim)(?![\p{L}\d])[\s,.:;!]*/iu;
 const CORRECT_ORDER = /^\s*(corregir|correct|corrigir)(?!\p{L})[\s,.:;!]*/iu;
 const DELETE_ORDER = /^\s*(borrar|delete|apagar)(?!\p{L})[\s,.:;!]*/iu;
 
+/**
+ * Lo que va escondido en los botones de una foto: la propuesta completa. Así el bot no guarda nada hasta el
+ * «sí» ni tiene que recordar en qué iba. `tipo|monto|fecha|huella|descripción`, hasta 256 caracteres.
+ */
+const PROPOSAL_RE = /^foto\|(gasto|ingreso)\|(\d{1,10}(?:\.\d{1,2})?)\|(\d{4}-\d{2}-\d{2})\|([0-9a-f]{24})\|(.{1,80})$/u;
+/** El botón «Corregir» de una foto. */
+const REWRITE_ID = 'foto|corregir';
+
 export const REPLIES = {
   get unlinked() { return t('Hola. Para usar este chat, conecta tu número en Rinde, en Cuenta → WhatsApp.'); },
   get linked() { return t('Listo, tu número quedó conectado. Escríbeme algo como "almuerzo 15 mil". Si te equivocas, escribe "corregir almuerzo 18 mil" o "borrar".'); },
@@ -71,6 +83,15 @@ export const REPLIES = {
   get taken() { return t('Este número ya está conectado a otra cuenta de Rinde.'); },
   get textOnly() { return t('Por ahora solo leo mensajes de texto. Prueba con "almuerzo 15 mil".'); },
   get textAndVoice() { return t('Por ahora leo texto y notas de voz. Prueba con "almuerzo 15 mil".'); },
+  get textAndPhotos() { return t('Por ahora leo texto y fotos de recibos o comprobantes. Prueba con "almuerzo 15 mil".'); },
+  get textVoiceAndPhotos() { return t('Por ahora leo texto, notas de voz y fotos de recibos o comprobantes. Prueba con "almuerzo 15 mil".'); },
+  get photoUnclear() { return t('No pude leer bien esa foto. Tómala de cerca y con luz, o escríbelo, como "almuerzo 15 mil".'); },
+  get photoNotReceipt() { return t('En esa foto no vi un recibo ni un comprobante de pago. Si gastaste algo, escríbelo, como "almuerzo 15 mil".'); },
+  get photoFailed() { return t('No pude leer tu foto en este momento. Escríbelo o envíala de nuevo más tarde.'); },
+  get photoLimit() { return t('Ya leí tus fotos de hoy. Escríbelo, como "almuerzo 15 mil", o mándame la foto mañana.'); },
+  get photoForeign() { return t('Ese pago está en otra moneda. Anótalo en la app, que hace el cambio.'); },
+  get photoDeleted() { return t('Ese ya lo habías borrado. Si lo quieres de vuelta, envíame la foto otra vez.'); },
+  get rewrite() { return t('Listo, no lo guardé. Escríbelo como debe quedar, por ejemplo "almuerzo 15 mil".'); },
   get voiceUnclear() { return t('No entendí esa nota de voz. Grábala de nuevo o escríbelo, como "almuerzo 15 mil".'); },
   get voiceTooLong() { return t('Esa nota de voz es muy larga. Graba una corta con un solo gasto o ingreso, como "almuerzo 15 mil".'); },
   get voiceFailed() { return t('No pude escuchar tu nota de voz en este momento. Escríbelo o envíala de nuevo más tarde.'); },
@@ -79,7 +100,7 @@ export const REPLIES = {
   get noDescription() { return t('¿En qué fue? Agrega una palabra, como "almuerzo 15 mil".'); },
   get dailyLimit() { return t('Llegaste al límite de mensajes de hoy. Mañana sigo registrando.'); },
   get failed() { return t('No pude guardar ese movimiento. Inténtalo de nuevo en un momento.'); },
-  get help() { return t('Puedo decirte cómo vas hoy, tu saldo y tus gastos del mes. Prueba con "cómo voy", "cuánto tengo" o "cuánto he gastado". Para arreglar lo último que anotaste aquí, escribe "corregir almuerzo 18 mil" o "borrar".'); },
+  get help() { return t('Esto es lo que puedo hacer aquí:\n• Anotar: "almuerzo 15 mil" o "me pagaron 200 mil".\n• Arreglar lo último: "corregir almuerzo 18 mil" o "borrar".\n• Contarte cómo vas: "cómo voy", "cuánto tengo" o "cuánto he gastado".\n• Responder dudas: "qué es Rinde", "es seguro" o "cuánto cuesta".'); },
   get nothingToCorrect() { return t('No encontré un movimiento reciente para corregir. Cámbialo en la app.'); },
   get howToCorrect() { return t('Para corregir lo último que anotaste aquí, escríbelo completo y con un solo monto, como "corregir almuerzo 18 mil".'); },
   get howToDelete() { return t('Para borrar lo último que anotaste aquí, escribe solo "borrar". No cambié nada.'); },
@@ -179,6 +200,8 @@ export function maskPhone(phone) {
  * @property {string|null} [bsuid] Su identificador si usa nombre de usuario en WhatsApp.
  * @property {string|null} text `null` si no es texto.
  * @property {{ id: string, mimeType: string }} [audio] Solo en las notas de voz y los audios.
+ * @property {{ id: string, mimeType: string, caption: string, forwarded: boolean }} [photo] Solo en las fotos.
+ * @property {string} [button] El `id` del botón que tocó.
  * @property {Date|null} [sentAt] `null` si Meta no mandó la hora.
  */
 
@@ -208,15 +231,25 @@ export function extractMessages(payload, phoneNumberId = env.whatsappPhoneNumber
         }
         const seconds = Number(message.timestamp);
         const audio = message.type === 'audio' ? message.audio : null;
+        const photo = message.type === 'image' ? message.image : null;
+        const button = message.type === 'interactive' ? message.interactive?.button_reply?.id : null;
+        // `audio/ogg; codecs=opus` → `audio/ogg`.
+        const mimeType = (media) => String(media.mime_type).split(';')[0].trim();
         messages.push({
           id: message.id,
           from: phone || null,
           bsuid: typeof bsuid === 'string' ? bsuid : null,
           text: message.type === 'text' ? String(message.text?.body ?? '').trim() : null,
-          // `audio/ogg; codecs=opus` → `audio/ogg`.
-          ...(typeof audio?.id === 'string' && {
-            audio: { id: audio.id, mimeType: String(audio.mime_type).split(';')[0].trim() },
+          ...(typeof audio?.id === 'string' && { audio: { id: audio.id, mimeType: mimeType(audio) } }),
+          ...(typeof photo?.id === 'string' && {
+            photo: {
+              id: photo.id,
+              mimeType: mimeType(photo),
+              caption: String(photo.caption ?? '').trim(),
+              forwarded: Boolean(message.context?.forwarded || message.context?.frequently_forwarded),
+            },
           }),
+          ...(typeof button === 'string' && { button }),
           sentAt: seconds > 0 ? new Date(seconds * 1000) : null,
         });
       }
@@ -312,6 +345,13 @@ export function planProgress(plan) {
  * @param {typeof downloadMedia} [deps.downloadMedia]
  * @param {typeof transcribeAudio} [deps.transcribe]
  * @param {boolean} [deps.voiceEnabled] Si lee notas de voz.
+ * @param {typeof sendButtons} [deps.sendButtons]
+ * @param {typeof readReceipt} [deps.readReceipt] Lee la foto de un recibo o un comprobante.
+ * @param {typeof findByLocalId} [deps.findByLocalId]
+ * @param {typeof findSimilar} [deps.findSimilar]
+ * @param {typeof listPending} [deps.listPending]
+ * @param {boolean} [deps.photosEnabled] Si lee fotos.
+ * @param {number} [deps.photoDailyMax]
  * @param {typeof findUserById} [deps.findUser]
  * @param {() => Date} [deps.now]
  * @param {number} [deps.dailyMax]
@@ -334,6 +374,13 @@ export function createWhatsappService(deps = {}) {
   const download = deps.downloadMedia ?? downloadMedia;
   const transcribe = deps.transcribe ?? transcribeAudio;
   const voiceEnabled = deps.voiceEnabled ?? env.whatsappVoiceEnabled;
+  const offer = deps.sendButtons ?? sendButtons;
+  const readPhoto = deps.readReceipt ?? readReceipt;
+  const savedAs = deps.findByLocalId ?? findByLocalId;
+  const similarTo = deps.findSimilar ?? findSimilar;
+  const pendingOf = deps.listPending ?? listPending;
+  const photosEnabled = deps.photosEnabled ?? env.whatsappPhotosEnabled;
+  const photoDailyMax = deps.photoDailyMax ?? env.whatsappPhotoDailyMax;
   const findUser = deps.findUser ?? findUserById;
   const now = deps.now ?? (() => new Date());
   const dailyMax = deps.dailyMax ?? env.whatsappDailyMax;
@@ -374,12 +421,12 @@ export function createWhatsappService(deps = {}) {
    * Envía una respuesta ya apartada. Si Meta no la recibe, la devuelve al tope.
    * @param {{ id: string, total: number }} sending
    * @param {string} to
-   * @param {string} text
+   * @param {string|{ text: string, buttons: Array<{ id: string, title: string }> }} reply
    * @returns {Promise<void>}
    */
-  async function dispatch({ id, total }, to, text) {
+  async function dispatch({ id, total }, to, reply) {
     try {
-      await send(to, text);
+      await (typeof reply === 'string' ? send(to, reply) : offer(to, reply.text, reply.buttons));
     } catch (err) {
       await store.releaseSend(id);
       throw err;
@@ -617,6 +664,15 @@ export function createWhatsappService(deps = {}) {
     return deliver(address, text, userId);
   }
 
+  /** @returns {string} Lo que sabe hacer el bot, con lo que esté encendido. */
+  function helpReply() {
+    return [
+      REPLIES.help,
+      voiceEnabled && t('• Escuchar tus notas de voz.'),
+      photosEnabled && t('• Leer la foto de un recibo o de un comprobante.'),
+    ].filter(Boolean).join('\n');
+  }
+
   /**
    * Responde un mensaje sin monto: una consulta del mes o, si no lo es, qué hace falta aclarar.
    * @param {string} userId
@@ -631,7 +687,9 @@ export function createWhatsappService(deps = {}) {
     if (PROGRESS_QUESTION.test(asked)) query = progressReply;
     else if (BALANCE_QUESTION.test(asked)) query = balanceReply;
     else if (EXPENSE_QUESTION.test(asked)) query = expensesReply;
-    if (!query) return ANY_QUESTION.test(asked) ? REPLIES.help : REPLIES.noAmount;
+    if (!query) {
+      return faqAnswer(asked) ?? (isGreeting(asked) || ANY_QUESTION.test(asked) ? helpReply() : REPLIES.noAmount);
+    }
     return query(userId, today).catch((err) => {
       throw Object.assign(err, { reply: REPLIES.queryFailed });
     });
@@ -754,15 +812,25 @@ export function createWhatsappService(deps = {}) {
       return isLast ? REPLIES.bigAmountLast(parsed.amount) : REPLIES.bigAmount(parsed.amount, text);
     }
 
-    const saved = await save(userId, {
+    return saveMovement(userId, {
       amount: parsed.amount,
       description: parsed.description,
       type: parsed.type,
       date: parsed.date,
-      category: null,
       // Como máximo 64 caracteres, igual que `transacciones.local_id`.
       localId: `wa-${hashCode(id).slice(0, 61)}`,
-    });
+    }, today);
+  }
+
+  /**
+   * Guarda un movimiento y cuenta cómo quedó, con el avance de Mi plata.
+   * @param {string} userId
+   * @param {{ amount: number, description: string, type: string, date: string, localId: string }} input
+   * @param {string} today AAAA-MM-DD.
+   * @returns {Promise<string>} Respuesta para el usuario.
+   */
+  async function saveMovement(userId, input, today) {
+    const saved = await save(userId, { ...input, category: null });
     await checkBudget(userId, saved);
     const name = await categoryName(userId, saved.category);
     const when = whenText(saved.date, today);
@@ -800,6 +868,139 @@ export function createWhatsappService(deps = {}) {
     const reply = await register(userId, { ...message, text: text.slice(0, SPOKEN_MAX) }, isLast);
     const quote = text.length > QUOTE_MAX ? `${text.slice(0, QUOTE_MAX)}…` : text;
     return `${t('Entendí: "{quote}"', { quote })}\n${reply}`;
+  }
+
+  /**
+   * Foto de un recibo o de un comprobante: propone el movimiento con botones y no guarda nada hasta el «sí».
+   * La foto no se guarda en la base, ni en disco, ni en los logs (B07-2).
+   * @param {string} userId
+   * @param {IncomingMessage} message
+   * @param {boolean} isLast Ya no le quedan mensajes: tocar un botón no serviría.
+   * @returns {Promise<string|{ text: string, buttons: Array<{ id: string, title: string }> }>}
+   * @throws {Error} Con `reply`, lo que se le responde, si la foto no se pudo leer.
+   */
+  async function registerPhoto(userId, message, isLast) {
+    const { id: mediaId, mimeType, caption, forwarded } = message.photo;
+    const unread = (reply) => Object.assign(new Error('foto sin leer'), { reply });
+    if (!PHOTO_TYPES.includes(mimeType)) throw unread(REPLIES.photoUnclear);
+    const today = todayIso(now());
+    const receipt = await download(mediaId, MAX_PHOTO_BYTES)
+      .then((photo) => photo && readPhoto(photo, mimeType, today))
+      .catch((err) => {
+        throw Object.assign(err, { reply: REPLIES.photoFailed });
+      });
+    if (!receipt) throw unread(REPLIES.photoUnclear);
+    if (receipt.kind === 'otro') throw unread(REPLIES.photoNotReceipt);
+    if (receipt.amount === null) throw unread(REPLIES.photoUnclear);
+    if (receipt.foreign) return REPLIES.photoForeign;
+
+    const { amount, merchant, from, to, bank } = receipt;
+    const date = receipt.date ?? today;
+    const type = receiptDirection(receipt, { forwarded, userName: (await findUser(userId))?.name });
+    // La misma foto, o la misma referencia en otra foto, da la misma huella: no se anota dos veces.
+    let key = photoKey(receipt.reference ? `ref:${receipt.reference}|${amount}|${date}` : `msg:${message.id}`);
+    const saved = await savedAs(userId, photoLocalId(key));
+    if (saved && !saved.deletedAt) return alreadySaved(saved, today);
+    // Lo borró y lo manda otra vez: lo quiere de vuelta.
+    if (saved) key = photoKey(`msg:${message.id}`);
+
+    const shown = { amount: money(amount), where: placeText({ type, merchant, from, to, bank }), when: whenText(date, today) };
+    if (isLast) {
+      return t('Leí {amount}{where}{when}. Ya no te quedan registros por hoy: anótalo en la app.', shown);
+    }
+    const notes = [
+      receipt.date === null && t('No vi la fecha, así que va con la de hoy.'),
+      amount >= BIG_AMOUNT && t('Es un monto muy alto: revisa que no sobre un cero.'),
+      await duplicateNote(userId, amount, date, today),
+    ].filter(Boolean);
+    const note = parse(caption, today).description?.slice(0, 80);
+    const button = (title, as) => ({
+      title,
+      id: `foto|${as}|${amount}|${date}|${key}|${note || merchant || (as === 'gasto' ? t('Transferencia') : t('Pago recibido'))}`,
+    });
+    const fix = { title: t('Corregir'), id: REWRITE_ID };
+    const ask = (question, ...buttons) => ({ text: [question, ...notes].join('\n'), buttons: [...buttons, fix] });
+    if (type === 'gasto') {
+      return ask(t('Leí un gasto de {amount}{where}{when}. ¿Lo guardo?', shown), button(t('Sí'), 'gasto'), button(t('Es ingreso'), 'ingreso'));
+    }
+    if (type === 'ingreso') {
+      return ask(t('Leí un ingreso de {amount}{where}{when}. ¿Lo guardo?', shown), button(t('Sí'), 'ingreso'), button(t('Es gasto'), 'gasto'));
+    }
+    return ask(t('Leí {amount}{where}{when}. ¿Fue un gasto o un ingreso?', shown), button(t('Gasto'), 'gasto'), button(t('Ingreso'), 'ingreso'));
+  }
+
+  const photoKey = (text) => hashCode(text).slice(0, 24);
+  const photoLocalId = (key) => `wa-foto-${key}`;
+
+  /**
+   * @param {object} movement
+   * @param {string} today AAAA-MM-DD.
+   * @returns {string}
+   */
+  const alreadySaved = (movement, today) =>
+    t('Ese ya lo tenías anotado: {what}.', { what: describe(movement, today) });
+
+  /**
+   * @param {{ type: string|null, merchant: string|null, from: string|null, to: string|null, bank: string|null }} receipt
+   * @returns {string} « en Éxito», « a Ana», « de Ana» o « por Nequi»; vacío si no se vio nada.
+   */
+  function placeText({ type, merchant, from, to, bank }) {
+    if (merchant) return t(' en {merchant}', { merchant });
+    if (type === 'gasto' && to) return t(' a {name}', { name: to });
+    if (type === 'ingreso' && from) return t(' de {name}', { name: from });
+    return bank ? t(' por {bank}', { bank }) : '';
+  }
+
+  /**
+   * ¿Ya hay algo con ese monto, anotado o esperando en Por confirmar? Solo avisa: dos compras iguales existen.
+   * @param {string} userId
+   * @param {number} amount
+   * @param {string} date AAAA-MM-DD.
+   * @param {string} today AAAA-MM-DD.
+   * @returns {Promise<string|null>}
+   */
+  async function duplicateNote(userId, amount, date, today) {
+    const [similar, pending] = await Promise.all([similarTo(userId, amount, date), pendingOf(userId)]);
+    if (similar) return t('Ojo: ya tienes anotado {what}. Guárdalo solo si es otro.', { what: describe(similar, today) });
+    const near = (p) => p.amount === amount && p.date >= addDays(date, -1) && p.date <= addDays(date, 1);
+    return pending.some(near) ? t('Ojo: hay uno igual en Por confirmar. Guárdalo solo si es otro.') : null;
+  }
+
+  /**
+   * Toque en un botón de una foto: guarda la propuesta que trae, o pide escribirla.
+   * @param {string} userId
+   * @param {IncomingMessage} message
+   * @returns {Promise<string>} Respuesta para el usuario.
+   */
+  async function confirmPhoto(userId, { button }) {
+    const today = todayIso(now());
+    const [, type, amount, date, key, description] = PROPOSAL_RE.exec(button) ?? [];
+    if (!type) return REPLIES.rewrite;
+    const localId = photoLocalId(key);
+    const before = await savedAs(userId, localId);
+    if (before) return before.deletedAt ? REPLIES.photoDeleted : alreadySaved(before, today);
+    const done = await saveMovement(userId, { amount: Number(amount), description, type, date, localId }, today);
+    if (description !== t('Transferencia')) return done;
+    return `${done}\n${t('¿Para qué fue? Escríbelo así y lo cambio: "corregir almuerzo {amount}".', { amount: money(Number(amount)) })}`;
+  }
+
+  /** @returns {string} Lo que el bot sabe leer, según lo que esté encendido. */
+  function unsupportedReply() {
+    if (photosEnabled) return voiceEnabled ? REPLIES.textVoiceAndPhotos : REPLIES.textAndPhotos;
+    return voiceEnabled ? REPLIES.textAndVoice : REPLIES.textOnly;
+  }
+
+  /**
+   * Cómo se atiende cada mensaje.
+   * @param {IncomingMessage} message
+   * @returns {{ type: 'texto'|'voz'|'foto'|'otro', attend: ((userId: string, message: IncomingMessage, isLast: boolean) => Promise<string|object>)|null }}
+   */
+  function kindOf(message) {
+    if (message.button !== undefined) return { type: 'texto', attend: confirmPhoto };
+    if (message.text !== null) return { type: 'texto', attend: register };
+    if (voiceEnabled && message.audio) return { type: 'voz', attend: registerVoice };
+    if (photosEnabled && message.photo) return { type: 'foto', attend: registerPhoto };
+    return { type: 'otro', attend: null };
   }
 
   /**
@@ -844,15 +1045,15 @@ export function createWhatsappService(deps = {}) {
    * @returns {Promise<void>}
    */
   async function handleLinked(message, userId, address) {
-    const { id: messageId, text } = message;
-    const isVoice = voiceEnabled && Boolean(message.audio);
-    const type = isVoice ? 'voz' : text === null ? 'otro' : 'texto';
+    const { id: messageId } = message;
+    const { type, attend } = kindOf(message);
     // A quien se le quitó el acceso no se le responde: cada respuesta se cobra.
     if ((await accessOf(userId)).access !== 'approved') return;
     const used = await store.countRecentMessages(userId);
     // Cada respuesta se cobra: el aviso va solo al primer mensaje de más (que queda contado) y los
     // siguientes se ignoran hasta que la ventana de 24 h libere cupo.
     if (used > dailyMax) return;
+    const noPhotosLeft = type === 'foto' && (await store.countRecentPhotos(userId)) >= photoDailyMax;
     if (!(await store.claimMessage({ messageId, userId, type }))) return;
     // La respuesta se aparta antes de procesar: nadie queda con un movimiento sin confirmar.
     const sending = await reserve(address, userId);
@@ -866,10 +1067,12 @@ export function createWhatsappService(deps = {}) {
     if (used === dailyMax) {
       status = 'aviso_tope';
       reply = REPLIES.dailyLimit;
-    } else if (type === 'otro') {
-      reply = voiceEnabled ? REPLIES.textAndVoice : REPLIES.textOnly;
+    } else if (noPhotosLeft) {
+      status = 'aviso_tope';
+      reply = REPLIES.photoLimit;
+    } else if (!attend) {
+      reply = unsupportedReply();
     } else {
-      const attend = isVoice ? registerVoice : register;
       reply = await attend(userId, message, used + 1 >= dailyMax).catch((err) => {
         console.error(`No se pudo atender un mensaje de WhatsApp (${err.message})`);
         status = 'falla';
