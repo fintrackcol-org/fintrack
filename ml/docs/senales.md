@@ -125,6 +125,29 @@ SELECT usuario_id,
 FROM base;
 ```
 
+**Umbrales configurables (B15-6).** La noche toma los cortes de la tabla `ml.reglas_etapas`, que llena
+`ml/sql/10_reglas.sql`, y deja la etapa en `ml.perfil`: esa es la que se usa para elegir lecciones. La vista de arriba
+los trae fijos; si se cambian, se cambian en los dos sitios (una prueba falla si no coinciden).
+
+**Perfil interno (`ml.perfil.perfil_actual`, B15-6).** Una fila por persona: `usuario_id`, `perfil_actual` (`estable`,
+`por_organizar`, `prioritario` o vacío), `etapa` y `dias_historial`. Sigue las reglas de la bienvenida
+(`perfil_inicial.json`), pero con datos registrados:
+
+| Lo registrado | Perfil |
+|---|---|
+| `deficit` (de menos de 12 horas) o `pago_parcial` | `prioritario` |
+| `deficit = false` y al menos un pago en `compromisos` | `estable` |
+| `deficit = false` y ningún pago anotado | `por_organizar` |
+| `deficit` vacío y sin pago parcial | No se sabe |
+
+| Etapa | Qué manda |
+|---|---|
+| 0 semilla | `perfil_inicial`. Si omitió la bienvenida o es una cuenta vieja, queda vacío: no se sabe |
+| 1 mixta | Lo registrado; si no se sabe, `perfil_inicial`; si tampoco hay, `por_organizar` |
+| 2 comportamiento | Lo registrado; si no se sabe, `por_organizar` |
+
+Ninguna lección depende de `perfil_actual`, y ni el servidor ni la app leen esta tabla. No usa Kakeibo ni emoción.
+
 ---
 
 ## 4. Señales de la beta
@@ -274,7 +297,7 @@ LEFT JOIN public.perfiles_financieros p ON p.usuario_id = u.id;
 | L23 | Bola de nieve | `n_deudas_activas` ≥ 2 | — |
 | L24 | Avalancha | `n_deudas_activas` ≥ 2 con tasas | No sale hasta B20 |
 | L19 | Págate primero | `deficit = false` y `metas_sin_aportes_30d` | El número fino lo define B15-6 |
-| L11 | Gastos hormiga | `hormiga_n_30d` ≥ el umbral de B15-7 | — |
+| L11 | Gastos hormiga | `hormiga_n_30d` ≥ 5, como avisa hoy el servidor (B15-7 lo puede cambiar) | — |
 | L22 | Cobros recurrentes | `recurrentes_n` ≥ 1 | — |
 
 Las filas de L08 a L22 son la propuesta para B15-6, que puede afinar umbrales con datos de la beta.
@@ -311,6 +334,8 @@ persona registró y no de una frecuencia.
   lecciones de deuda** (L01, L02, L05, L23, L24) **y L08**, que es la que responde al déficit.
 - Los topes (una al día, no repetir la misma en 30 días, «Después» y «No me interesa») los aplica
   B15-11 con los eventos de E0-12.
+- **Dónde viven (B15-6):** en `ml.reglas_lecciones`, una fila por lección, que llena `ml/sql/10_reglas.sql`. L23, L24 y
+  L25 las agrega B19-4. L20 está en la tabla, apagada.
 - La prioridad es una propuesta para B15-6: el orden fino lo ajustan con datos de la beta.
 
 ---
@@ -338,12 +363,13 @@ y las señales, porque los usa. Las vistas **no** corren en la noche: las crea e
 
 | Orden | Archivo | Qué hace | Tarjeta |
 |---|---|---|---|
-| 1 | `11_comportamiento.sql` | días sin anotar, días hasta el ingreso y pago parcial de tarjeta (B15-4); historial, etapas, Kakeibo y emoción (B15-2a) | B15-4, B15-2a |
-| 2 | `12_detectores.sql` | S01 hormiga y S02 recurrentes | B15-7, B15-8 |
-| 3 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
-| 4 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
-| 5 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
-| 6 | `16_historia.sql` | foto del día para comparar después, y su borrado (E0-15 §6.3) | B18-7 |
+| 1 | `10_reglas.sql` | umbrales de las etapas y reglas de las lecciones. Va de primero porque 12 y 14 leen de ahí | B15-6 |
+| 2 | `11_comportamiento.sql` | días sin anotar, días hasta el ingreso y pago parcial de tarjeta (B15-4); historial, etapas, Kakeibo y emoción (B15-2a) | B15-4, B15-2a |
+| 3 | `12_detectores.sql` | S01 hormiga y S02 recurrentes | B15-7, B15-8 |
+| 4 | `13_senales.sql` | S10, S12, S15, S18, debe a alguien, bienvenida | B15-2a |
+| 5 | `14_perfil.sql` | perfil único (semilla, mixto, comportamiento) | B15-6 |
+| 6 | `15_seleccion.sql` | la lección de cada persona, con topes | B15-11 |
+| 7 | `16_historia.sql` | foto del día para comparar después, y su borrado (E0-15 §6.3) | B18-7 |
 
 S14 (déficit) lo escribe el servidor en el paso 0, antes de `run.py` (`backend/scripts/ml-deficit.js`; lo programa
 B15-14a). Si ese paso falla, la noche sigue y `13_senales.sql` deja la señal vacía.
